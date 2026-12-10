@@ -64,7 +64,7 @@ material_properties: "user_function()"
 loading: "user_function()"
 
 # For nonlinear only
-nonlinear_method: "newton_raphson/modified_newton/arc_length"(you can choose your own nonlinear method as you like)
+nonlinear_method: "newton_raphson/modified_newton/arc_length"  # or any other method from solving_methods.md
 convergence_tolerance: 1e-6
 max_iterations: 50
 
@@ -121,7 +121,7 @@ flowchart TD
     
     M --> N{"✅ Converged?"}
     N -->|No| O["🔄 Update Solution"]
-    O --> M
+    O --> K
     N -->|Yes| CONV3["✅ Single Physics Complete"]
     
     CONV1 --> P["📊 Post-Processing"]
@@ -188,7 +188,17 @@ flowchart TD
 2. **Coupling Method Choice**: For multiphysics, choose between staggered or monolithic approach
 3. **Analysis Type Selection**: Determines whether to use linear or nonlinear solution approach
 4. **Nonlinear Method Choice**: For nonlinear problems, select appropriate solution strategy, more solution is in the file solving_methods.md
-5. **Convergence Check**: Critical feedback loop for nonlinear analysis and multiphysics coupling
+5. **Convergence Check**: Critical feedback loop for nonlinear analysis and multiphysics coupling. For Newton-type methods the loop returns to **assembly**: the tangent K_T and residual R are recomputed at every iteration, and the increments Δu satisfy homogeneous Dirichlet conditions (Δu = 0 on Γ_D) after the first iteration. Linear problems need no loop.
+
+## Key Formula: Shape-Function Gradients
+
+With the isoparametric map x(ξ) = Σ Nᵢ(ξ) xᵢ and Jacobian J = ∂x/∂ξ (J_ij = ∂x_i/∂ξ_j):
+
+```
+∂N/∂x = J⁻ᵀ ∂N/∂ξ        dΩ = det(J) dξ
+```
+
+Using J⁻¹ instead of J⁻ᵀ is a common bug; a **patch test** (a linear field must be reproduced exactly on every element) detects it immediately.
 
 ## Multiphysics Coupling Approaches
 
@@ -206,8 +216,9 @@ flowchart TD
 ### Monolithic Coupling (Strong Coupling)
 - **Process**: Solve all physics fields simultaneously in one large system
 - **Advantages**: 
-  - Robust convergence for strongly coupled problems
+  - Quadratic (Newton) convergence of the coupled system near the solution
   - Faster convergence for tight coupling
+- **Caveat**: For non-convex energies (e.g. phase-field fracture), monolithic Newton can fail without line search or other safeguards; staggered alternate minimisation is often the more robust choice there
 - **Disadvantages**: 
   - Requires coupled Jacobian matrix
   - Higher memory requirements
@@ -243,4 +254,4 @@ This simplified procedure provides the essential framework for any FEM solver. T
 - Material properties
 - Loading conditions
 
-The AI system handles all the mathematical formulation, discretization, and solution procedures automatically based on these inputs.
+The remaining steps (weak form, discretization, assembly, boundary conditions, solution and verification) follow the checklist and flowchart above.

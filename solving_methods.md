@@ -8,9 +8,19 @@
 
 ---
 
+## Notation and Sign Convention
+
+Used throughout this document:
+- Residual (out-of-balance force): `{R}({u}) = {F}_ext - {F}_int({u})`; equilibrium is `{R} = 0`
+- Tangent stiffness: `[K_T] = ∂{F}_int/∂{u} = -∂{R}/∂{u}`
+- Newton step: `[K_T]{Δu} = {R}`
+- For conservative problems `{R} = -∇Π`, where `Π({u})` is the total potential energy, so `{R}` points downhill in energy
+
+---
+
 ## Linear System Solving
 
-### Direct Stiffness Matrix Method (Linear Problems)
+### Linear Problems: Assembly (Direct Stiffness Method) and Solve
 
 **Fundamental Equation:**
 ```
@@ -18,7 +28,7 @@
 ```
 
 **Term Definitions:**
-- `[K]` = Global stiffness matrix (n×n, symmetric, positive definite)
+- `[K]` = Global stiffness matrix (n×n). Singular until Dirichlet conditions remove the rigid-body modes; symmetric positive definite after that for linear elasticity/diffusion (non-symmetric for convection, follower loads, non-associative plasticity)
 - `{u}` = Unknown displacement vector (n×1)
 - `{F}` = Known force vector (n×1)
 - `n` = Total degrees of freedom in the system
@@ -69,7 +79,7 @@ Solve: [L]{y} = {F}  →  [L]ᵀ{u} = {y}
 [K] = [L][D][L]ᵀ
 ```
 - `[D]` = Diagonal matrix
-- **Use**: Symmetric indefinite matrices (e.g., with Lagrange multipliers)
+- **Use**: Symmetric indefinite matrices (e.g., with Lagrange multipliers); needs symmetric pivoting (Bunch–Kaufman)
 
 #### 2. Iterative Methods
 
@@ -80,7 +90,7 @@ Iteration: {u}ₖ₊₁ = {u}ₖ + αₖ{p}ₖ
 - `αₖ` = Step size parameter
 - `{p}ₖ` = Search direction vector
 - **Requirement**: [K] symmetric positive definite
-- **Convergence**: Dependent on condition number κ = λₘₐₓ/λₘᵢₙ
+- **Convergence**: Iterations scale with √κ, κ = λₘₐₓ/λₘᵢₙ; for FE stiffness matrices κ = O(h⁻²), so preconditioning (Jacobi, ILU, AMG) is essential
 
 **GMRES (Generalized Minimal Residual):**
 ```
@@ -100,7 +110,7 @@ Combines BiCG with stabilization
 
 ## Nonlinear System Solving
 
-### 1. Direct Stiffness Matrix Method (Nonlinear Problems)
+### 1. Nonlinear Equilibrium (Residual Form)
 
 **Fundamental Equation:**
 ```
@@ -131,11 +141,11 @@ Combines BiCG with stabilization
 
 **Linearization Equation:**
 ```
-[K_T]ⁱ{Δu}ⁱ = -{R}ⁱ
+[K_T]ⁱ{Δu}ⁱ = {R}ⁱ
 ```
 
 **Term Definitions:**
-- `[K_T]ⁱ` = Tangent stiffness matrix at iteration i (∂{R}/∂{u}|_{uⁱ})
+- `[K_T]ⁱ` = Tangent stiffness matrix at iteration i (∂{F}_int/∂{u}|_{uⁱ} = -∂{R}/∂{u}|_{uⁱ})
 - `{Δu}ⁱ` = Displacement increment for iteration i
 - `{R}ⁱ` = Residual vector at current displacement state uⁱ
 
@@ -158,8 +168,8 @@ Geometric stiffness: [K_G] = Σₑ ∫_Ωₑ [G]ᵀ[S][G] dΩ
 2. For iteration i = 0, 1, 2, ...
    a) Compute: {R}ⁱ = {F}_ext - {F}_int({u}ⁱ)
    b) Check convergence: if ||{R}ⁱ|| < tolerance, STOP
-   c) Compute: [K_T]ⁱ = ∂{R}/∂{u}|_{uⁱ}
-   d) Solve: [K_T]ⁱ{Δu}ⁱ = -{R}ⁱ  (Direct stiffness solve!)
+   c) Compute: [K_T]ⁱ = ∂{F}_int/∂{u}|_{uⁱ}  (re-assembled every iteration)
+   d) Solve: [K_T]ⁱ{Δu}ⁱ = {R}ⁱ  with Δu = 0 on Dirichlet boundaries
    e) Update: {u}ⁱ⁺¹ = {u}ⁱ + {Δu}ⁱ
 ```
 
@@ -169,7 +179,7 @@ Geometric stiffness: [K_G] = Σₑ ∫_Ωₑ [G]ᵀ[S][G] dΩ
 
 **Equation:**
 ```
-[K_T]⁰{Δu}ⁱ = -{R}ⁱ
+[K_T]⁰{Δu}ⁱ = {R}ⁱ
 ```
 
 **Term Definitions:**
@@ -181,25 +191,21 @@ Geometric stiffness: [K_G] = Σₑ ∫_Ωₑ [G]ᵀ[S][G] dΩ
 - **Convergence**: Linear (slower than full Newton-Raphson)
 - **Use**: When tangent matrix computation is expensive
 
-### 3. Picard Iteration
+### 4. Picard Iteration (Successive Substitution)
 
 **Equation:**
 ```
-[K₀]{Δu}ⁱ = {R}ⁱ
+[K({u}ⁱ)]{u}ⁱ⁺¹ = {F}_ext
 ```
 
 **Term Definitions:**
-- `[K₀]` = Initial stiffness matrix (linear stiffness at reference state)
-- `{Δu}ⁱ` = Displacement increment
-- `{R}ⁱ` = Current residual vector
+- `[K({u}ⁱ)]` = Secant stiffness evaluated at the current iterate (re-assembled every iteration)
+- `{u}ⁱ⁺¹` = New iterate
 
-**Fixed-Point Form:**
-```
-{u}ⁱ⁺¹ = {u}ⁱ + [K₀]⁻¹{R}ⁱ
-```
+**Note:** Keeping a fixed initial stiffness instead, `[K₀]{Δu}ⁱ = {R}ⁱ`, is the *initial-stiffness method* (a variant of modified Newton), not Picard iteration.
 
 **Characteristics:**
-- **Matrix**: Fixed linear stiffness (simplest approach)
+- **Matrix**: Secant matrix, no derivatives of the material law needed
 - **Convergence**: Linear, may be slow for highly nonlinear problems
 - **Stability**: More robust than Newton methods for some problems
 
@@ -207,7 +213,7 @@ Geometric stiffness: [K_G] = Σₑ ∫_Ωₑ [G]ᵀ[S][G] dΩ
 
 **Augmented System:**
 ```
-[K_T    {f}] [{Δu}] = [{-R}        ]
+[K_T   -{f}] [{Δu}] = [{R}         ]
 [{a}ᵀ   b  ] [Δλ ]   [-g({u}, λ)]
 ```
 
@@ -218,7 +224,7 @@ Geometric stiffness: [K_G] = Σₑ ∫_Ωₑ [G]ᵀ[S][G] dΩ
 - `{a}ᵀ, b` = Constraint equation coefficients
 - `g({u}, λ)` = Constraint function
 
-**Constraint Equation (Riks method):**
+**Constraint Equation (Crisfield's spherical arc-length; Riks uses a linearised normal-plane constraint):**
 ```
 g = {Δu}ᵀ{Δu} + Δλ²{f}ᵀ{f} - Δs² = 0
 ```
@@ -233,7 +239,7 @@ g = {Δu}ᵀ{Δu} + Δλ²{f}ᵀ{f} - Δs² = 0
 
 **Constrained System:**
 ```
-[K_T    {f}] [{Δu}] = [{-R}           ]
+[K_T   -{f}] [{Δu}] = [{R}            ]
 [{e}ᵀ   0  ] [Δλ ]   [Δu_prescribed - u_current]
 ```
 
@@ -273,7 +279,7 @@ Mechanical: [K_M]{Δu} = {R_M}
 
 **Time Integration Equation:**
 ```
-[M]/Δt² + [C]/Δt + [K_implicit]){u}^(n+1) = {F}^(n+1) + [K_explicit]{u}^n + {F_inertial}
+([M]/Δt² + [C]/Δt + [K_implicit]){u}^(n+1) = {F}^(n+1) - [K_explicit]{u}^n + {F_inertial}
 ```
 
 **Term Definitions:**
@@ -285,7 +291,7 @@ Mechanical: [K_M]{Δu} = {R_M}
 - `Δt` = Time step size
 
 **Stability:**
-- **Implicit part**: Unconditionally stable
+- **Implicit part**: Unconditionally stable only for suitable schemes (e.g. backward Euler, average-acceleration Newmark) on linear problems
 - **Explicit part**: Conditionally stable (CFL limit)
 
 **Applications**: Structural dynamics, wave propagation, multiphysics
@@ -299,11 +305,12 @@ Mechanical: [K_M]{Δu} = {R_M}
 
 **Term Definitions:**
 - `α^i` = Step size parameter (optimized at each iteration)
-- `{Δu}^i` = Newton direction from `[K_T]^i{Δu}^i = -{R}^i`
+- `{Δu}^i` = Newton direction from `[K_T]^i{Δu}^i = {R}^i`
 
 **Merit Function Minimization:**
 ```
-Minimize: φ(α) = ||{R}({u}^i + α{Δu}^i)||²
+Minimize: Π({u}^i + α{Δu}^i)   (energy, for conservative problems)
+or:       φ(α) = ||{R}({u}^i + α{Δu}^i)||²   (merit function, general case)
 ```
 
 **Where:**
@@ -319,7 +326,7 @@ Minimize: φ(α) = ||{R}({u}^i + α{Δu}^i)||²
 
 **Constrained Minimization:**
 ```
-Minimize: ||{R} + [K_T]{Δu}||² subject to ||{Δu}|| ≤ Δ^i
+Minimize: ||{R} - [K_T]{Δu}||² subject to ||{Δu}|| ≤ Δ^i
 ```
 
 **Term Definitions:**
@@ -381,13 +388,13 @@ d{u}/dλ = -[∂H/∂{u}]^(-1)[∂H/∂λ]
 **Where:**
 - `{s}^i = {u}^i - {u}^(i-1)` = Displacement difference
 - `{y}^i = {R}^i - {R}^(i-1)` = Residual difference
-- `{w}^i` = Weight vector (different choices give BFGS, DFP, etc.)
+- `{w}^i` = Weight vector (w = s gives "good" Broyden); this is a rank-one update. BFGS and DFP are symmetric rank-two updates
 
 ### 13. Anderson Acceleration
 
 **Accelerated Update:**
 ```
-{u}^(i+1) = {u}^i + Σ_(j=0)^m α_j ({u}^(i-j) - {u}^i)
+{u}^(i+1) = Σ_(j=0)^m α_j G({u}^(i-j))        (G = fixed-point map, e.g. one staggered sweep)
 ```
 
 **Term Definitions:**
@@ -401,7 +408,7 @@ Minimize: ||Σ_(j=0)^m α_j {F}^(i-j)||² subject to Σ_(j=0)^m α_j = 1
 ```
 
 **Where:**
-- `{F}^(i-j) = {u}^(i-j+1) - {u}^(i-j)` = Fixed-point residual
+- `{F}^(i-j) = G({u}^(i-j)) - {u}^(i-j)` = Fixed-point residual (Walker & Ni 2011)
 - Accelerates slowly converging fixed-point methods
 
 ### 14. Multigrid Methods
@@ -420,7 +427,7 @@ Coarse grid: {R}_H({u}_H) = I_h^H {R}_h({u}_h) + τ_h^H
 **V-Cycle Algorithm:**
 1. Pre-smooth on fine grid
 2. Restrict to coarse grid
-3. Solve coarse grid problem exactly
+3. Recurse: apply the same cycle on the coarse grid (solve exactly only on the coarsest level)
 4. Interpolate back to fine grid
 5. Post-smooth on fine grid
 
@@ -438,11 +445,11 @@ Coarse grid: {R}_H({u}_H) = I_h^H {R}_h({u}_h) + τ_h^H
 
 **Time Stepping:**
 ```
-[M]/Δt + [K_T]^i){Δu}^i = -{R}^i
+([M]/Δt + [K_T]^i){Δu}^i = {R}^i
 ```
 
 **Where:**
-- `Δt` = Pseudo time step (large initially, reduce near convergence)
+- `Δt` = Pseudo time step: small initially, increased as the residual drops (e.g. Δt_(k+1) = Δt_k ||R_(k-1)|| / ||R_k||); as Δt → ∞ the update becomes Newton (Kelley & Keyes 1998)
 - Provides global convergence for difficult problems
 
 ### 16. Powell's Dog-Leg Method
@@ -461,7 +468,7 @@ Else: {Δu} = τ{Δu}_Cauchy + (1-τ){Δu}_Newton
 
 **Steepest Descent Step:**
 ```
-{Δu}_Cauchy = -α∇||{R}||² = -α[K_T]^T{R}
+{Δu}_Cauchy = -α∇(½||{R}||²) = +α[K_T]^T{R}
 ```
 
 ### 17. Nonlinear Conjugate Gradient
@@ -469,7 +476,7 @@ Else: {Δu} = τ{Δu}_Cauchy + (1-τ){Δu}_Newton
 **Update Equations:**
 ```
 {u}_(k+1) = {u}_k + α_k {p}_k
-{p}_(k+1) = -{R}_(k+1) + β_k {p}_k
+{p}_(k+1) = {R}_(k+1) + β_k {p}_k        (R = -∇Π is the steepest-descent direction)
 ```
 
 **Term Definitions:**
@@ -487,7 +494,7 @@ Polak-Ribiere: β_k = {R}_(k+1)^T({R}_(k+1) - {R}_k) / ||{R}_k||²
 
 **Inexact Linear Solve:**
 ```
-||[K_T]^i{Δu}^i + {R}^i|| ≤ η_i ||{R}^i||
+||[K_T]^i{Δu}^i - {R}^i|| ≤ η_i ||{R}^i||
 ```
 
 **Term Definitions:**
@@ -546,8 +553,8 @@ Configuration updated every iteration: Ω^(i+1) = Ω^i + displacement_increment
 ```
 
 **Characteristics:**
-- **Reference**: Updated each iteration
-- **Advantage**: Small strain assumption valid
+- **Reference**: Last converged configuration (updated each load step)
+- **Note**: A full finite-strain formulation; uses Cauchy/Kirchhoff stress with spatial B-matrices (the equation above schematically mixes measures)
 - **Use**: Large deformation problems
 
 ### 21. Total Lagrangian Method
@@ -565,18 +572,18 @@ Configuration updated every iteration: Ω^(i+1) = Ω^i + displacement_increment
 
 **Total Deformation:**
 ```
-{F} = [I] + ∇{u}_total
+[F_def] = [I] + ∇₀{u}_total
 ```
 
 **Where:**
-- `{F}` = Total deformation gradient
+- `[F_def]` = Total deformation gradient (not the force vector {F})
 - `{u}_total` = Total displacement from original configuration
 - `[I]` = Identity matrix
 
 **Characteristics:**
 - **Reference**: Original configuration (never updated)
 - **Advantage**: Clear physical interpretation
-- **Challenge**: Large strains in elements
+- **Challenge**: Severe mesh distortion (TL itself handles large strains)
 
 ### 22. Arbitrary Lagrangian-Eulerian (ALE)
 
@@ -620,7 +627,7 @@ Inactive set: I^i = {j : g_j({u}^i) < 0}
 
 **Equality Constrained Subproblem:**
 ```
-[K_T   C_A^T] [{Δu}] = [{-R}]
+[K_T   C_A^T] [{Δu}] = [{R} ]
 [C_A   0   ] [{λ} ]   [{0} ]
 ```
 
@@ -633,7 +640,7 @@ Inactive set: I^i = {j : g_j({u}^i) < 0}
 
 **Barrier Function:**
 ```
-Minimize: ||{R}({u})||² - μ Σ_j ln(-g_j({u}))
+Minimize: Π({u}) - μ Σ_j ln(-g_j({u}))
 ```
 
 **Term Definitions:**
@@ -643,7 +650,7 @@ Minimize: ||{R}({u})||² - μ Σ_j ln(-g_j({u}))
 
 **KKT System:**
 ```
-[K_T + μ H_barrier] {Δu} = -{R} - μ ∇barrier
+[K_T + μ H_barrier] {Δu} = {R} - μ ∇barrier
 ```
 
 **Where:**
@@ -655,7 +662,7 @@ Minimize: ||{R}({u})||² - μ Σ_j ln(-g_j({u}))
 
 **Augmented Objective:**
 ```
-L_A({u}, {λ}, r) = ||{R}({u})||² + {λ}^T{g}({u}) + (r/2)||{g}({u})||²
+L_A({u}, {λ}, r) = Π({u}) + {λ}^T{g}({u}) + (r/2)||{g}({u})||²
 ```
 
 **Term Definitions:**
@@ -672,7 +679,7 @@ L_A({u}, {λ}, r) = ||{R}({u})||² + {λ}^T{g}({u}) + (r/2)||{g}({u})||²
 **Characteristics:**
 - **Exact solution**: At finite penalty parameter
 - **Robustness**: Less sensitive to penalty parameter choice
-- **Convergence**: Superlinear for well-posed problems
+- **Convergence**: Linear in the multiplier updates (rate improves with larger r)
 
 ### 26. Sequential Quadratic Programming (SQP)
 
@@ -796,7 +803,7 @@ Energy convergence: |ΔuᵀR|/|uᵀF_ext| < 1e-8
 #### Staggered Coupling
 ```
 Field-wise: ||ΔT||/||T|| < tol_T and ||Δu||/||u|| < tol_u
-Combined: ||[ΔT, Δu]||/||[T, u]|| < tol_combined
+Combined: only after scaling each field (e.g. relative to its own initial residual or after non-dimensionalisation); otherwise the field with the largest units dominates
 ```
 
 #### Monolithic Coupling
@@ -809,19 +816,19 @@ Unified: ||R_coupled||/||F_coupled|| < tol_R
 
 ## Method Summary
 
-All FEM solving methods fundamentally use the **Direct Stiffness Matrix approach** at their core:
+All FEM solving methods share the **direct stiffness method for assembly** (K = Σₑ Aₑᵀ Kₑ Aₑ) and, at their core, repeated linear solves:
 
 ```
 [Matrix] × [Unknown] = [RHS]
 ```
 
 **Method Hierarchy:**
-1. **Direct Stiffness**: Foundation method (linear problems)
-2. **Newton-Raphson**: Iterative direct stiffness (nonlinear)
-3. **Picard Iteration**: Fixed stiffness iteration (mildly nonlinear)
-4. **Arc-Length**: Extended direct stiffness (limit points)
-5. **Displacement Control**: Constrained direct stiffness (post-buckling)
-6. **Operator Splitting**: Sequential direct stiffness (multiphysics)
+1. **Single linear solve**: Linear problems
+2. **Newton-Raphson**: Tangent re-assembled every iteration (nonlinear)
+3. **Picard Iteration**: Secant matrix re-assembled every iteration (mildly nonlinear)
+4. **Arc-Length**: Bordered Newton system (limit points, snap-back)
+5. **Displacement Control**: Bordered Newton system (post-peak response)
+6. **Operator Splitting / Staggered**: Sequential solves per field (multiphysics)
 7. **Implicit-Explicit**: Mixed time integration (dynamics)
 
 The choice depends on problem characteristics: linearity, coupling strength, time dependence, and computational requirements.
