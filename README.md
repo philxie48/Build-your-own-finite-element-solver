@@ -6,22 +6,27 @@ An interactive guide to how physics simulations are built, from electrons to eng
 
 ## What's inside
 
-| Part | Pages | Live demos (run in the browser) |
-|---|---|---|
-| **Levels** | Electronic (DFT) · Atomistic (MD / MC) · Mesoscale (phase-field) · Continuum | 1D Schrödinger eigenstates and band formation · Lennard-Jones MD and Ising Monte Carlo · Cahn–Hilliard spinodal decomposition and grain growth · heated plate |
-| **Solvers** | Finite Difference · Finite Volume · Finite Element · head-to-head comparison | stencils and matrices, stability limits, flux balance and advection schemes, shape functions, the Jacobian, assembly |
-| **Reference** | Nonlinear solvers and multiphysics coupling | Newton–Raphson; the catalogue in [`solving_methods.md`](solving_methods.md) |
+The site has five sections, in the order you would build a simulation:
 
-Each level page covers the governing equations, the main algorithm, and what that level passes to the next one. Each solver page walks through the method's main process, from the PDE to the matrix, the solve and the verification.
+| Section | Question | Pages and live demos |
+|---|---|---|
+| **1 · Modelling** | How do I build the physics? | From problem to model (phenomenon checklist) · choosing the scale (place phenomena on the length–time map) · choosing the equations (interactive equation builder). Running case study: a bracket that heats up — will it crack? |
+| **2 · Levels** | What does each scale simulate? | Electronic (1D Schrödinger, band formation) · Atomistic (Lennard-Jones MD, Ising Monte Carlo) · Mesoscale (Cahn–Hilliard, grain growth, phase-field fracture) · Continuum (heated plate, waves vs diffusion) |
+| **3 · Methods** | How do equations become numbers? | Catalogue in 8 groups (discretising fields, particles, electronic structure, time integration, solving the algebra, coupling & multiscale, verification, machine learning). Full pages so far: FDM, FVM, FEM, nonlinear solvers & coupling ([`solving_methods.md`](solving_methods.md)) |
+| **4 · Projects** | Can I build it? | Project 1: one heat problem, three discretisations (`solvers/`). More planned: MD code, phase-field solver, nonlinear FEM, coupled fracture solver |
+| **5 · Map** | Which method at which level? | Levels × methods grid |
 
 ## Repository layout
 
 ```
 docs/                 the website (static HTML/CSS/JS, no build step)
-  index.html          home: multiscale map and overview
+  index.html          home: sections overview and multiscale map
+  modelling/          how to build the physics (steps 1-3 so far)
   levels/             electronic, atomistic, mesoscale, continuum
-  methods/            fdm, fvm, fem, compare, solving-methods
-  assets/             css, js, figures, data
+  methods/            catalogue (index.html), fdm, fvm, fem, solving-methods
+  projects/           project list, three-discretisations comparison
+  map.html            levels x methods grid
+  assets/             css, js (site.js, catalogue.js), figures, data
   content/            markdown rendered by the site
 solvers/              reference Python solvers (FDM, FVM, FEM) and run_all.py
 tests/                verification tests (convergence rates, patch test, conservation, stability)

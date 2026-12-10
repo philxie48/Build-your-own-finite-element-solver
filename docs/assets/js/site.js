@@ -4,39 +4,61 @@
    and loads this script. It builds the navigation, renders KaTeX math ($...$, $$...$$),
    and builds the prev/next pager.                                                         */
 (function () {
+  // Site structure: sections in reading order, pages in reading order within each section.
+  // The prev/next pager walks this list; the top bar shows sections, the second bar the current section's pages.
+  const SECTIONS = [
+    { id: "modelling", title: "1 · Modelling", href: "modelling/index.html", color: "var(--c-model)" },
+    { id: "levels", title: "2 · Levels", href: "levels/electronic.html", color: "var(--c-cont)" },
+    { id: "methods", title: "3 · Methods", href: "methods/index.html", color: "var(--c-fem)" },
+    { id: "projects", title: "4 · Projects", href: "projects/index.html", color: "var(--c-fvm)" },
+    { id: "map", title: "5 · Map", href: "map.html", color: "var(--ink)" },
+  ];
   const PAGES = [
-    { id: "home", href: "index.html", title: "Home", group: null },
-    { id: "electronic", href: "levels/electronic.html", title: "Electronic (DFT)", group: "Levels", color: "var(--c-elec)" },
-    { id: "atomistic", href: "levels/atomistic.html", title: "Atomistic (MD/MC)", group: "Levels", color: "var(--c-atom)" },
-    { id: "mesoscale", href: "levels/mesoscale.html", title: "Mesoscale", group: "Levels", color: "var(--c-meso)" },
-    { id: "continuum", href: "levels/continuum.html", title: "Continuum", group: "Levels", color: "var(--c-cont)" },
-    { id: "fdm", href: "methods/fdm.html", title: "FDM", group: "Solvers", color: "var(--c-fdm)" },
-    { id: "fvm", href: "methods/fvm.html", title: "FVM", group: "Solvers", color: "var(--c-fvm)" },
-    { id: "fem", href: "methods/fem.html", title: "FEM", group: "Solvers", color: "var(--c-fem)" },
-    { id: "compare", href: "methods/compare.html", title: "Compare", group: "Solvers", color: "var(--ink)" },
-    { id: "nonlinear", href: "methods/solving-methods.html", title: "Nonlinear & coupling", group: "Solvers", color: "var(--ink-soft)" },
+    { id: "home", href: "index.html", title: "Home", section: null },
+    { id: "modelling", href: "modelling/index.html", title: "Overview", section: "modelling" },
+    { id: "m-problem", href: "modelling/problem-to-model.html", title: "From problem to model", section: "modelling" },
+    { id: "m-scale", href: "modelling/choosing-scale.html", title: "Choosing the scale", section: "modelling" },
+    { id: "m-equations", href: "modelling/choosing-equations.html", title: "Choosing the equations", section: "modelling" },
+    { id: "electronic", href: "levels/electronic.html", title: "Electronic (DFT)", section: "levels", color: "var(--c-elec)" },
+    { id: "atomistic", href: "levels/atomistic.html", title: "Atomistic (MD/MC)", section: "levels", color: "var(--c-atom)" },
+    { id: "mesoscale", href: "levels/mesoscale.html", title: "Mesoscale", section: "levels", color: "var(--c-meso)" },
+    { id: "continuum", href: "levels/continuum.html", title: "Continuum", section: "levels", color: "var(--c-cont)" },
+    { id: "methods", href: "methods/index.html", title: "Catalogue", section: "methods" },
+    { id: "fdm", href: "methods/fdm.html", title: "Finite difference", section: "methods", color: "var(--c-fdm)" },
+    { id: "fvm", href: "methods/fvm.html", title: "Finite volume", section: "methods", color: "var(--c-fvm)" },
+    { id: "fem", href: "methods/fem.html", title: "Finite element", section: "methods", color: "var(--c-fem)" },
+    { id: "nonlinear", href: "methods/solving-methods.html", title: "Nonlinear solvers & coupling", section: "methods", color: "var(--ink-soft)" },
+    { id: "projects", href: "projects/index.html", title: "All projects", section: "projects" },
+    { id: "compare", href: "projects/three-discretisations.html", title: "One problem, three discretisations", section: "projects" },
+    { id: "map", href: "map.html", title: "Levels × methods", section: "map" },
   ];
 
   const body = document.body;
   const root = body.dataset.root || "./";
   const current = body.dataset.page || "";
+  const curPage = PAGES.find(p => p.id === current);
+  const curSection = curPage ? curPage.section : null;
 
   // ---- navigation ----
   const nav = document.getElementById("site-nav");
   if (nav) {
-    const groups = {};
-    PAGES.filter(p => p.group).forEach(p => (groups[p.group] = groups[p.group] || []).push(p));
     let html = `<nav class="topnav"><div class="topnav-inner">
-      <a class="brand" href="${root}index.html">Simulation <span>Encyclopedia</span></a>`;
-    for (const [g, list] of Object.entries(groups)) {
-      html += `<div class="navgroup"><span class="navgroup-label">${g}</span>`;
-      for (const p of list) {
-        html += `<a class="navlink${p.id === current ? " active" : ""}" href="${root}${p.href}">` +
-                `<span class="dot" style="background:${p.color}"></span>${p.title}</a>`;
-      }
-      html += `</div>`;
+      <a class="brand" href="${root}index.html">Simulation <span>Encyclopedia</span></a><div class="navgroup">`;
+    for (const s of SECTIONS) {
+      html += `<a class="navlink${s.id === curSection ? " active" : ""}" href="${root}${s.href}">` +
+              `<span class="dot" style="background:${s.color}"></span>${s.title}</a>`;
     }
-    html += `</div></nav>`;
+    html += `</div></div>`;
+    const sub = PAGES.filter(p => curSection && p.section === curSection);
+    if (sub.length > 1) {
+      html += `<div class="subnav"><div class="topnav-inner">`;
+      for (const p of sub) {
+        html += `<a class="sublink${p.id === current ? " active" : ""}" href="${root}${p.href}">` +
+                (p.color ? `<span class="dot" style="background:${p.color}"></span>` : "") + `${p.title}</a>`;
+      }
+      html += `</div></div>`;
+    }
+    html += `</nav>`;
     nav.outerHTML = html;
   }
 

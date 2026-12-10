@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choosing the equations — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .fig-card { padding: 10px; }
+  .fig-card svg { width: 100%; height: auto; display: block; }
+  .ing-grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .ing-grid .card h3 { font-size: 1.02rem; margin-bottom: .3em; }
+  .ing-grid .card p { font-size: .92rem; margin: .3em 0; }
+  .ing-grid .card .katex-display { margin: .4em 0; }
+  .lawtab td:first-child { font-weight: 600; white-space: nowrap; }
+  .lawtab .katex { font-size: 1em; }
+  .baltab td:nth-child(2) { white-space: nowrap; }
+  /* small vs finite strain widget */
+  .sw-wrap { display: grid; grid-template-columns: 300px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 760px) { .sw-wrap { grid-template-columns: 1fr; } }
+  #sw-svg { width: 100%; height: auto; display: block; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+  .sw-tab { font-size: .88rem; margin: 0; }
+  .sw-tab td, .sw-tab th { padding: 5px 8px; }
+  .sw-tab td { font-family: var(--mono); font-size: .82rem; }
+  .verdict { padding: 6px 10px; border-radius: 8px; font-size: .9rem; margin-top: 8px; }
+  .verdict.ok { background: #eaf6ee; border-left: 4px solid #2e9a4f; }
+  .verdict.mid { background: #fff6e5; border-left: 4px solid #e0a12f; }
+  .verdict.bad { background: #fbefe9; border-left: 4px solid #c4532f; }
+  /* equation builder */
+  .eb-wrap { display: grid; grid-template-columns: 270px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 860px) { .eb-wrap { grid-template-columns: 1fr; } }
+  .eb-ctrl fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0 0 10px; padding: 6px 12px 8px; font-size: .88rem; transition: opacity .2s; }
+  .eb-ctrl fieldset.dim { opacity: .45; }
+  .eb-ctrl legend { font-weight: 700; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); padding: 0 4px; }
+  .eb-ctrl label { display: flex; align-items: center; gap: 7px; margin: 3px 0; cursor: pointer; }
+  .eb-ctrl input { accent-color: var(--c-model); }
+  .eb-ctrl .row { display: flex; gap: 14px; flex-wrap: wrap; }
+  .eb-ctrl .btn { width: 100%; margin-bottom: 6px; }
+  #eb-out { min-width: 0; font-size: .92rem; }
+  #eb-out h4 { margin: .9em 0 .4em; font-size: .98rem; }
+  #eb-out h4:first-child { margin-top: 0; }
+  .eqc { background: var(--bg); border: 1px solid var(--line); border-left: 5px solid var(--c); border-radius: 10px; padding: 8px 14px; margin: 0 0 10px; position: relative; }
+  .eqc .ttl { font-weight: 700; color: var(--c); padding-right: 150px; }
+  .eqc .ty { position: absolute; right: 10px; top: 8px; font-size: .74rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--ink-soft); }
+  .eqc .katex-display { margin: .45em 0; }
+  .eqc p { margin: .2em 0; font-size: .86rem; color: var(--ink-soft); }
+  .ptab { font-size: .86rem; margin: .3em 0 .8em; }
+  .ptab td, .ptab th { padding: 4px 8px; }
+  .clist { padding-left: 18px; margin: .3em 0 .8em; }
+  .clist li { margin: .25em 0; }
+  .dir { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; color: #fff; margin-left: 4px; }
+  .dir.one { background: #2f6db5; } .dir.two { background: #c4532f; } .dir.self { background: #8a92a3; }
+  .notes { font-size: .86rem; color: var(--ink-soft); }
+  details { margin: .5em 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+</style>
+</head>
+<body data-root="../" data-page="m-equations">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-model)">Modelling · Step 3</div>
+  <h1>Choosing the equations</h1>
+  <p class="lede">Every continuum model is assembled from the same four ingredients: <b>balance laws</b> (universal and
+    exact), <b>kinematics</b> (how motion becomes strain), <b>constitutive laws</b> (material-specific and approximate — where the
+    real physics choices are made) and <b>boundary and initial conditions</b>. Choosing the equations means choosing, for each
+    phenomenon you kept, which balance law carries it and which constitutive law closes it — and checking that the result is
+    dimensionally and thermodynamically sound.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#anatomy">Anatomy of a continuum model</a></li>
+    <li><a href="#balance">Balance laws</a></li>
+    <li><a href="#kinematics">Kinematics: small or finite strain?</a></li>
+    <li><a href="#constitutive">Constitutive laws</a></li>
+    <li><a href="#energy">The energy route and the second law</a></li>
+    <li><a href="#builder">Live: equation builder</a></li>
+    <li><a href="#units">Units and dimensional consistency</a></li>
+    <li><a href="#check">Check yourself</a></li>
+    <li><a href="#next">What comes next</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="anatomy">1. Anatomy of a continuum model</h2>
+  <p>From <a href="choosing-scale.html">Step 2</a> we know the bracket (an aluminium strap with a bolt hole, cycled
+    20 ↔ 120 °C) needs a continuum thermo-mechanical model. Whatever the physics, such a model has four parts:</p>
+  <div class="grid ing-grid">
+    <div class="card"><span class="band" style="background:var(--c-cont)"></span><h3>1 · Balance laws</h3>
+      <p>Conservation of mass, momentum, energy, charge, species. <b>Exact, universal</b> — the same for steel, water and
+        tissue.</p>
+      $$\nabla\cdot\boldsymbol\sigma + \mathbf b = \mathbf 0$$</div>
+    <div class="card"><span class="band" style="background:var(--c-atom)"></span><h3>2 · Kinematics</h3>
+      <p>How displacements become strains. <b>Geometry only</b>, but you choose small or finite deformation.</p>
+      $$\boldsymbol\varepsilon = \tfrac12\big(\nabla\mathbf u + \nabla\mathbf u^{\mathsf T}\big)$$</div>
+    <div class="card"><span class="band" style="background:var(--c-model)"></span><h3>3 · Constitutive laws</h3>
+      <p>How this material responds: stress from strain, heat flux from temperature gradient. <b>Approximate,
+        material-specific</b> — the real modelling choice.</p>
+      $$\boldsymbol\sigma = \mathbf C:(\boldsymbol\varepsilon - \alpha\Delta T\,\mathbf I)$$</div>
+    <div class="card"><span class="band" style="background:var(--c-meso)"></span><h3>4 · Boundary &amp; initial conditions</h3>
+      <p>Where the part is held, loaded, heated; the state at $t=0$. They select <b>your</b> part's solution from infinitely
+        many (Step 5, planned).</p>
+      $$\begin{gathered}T(\mathbf x, 0) = 20^\circ\text{C}\\ \mathbf u = \mathbf 0\ \text{on}\ \Gamma_u\end{gathered}$$</div>
+  </div>
+  <div class="flow">
+    <span class="node">balance law</span><span class="arrow">+</span>
+    <span class="node">kinematics</span><span class="arrow">+</span>
+    <span class="node" style="border-color:var(--c-model)"><b>constitutive law</b></span><span class="arrow">=</span>
+    <span class="node">PDE in the unknown field</span><span class="arrow">+</span>
+    <span class="node">BCs / ICs</span><span class="arrow">=</span>
+    <span class="node">well-posed problem</span>
+  </div>
+  <div class="callout idea"><p><b>Count equations and unknowns.</b> Momentum balance gives 3 equations; the unknowns are 3
+    displacements plus 6 stresses plus 6 strains. Kinematics supplies 6 equations, the constitutive law the other 6. Without
+    the constitutive law the problem is not closed — physics alone does not tell you how aluminium differs from rubber.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="balance">2. Balance laws</h2>
+  <p>Each balance law says the same thing about a different quantity: <em>rate of change inside a volume = flux in through
+    its surface + production inside</em>. Shrinking the volume to a point gives the local (PDE) form:</p>
+  <table class="lawtab baltab">
+    <tr><th>Balance of</th><th>Local form</th><th>What it gives you</th></tr>
+    <tr><td>Mass</td><td>$\dfrac{\partial\rho}{\partial t} + \nabla\cdot(\rho\mathbf v) = 0$</td>
+      <td>Fluids: the continuity equation ($\nabla\cdot\mathbf v = 0$ if incompressible). Solids: density simply follows the
+        deformation, $\rho = \rho_0/J$.</td></tr>
+    <tr><td>Linear momentum</td><td>$\rho\,\dfrac{D\mathbf v}{Dt} = \nabla\cdot\boldsymbol\sigma + \mathbf b$</td>
+      <td>Newton's second law per unit volume. Drop inertia when the load is slow compared with wave transit
+        (bracket: 600 s vs 20 µs) → equilibrium $\nabla\cdot\boldsymbol\sigma + \mathbf b = \mathbf 0$.</td></tr>
+    <tr><td>Angular momentum</td><td>$\boldsymbol\sigma = \boldsymbol\sigma^{\mathsf T}$</td>
+      <td>The stress tensor is symmetric (no body couples): 6 independent components instead of 9.</td></tr>
+    <tr><td>Energy</td><td>$\rho\,\dfrac{De}{Dt} = \boldsymbol\sigma:\dot{\boldsymbol\varepsilon} - \nabla\cdot\mathbf q + r$</td>
+      <td>With $e \approx cT$ and the mechanical power neglected: the heat equation
+        $\rho c\,\dot T = -\nabla\cdot\mathbf q + r$. (Neglecting $\boldsymbol\sigma:\dot{\boldsymbol\varepsilon}$ was the 0.5 K
+        estimate of Step 1.)</td></tr>
+    <tr><td>Charge</td><td>$\dfrac{\partial\rho_q}{\partial t} + \nabla\cdot\mathbf j = 0$</td>
+      <td>In a conductor charge relaxes in $\varepsilon_0/\sigma_e\approx 10^{-19}$ s, so $\nabla\cdot\mathbf j = 0$: current in = current out.</td></tr>
+    <tr><td>Species</td><td>$\dfrac{\partial c}{\partial t} + \nabla\cdot\mathbf J = r_c$</td>
+      <td>Diffusion, reactions, corrosion, battery electrolytes; $r_c$ is a chemical source or sink.</td></tr>
+  </table>
+  <p>Notice that every balance law contains a <b>flux</b> ($\boldsymbol\sigma$, $\mathbf q$, $\mathbf j$, $\mathbf J$) that it
+    does not determine. That is exactly the gap the constitutive laws fill.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="kinematics">3. Kinematics: small or finite strain?</h2>
+  <p>The <b>small-strain</b> tensor $\boldsymbol\varepsilon = \tfrac12(\nabla\mathbf u + \nabla\mathbf u^{\mathsf T})$ is linear
+    in the displacement — simple, and the reason linear FEM is linear. But it is only an approximation of the exact
+    <b>Green–Lagrange</b> strain
+    $$\mathbf E = \tfrac12\big(\mathbf F^{\mathsf T}\mathbf F - \mathbf I\big) = \tfrac12\big(\nabla\mathbf u + \nabla\mathbf u^{\mathsf T} + \nabla\mathbf u^{\mathsf T}\nabla\mathbf u\big),\qquad \mathbf F = \mathbf I + \nabla\mathbf u,$$
+    which drops the quadratic term. Two consequences: the small-strain measure is off by a few % once strains reach a few %,
+    and — less obviously — it registers <b>fake strain under a rigid rotation</b> of size $\approx\theta^2/2$.</p>
+  <div class="widget" id="sw">
+    <p class="widget-title">Rotate and stretch a square: which strain measure tells the truth?</p>
+    <p class="widget-sub">The dashed square is the undeformed material. Stretch it, rotate it rigidly, and compare the
+      small-strain tensor with the Green–Lagrange strain (which ignores rigid rotation exactly). The “fake stress” is what a
+      small-strain model of aluminium would report from the rotation alone.</p>
+    <div class="sw-wrap">
+      <svg id="sw-svg" viewBox="0 0 300 300" role="img" aria-label="A square being stretched and rotated"></svg>
+      <div>
+        <div class="controls" style="margin-top:0">
+          <label>rotation θ <input type="range" id="sw-th" min="0" max="45" step="0.5" value="5"><output id="sw-th-out"></output></label>
+          <label>stretch λ <input type="range" id="sw-la" min="1" max="1.5" step="0.005" value="1"><output id="sw-la-out"></output></label>
+        </div>
+        <table class="sw-tab" id="sw-tab"></table>
+        <div class="verdict" id="sw-verdict"></div>
+      </div>
+    </div>
+  </div>
+  <p><b>When to switch to finite strain.</b> Rule of thumb: when strains or rotations exceed a few percent (rubber,
+    metal forming, soft tissue, crash), or more precisely when the fake strain $\theta^2/2$ is not small compared with the real
+    strains you care about. Stiff metals have elastic strains of only ~0.1 %, so slender structures that rotate by a few
+    degrees (cables, thin beams, sheet metal, buckling) already need geometric nonlinearity. The bracket: strains ≈ 0.2 %,
+    rotations ~$10^{-4}$ rad → $\theta^2/2\approx 5\times10^{-9}$. Small strain, safely.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="constitutive">4. Constitutive laws — where the physics choices are</h2>
+  <p>Balance laws and kinematics are the same for everyone; the constitutive law is where you decide what your material
+    <em>is</em>. Each classic law is a linear flux–gradient relation valid in some range, with parameters measured (or computed
+    at a lower level — see <a href="choosing-scale.html#multiscale">hierarchical multiscale</a>):</p>
+  <table class="lawtab">
+    <tr><th>Law</th><th>Equation</th><th>Parameters</th><th>Valid when…</th><th>Fails when…</th></tr>
+    <tr><td>Hooke + thermal strain</td><td>$\boldsymbol\sigma = \mathbf C:(\boldsymbol\varepsilon - \boldsymbol\varepsilon_{th})$, $\boldsymbol\varepsilon_{th} = \alpha\Delta T\,\mathbf I$</td>
+      <td>$E$, $\nu$ (or $\mathbf C$), $\alpha$</td><td>stresses below yield, small strain</td><td>yielding, rubber-like large strains, damage</td></tr>
+    <tr><td>Fourier</td><td>$\mathbf q = -k\,\nabla T$</td><td>$k$</td><td>almost all solids and fluids at engineering scales</td>
+      <td>nanostructures smaller than the phonon mean free path; picosecond laser heating</td></tr>
+    <tr><td>Fick</td><td>$\mathbf J = -D\,\nabla c$</td><td>$D$</td><td>dilute, ideal mixtures</td>
+      <td>uphill diffusion in phase-separating alloys (needs <a href="../levels/mesoscale.html">Cahn–Hilliard</a>); stress-driven diffusion</td></tr>
+    <tr><td>Ohm</td><td>$\mathbf j = -\sigma_e\,\nabla V$</td><td>$\sigma_e$</td><td>metals, electrolytes at moderate fields</td>
+      <td>semiconductor junctions, very high fields, superconductors</td></tr>
+    <tr><td>Newtonian viscosity</td><td>$\boldsymbol\sigma = -p\mathbf I + 2\mu\,\mathbf D$</td><td>$\mu$</td><td>water, air, oils</td>
+      <td>polymers, blood, slurries (non-Newtonian); rarefied gases</td></tr>
+    <tr><td>Plasticity</td><td>yield $f(\boldsymbol\sigma) = \sigma_{\text{eq}} - \sigma_y \le 0$; flow $\dot{\boldsymbol\varepsilon}_p = \dot\gamma\,\partial f/\partial\boldsymbol\sigma$</td>
+      <td>$\sigma_y$, hardening law</td><td>metals beyond yield, at temperatures well below melting</td>
+      <td>$T \gtrsim 0.4\,T_m$ (creep, rate dependence); cyclic ratcheting needs kinematic hardening</td></tr>
+  </table>
+  <div class="callout warn"><p><b>The bracket's caveat.</b> 120 °C is 393 K / 933 K ≈ 0.42 of aluminium's melting point —
+    right where time-dependent creep and stress relaxation can begin during long holds. A rate-independent plasticity law is a
+    reasonable first choice, but this belongs on the “check later” list of <a href="problem-to-model.html#inventory">Step 1</a>.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="energy">5. The energy route and the second law</h2>
+  <p>Instead of writing balance and constitutive laws separately, many models start from a single <b>energy</b>. For an elastic
+    solid, write the strain-energy density $\psi(\boldsymbol\varepsilon) = \tfrac12\,\boldsymbol\varepsilon:\mathbf C:\boldsymbol\varepsilon$.
+    Then the stress is its derivative and equilibrium is the minimum of the total potential energy:
+    $$\boldsymbol\sigma = \frac{\partial\psi}{\partial\boldsymbol\varepsilon},\qquad
+      \Pi[\mathbf u] = \int_\Omega \psi\big(\boldsymbol\varepsilon(\mathbf u)\big)\,dV - \int_\Omega \mathbf b\cdot\mathbf u\,dV - \int_{\Gamma_t}\bar{\mathbf t}\cdot\mathbf u\,dA \;\to\; \min.$$
+    Setting the first variation $\delta\Pi = 0$ gives back $\nabla\cdot\boldsymbol\sigma + \mathbf b = \mathbf 0$ and the traction
+    boundary condition — and it is precisely the <a href="../methods/fem.html#weak">weak form</a> that the finite element method
+    discretises.</p>
+  <p>The same route builds <b>phase-field</b> models at the <a href="../levels/mesoscale.html">mesoscale</a>: write a free-energy
+    functional and let the field run downhill,
+    $$F[\phi] = \int_\Omega \Big( f(\phi) + \tfrac{\kappa}{2}|\nabla\phi|^2 \Big)\,dV,\qquad
+      \frac{\partial\phi}{\partial t} = -L\,\frac{\delta F}{\delta\phi} = -L\big(f'(\phi) - \kappa\nabla^2\phi\big)\quad\text{(Allen–Cahn)}.$$
+    Because $dF/dt = -L\int(\delta F/\delta\phi)^2\,dV \le 0$, the energy can only decrease: the second law is built in.</p>
+  <h3>Thermodynamic consistency as a check</h3>
+  <p>Any constitutive law must satisfy the second law: the dissipation (per unit volume) can never be negative,
+    $$\mathcal D = \boldsymbol\sigma:\dot{\boldsymbol\varepsilon} - \dot\psi - s\,\dot T - \frac{\mathbf q\cdot\nabla T}{T} \;\ge\; 0 .$$
+    This one inequality yields concrete checks on your choices:</p>
+  <ul>
+    <li>Elasticity: $\boldsymbol\sigma = \partial\psi/\partial\boldsymbol\varepsilon$ — elastic deformation dissipates nothing; $\mathbf C$ must be positive definite.</li>
+    <li>Heat conduction: $-\mathbf q\cdot\nabla T \ge 0$ → $k \ge 0$ (heat flows from hot to cold). Likewise $D\ge0$, $\sigma_e\ge0$ (Joule heat $\ge 0$), $\mu \ge 0$.</li>
+    <li>Plasticity: $\boldsymbol\sigma:\dot{\boldsymbol\varepsilon}_p \ge 0$ — guaranteed by a convex yield surface with an associated flow rule.</li>
+    <li>Damage and phase fields: the driving energy must decrease; damage cannot heal ($\dot d \ge 0$) unless you model the healing mechanism.</li>
+  </ul>
+  <div class="callout ok"><p><b>Use it as a filter.</b> A fitted law that predicts heat flowing from cold to hot at some
+    temperature, or a negative viscosity in some range, is wrong regardless of how well it fits the data points — and it
+    will usually make the numerical solution blow up.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="builder">6. Live: equation builder</h2>
+  <div class="widget" id="eb">
+    <p class="widget-title">Assemble a continuum model</p>
+    <p class="widget-sub">Pick the physics and the modelling options. The panel writes the governing equations, lists the
+      unknown fields and the material parameters you must supply, and shows each coupling term and its direction. Coupling
+      terms are highlighted in <span style="color:#c4532f;font-weight:700">orange-red</span>. Start with the bracket preset.</p>
+    <div class="eb-wrap">
+      <div class="eb-ctrl">
+        <button class="btn primary" id="eb-bracket">Preset: the bracket</button>
+        <button class="btn" id="eb-busbar">Preset: hot busbar (electro-thermal)</button>
+        <button class="btn" id="eb-clear">Clear</button>
+        <fieldset><legend>Physics</legend>
+          <label><input type="checkbox" id="eb-mech"> Mechanics (solid)</label>
+          <label><input type="checkbox" id="eb-heat"> Heat conduction</label>
+          <label><input type="checkbox" id="eb-elec"> Electric conduction</label>
+          <label><input type="checkbox" id="eb-spec"> Species diffusion</label>
+          <label><input type="checkbox" id="eb-phase"> Phase / damage field</label>
+        </fieldset>
+        <fieldset id="eb-fs-mech"><legend>Mechanics options</legend>
+          <div class="row"><label><input type="radio" name="eb-strain" value="small" checked> small strain</label>
+            <label><input type="radio" name="eb-strain" value="finite"> finite strain</label></div>
+          <div class="row"><label><input type="radio" name="eb-mat" value="elastic" checked> linear elastic</label>
+            <label><input type="radio" name="eb-mat" value="plastic"> elasto-plastic</label></div>
+          <label><input type="checkbox" id="eb-inertia"> inertia (dynamics)</label>
+        </fieldset>
+        <fieldset id="eb-fs-time"><legend>Time (heat, species, phase)</legend>
+          <div class="row"><label><input type="radio" name="eb-time" value="steady"> steady</label>
+            <label><input type="radio" name="eb-time" value="transient" checked> transient</label></div>
+        </fieldset>
+        <fieldset><legend>Couplings</legend>
+          <label><input type="checkbox" id="eb-thexp"> thermal expansion</label>
+          <label><input type="checkbox" id="eb-joule"> Joule heating</label>
+          <label><input type="checkbox" id="eb-tdep"> T-dependent conductivities</label>
+        </fieldset>
+      </div>
+      <div id="eb-out"></div>
+    </div>
+  </div>
+  <p>Things to try: in the bracket preset switch to <b>elasto-plastic</b> (the hole's elastic peak of ≈ 480 MPa exceeds
+    yield) and see which parameters and local equations appear; untick <b>thermal expansion</b> and watch the coupling
+    disappear — heat and mechanics become two independent problems; load the busbar and tick <b>T-dependent
+    conductivities</b> to turn a one-way coupling into a two-way one.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="units">7. Units and dimensional consistency</h2>
+  <p>Every term of an equation must have the same units — the cheapest bug detector in modelling. Write the units of each term
+    next to it before you code anything:</p>
+  <table>
+    <tr><th>Equation</th><th>Term</th><th>Units</th></tr>
+    <tr><td rowspan="4">Heat</td><td>$\rho c\,\partial T/\partial t$</td><td>kg/m³ · J/(kg·K) · K/s = <b>W/m³</b></td></tr>
+    <tr><td>$\nabla\cdot(k\nabla T)$</td><td>1/m · W/(m·K) · K/m = <b>W/m³</b></td></tr>
+    <tr><td>Joule source $\sigma_e|\nabla V|^2$</td><td>S/m · V²/m² = A·V/m³ = <b>W/m³</b></td></tr>
+    <tr><td>external source $q$</td><td><b>W/m³</b></td></tr>
+    <tr><td rowspan="3">Momentum</td><td>$\nabla\cdot\boldsymbol\sigma$</td><td>Pa/m = <b>N/m³</b></td></tr>
+    <tr><td>gravity $\rho\mathbf g$</td><td>kg/m³ · m/s² = <b>N/m³</b></td></tr>
+    <tr><td>inertia $\rho\ddot{\mathbf u}$</td><td>kg/m³ · m/s² = <b>N/m³</b></td></tr>
+    <tr><td rowspan="2">Hooke + thermal</td><td>$\boldsymbol\varepsilon$, $\alpha\Delta T$</td><td>1/K · K = <b>dimensionless</b></td></tr>
+    <tr><td>$\mathbf C:\boldsymbol\varepsilon$</td><td>Pa · 1 = <b>Pa</b></td></tr>
+    <tr><td rowspan="2">Diffusion</td><td>$\partial c/\partial t$</td><td><b>mol/(m³·s)</b></td></tr>
+    <tr><td>$\nabla\cdot(D\nabla c)$</td><td>1/m · m²/s · mol/m⁴ = <b>mol/(m³·s)</b></td></tr>
+    <tr><td>Arrhenius</td><td>$Q/(RT)$ in $e^{-Q/RT}$</td><td>(J/mol) / (J/(mol·K) · K) = <b>dimensionless</b> — arguments of exp, log, sin must be</td></tr>
+  </table>
+  <div class="callout warn"><p><b>What units cannot catch.</b> $E\alpha\Delta T$ and $E\alpha\Delta T/(1-\nu)$ (a plate held in
+    both directions) have the same units; only the physics tells you which applies. Dimensional consistency is necessary,
+    not sufficient.</p></div>
+  <p>For the bracket the check doubles as a magnitude check: $\rho c \approx 2.4\times10^6$ J/(m³·K), so heating at about
+    100 K / 600 s needs ~$4\times10^5$ W/m³ of conducted heat, i.e. about 6 W for the 15 cm³ strap — a plausible number for heat
+    leaking through a bolted joint. Step 4 (planned) turns this habit into a method: dimensionless groups.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">8. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>Which balance law makes the stress tensor symmetric?</summary>
+      <p>Angular momentum. Without body couples it reduces to $\boldsymbol\sigma = \boldsymbol\sigma^{\mathsf T}$, leaving 6
+        independent stress components.</p></details>
+    <details><summary>A colleague writes the stress as $\sigma = E\alpha\Delta T + \varepsilon$. What is wrong, without knowing any physics?</summary>
+      <p>The units: $E\alpha\Delta T$ is in Pa, $\varepsilon$ is dimensionless. You cannot add them. (The correct form is
+        $\sigma = E(\varepsilon - \alpha\Delta T)$ in 1D.)</p></details>
+    <details><summary>For the bracket (transient heat, quasi-static elasticity, one-way coupling), how many linear solves per time step, and in which order?</summary>
+      <p>Two: first the heat equation for $T^{n+1}$, then elasticity with the thermal strain $\alpha(T^{n+1}-T_0)$. No iteration
+        between them is needed because the mechanics does not feed back into the temperature. With plasticity the
+        mechanical solve becomes a Newton loop, but the order stays the same.</p></details>
+    <details><summary>Steady heat conduction is elliptic, transient is parabolic. What is quasi-static elasticity, and why does that matter for the solver?</summary>
+      <p>Elliptic: every point depends on all boundaries at once, so it is solved as one (large, sparse) system per load step,
+        without time-step stability limits. With inertia it becomes hyperbolic: waves, and explicit schemes limited by the
+        wave-transit time per element.</p></details>
+    <details><summary>A fitted conductivity law gives $k &lt; 0$ above 400 °C. Why must you reject it even if the bracket never gets that hot?</summary>
+      <p>It violates the second law (heat would flow from cold to hot). A solver may still visit such temperatures during
+        Newton iterations and diverge; and someone will eventually reuse the law outside your range.</p></details>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="next">9. What comes next</h2>
+  <p>The bracket's equations are now written: transient heat conduction with convection, quasi-static small-strain
+    elasto-plasticity with a thermal strain, one-way coupled, plus a fatigue law evaluated on the stabilised cycle. Before
+    solving, the next steps of this section (planned, see the <a href="index.html">Modelling overview</a>) simplify the
+    equations with <b>dimensional analysis</b> (Step 4), specify <b>boundary conditions, parameters and data</b> (Step 5) and
+    decide <b>how to couple</b> the physics (Step 6). Then it is time to choose a <a href="../methods/index.html">numerical
+    method</a>.</p>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* ===================== Small vs finite strain ===================== */
+(function () {
+  const svg = document.getElementById("sw-svg");
+  if (!svg) return;
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); (parent || svg).appendChild(e); return e; };
+  const th = document.getElementById("sw-th"), la = document.getElementById("sw-la");
+  const tab = document.getElementById("sw-tab"), verdict = document.getElementById("sw-verdict");
+  const E = 70e9, NU = 0.33, C0 = 150, S = 50;           // aluminium; square half-size in px
+  const defs = el("defs", {});
+  const mk = el("marker", { id: "sw-a", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto" }, defs);
+  el("path", { d: "M0,0 L10,5 L0,10 z", fill: "#c4532f" }, mk);
+  el("line", { x1: 10, y1: C0, x2: 290, y2: C0, stroke: "#f0ede5" });
+  el("line", { x1: C0, y1: 10, x2: C0, y2: 290, stroke: "#f0ede5" });
+  el("rect", { x: C0 - S, y: C0 - S, width: 2 * S, height: 2 * S, fill: "none", stroke: "#8a92a3", "stroke-dasharray": "5 4", "stroke-width": 1.5 });
+  const poly = el("polygon", { fill: "#d9822b", "fill-opacity": 0.25, stroke: "#d9822b", "stroke-width": 2 });
+  const fib = el("line", { stroke: "#c4532f", "stroke-width": 2.5, "marker-end": "url(#sw-a)" });
+  const lbl = el("text", { x: 12, y: 22, "font-size": 12, fill: "#4b5468", "font-family": "Segoe UI, system-ui, sans-serif" });
+  const f = (v, d) => (v >= 0 ? " " : "") + v.toFixed(d === undefined ? 4 : d);
+
+  function update() {
+    const t = +th.value * Math.PI / 180, l = +la.value, c = Math.cos(t), s = Math.sin(t);
+    // F = R(θ)·diag(λ, 1)   (y up in math, down on screen)
+    const F = [[l * c, -s], [l * s, c]];
+    const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([X, Y]) => {
+      const x = F[0][0] * X + F[0][1] * Y, y = F[1][0] * X + F[1][1] * Y;
+      return (C0 + S * x).toFixed(1) + "," + (C0 - S * y).toFixed(1);
+    });
+    poly.setAttribute("points", pts.join(" "));
+    fib.setAttribute("x1", C0); fib.setAttribute("y1", C0);
+    fib.setAttribute("x2", (C0 + S * 1.45 * F[0][0]).toFixed(1)); fib.setAttribute("y2", (C0 - S * 1.45 * F[1][0]).toFixed(1));
+    lbl.textContent = `θ = ${(+th.value).toFixed(1)}°, λ = ${l.toFixed(3)}`;
+    // small strain = sym(F − I); Green–Lagrange = ½(FᵀF − I) = diag((λ²−1)/2, 0)
+    const e11 = l * c - 1, e22 = c - 1, e12 = 0.5 * (l * s - s);
+    const E11 = 0.5 * (l * l - 1), E22 = 0, E12 = 0;
+    const fake = 1 - c;                                             // spurious strain from rotation, ≈ θ²/2
+    const fakeStress = E / (1 - NU) * fake / 1e6;                   // MPa, equibiaxial plane stress
+    tab.innerHTML = `<tr><th></th><th>11</th><th>22</th><th>12</th></tr>
+      <tr><th>small strain ε</th><td>${f(e11)}</td><td>${f(e22)}</td><td>${f(e12)}</td></tr>
+      <tr><th>Green–Lagrange E</th><td>${f(E11)}</td><td>${f(E22)}</td><td>${f(E12)}</td></tr>
+      <tr><th>error ε − E</th><td>${f(e11 - E11)}</td><td>${f(e22 - E22)}</td><td>${f(e12 - E12)}</td></tr>`;
+    const real = Math.max(Math.abs(E11), 1e-3);                     // compare with the real strain (at least a typical elastic strain of a metal, 0.1 %)
+    const err = Math.max(Math.abs(e11 - E11), Math.abs(e22 - E22), Math.abs(e12 - E12));
+    const r = err / real;
+    let cls, txt;
+    const ref = Math.abs(E11) >= 1e-3 ? "the real strain" : "a typical elastic strain of a metal (0.1 %)";
+    if (r < 0.05) { cls = "ok"; txt = `Small strain is fine here: its error is below 5 % of ${ref}.`; }
+    else if (r < 0.3) { cls = "mid"; txt = `Borderline: the small-strain error is ${(100 * r).toFixed(0)} % of ${ref}.`; }
+    else { cls = "bad"; txt = `Use finite strain: the small-strain error is ${r > 10 ? "many times" : (100 * r).toFixed(0) + " % of"} ${ref}.`; }
+    verdict.className = "verdict " + cls;
+    verdict.innerHTML = `${txt}<br>Rigid rotation alone creates a fake strain 1 − cos θ ≈ θ²/2 = ${fake.toExponential(2)}, which a small-strain model of aluminium (plane stress) turns into a <b>fake stress of ${fakeStress < 1 ? fakeStress.toFixed(2) : fakeStress.toFixed(0)} MPa</b>.`;
+  }
+  Site.bindRange(th, document.getElementById("sw-th-out"), v => v.toFixed(1) + "°", update);
+  Site.bindRange(la, document.getElementById("sw-la-out"), v => v.toFixed(3), update);
+})();
+
+/* ===================== Equation builder ===================== */
+(function () {
+  const out = document.getElementById("eb-out");
+  if (!out) return;
+  const $ = id => document.getElementById(id);
+  const R = String.raw;
+  const CHK = ["mech", "heat", "elec", "spec", "phase", "inertia", "thexp", "joule", "tdep"];
+  const radio = n => document.querySelector(`input[name=${n}]:checked`).value;
+  const setRadio = (n, v) => { document.querySelector(`input[name=${n}][value=${v}]`).checked = true; };
+  const cpl = s => R`\textcolor{#c4532f}{` + s + "}";
+  const COL = { mech: "#d9822b", heat: "#c4532f", elec: "#7b4bc4", spec: "#2e9a4f", phase: "#2f6db5" };
+
+  function state() {
+    const s = {}; CHK.forEach(k => { s[k] = $("eb-" + k).checked; });
+    s.finite = radio("eb-strain") === "finite"; s.plastic = radio("eb-mat") === "plastic"; s.transient = radio("eb-time") === "transient";
+    return s;
+  }
+
+  function update() {
+    const s = state();
+    $("eb-fs-mech").classList.toggle("dim", !s.mech);
+    $("eb-fs-time").classList.toggle("dim", !(s.heat || s.spec || s.phase));
+    const cards = [], fields = [], params = [], couplings = [], notes = [], nonlin = [];
+    const Tin = !s.heat;                                       // temperature is an input (prescribed) when heat is off
+    const damage = s.phase && s.mech;
+
+    // ---------- mechanics ----------
+    if (s.mech) {
+      const eqs = [];
+      eqs.push(s.finite ? (s.inertia ? R`\rho_0\,\ddot{\mathbf u} = \nabla_0\cdot\mathbf P + \mathbf b_0` : R`\nabla_0\cdot\mathbf P + \mathbf b_0 = \mathbf 0`)
+                        : (s.inertia ? R`\rho\,\ddot{\mathbf u} = \nabla\cdot\boldsymbol\sigma + \mathbf b` : R`\nabla\cdot\boldsymbol\sigma + \mathbf b = \mathbf 0`));
+      if (s.finite) {
+        let split = R`\mathbf F = \mathbf I + \nabla_0\mathbf u = \mathbf F_e` + (s.plastic ? R`\,\mathbf F_p` : "") + (s.thexp ? cpl(R`\,\mathbf F_{th}`) : "");
+        eqs.push(split + (s.thexp ? R`,\qquad ` + cpl(R`\mathbf F_{th} = \big(1 + \alpha\,(T - T_0)\big)\,\mathbf I`) : ""));
+        eqs.push((damage ? R`\mathbf P = ` + cpl("g(d)") + R`\,\frac{\partial\psi}{\partial\mathbf F}` : R`\mathbf P = \frac{\partial\psi}{\partial\mathbf F}`) +
+          R`,\quad \psi = \tfrac{\mu}{2}\big(\mathrm{tr}\,\mathbf C_e - 3\big) - \mu\ln J_e + \tfrac{\lambda}{2}(\ln J_e)^2`);
+        if (s.plastic) eqs.push(R`f = \tau_{\text{eq}} - \sigma_y(\bar\varepsilon_p) \le 0,\quad \dot{\mathbf F}_p\mathbf F_p^{-1} = \dot\gamma\,\frac{\partial f}{\partial\boldsymbol\tau},\quad \dot\gamma\ge0,\ \dot\gamma f = 0`);
+      } else {
+        eqs.push(R`\boldsymbol\varepsilon = \tfrac12\big(\nabla\mathbf u + \nabla\mathbf u^{\mathsf T}\big) = \boldsymbol\varepsilon_e` + (s.plastic ? R` + \boldsymbol\varepsilon_p` : "") +
+          (s.thexp ? R` + ` + cpl(R`\boldsymbol\varepsilon_{th}`) + R`,\qquad ` + cpl(R`\boldsymbol\varepsilon_{th} = \alpha\,(T - T_0)\,\mathbf I`) : ""));
+        eqs.push(R`\boldsymbol\sigma = ` + (damage ? cpl("g(d)") : "") + R`\big[\lambda\,\mathrm{tr}(\boldsymbol\varepsilon_e)\,\mathbf I + 2\mu\,\boldsymbol\varepsilon_e\big]`);
+        if (s.plastic) eqs.push(R`f = \sigma_{\text{eq}} - \sigma_y(\bar\varepsilon_p) \le 0,\quad \dot{\boldsymbol\varepsilon}_p = \dot\gamma\,\frac{\partial f}{\partial\boldsymbol\sigma},\quad \dot\gamma\ge0,\ \dot\gamma f = 0`);
+      }
+      const ty = s.inertia ? "hyperbolic" : "elliptic";
+      const nl = []; if (s.finite) nl.push("geometric"); if (s.plastic) nl.push("material, path-dependent"); if (damage) nl.push("damage");
+      if (s.finite) nonlin.push("finite strain (geometric nonlinearity)");
+      if (s.plastic) nonlin.push("plasticity: yield condition, history variables at every integration point");
+      let txt = s.inertia ? "Inertia kept: waves travel at $\\sqrt{E/\\rho}$; time steps must resolve them." : "Quasi-static: inertia dropped (load slow compared with wave transit).";
+      txt += " Lamé constants $\\lambda = E\\nu/[(1+\\nu)(1-2\\nu)]$ and $\\mu = E/[2(1+\\nu)]$.";
+      if (s.finite) txt += " Compressible neo-Hookean energy with $\\mathbf C_e = \\mathbf F_e^{\\mathsf T}\\mathbf F_e$, $J_e = \\det\\mathbf F_e$.";
+      if (s.plastic) txt += " Von Mises yield, associated flow; $\\bar\\varepsilon_p$ is the accumulated plastic strain.";
+      cards.push({ c: COL.mech, t: "Mechanics — momentum balance", ty: ty + (nl.length ? " · nonlinear" : ""), eqs, txt });
+      fields.push(["displacement", R`\mathbf u`, s.finite ? "3 (reference configuration)" : "3", "m"]);
+      if (s.plastic) fields.push(["plastic strain, hardening (internal, not a field)", s.finite ? R`\mathbf F_p,\ \bar\varepsilon_p` : R`\boldsymbol\varepsilon_p,\ \bar\varepsilon_p`, "stored per integration point", "–"]);
+      params.push([R`E`, "Young's modulus", "Pa"], [R`\nu`, "Poisson's ratio", "–"]);
+      if (s.inertia) params.push([R`\rho`, "density", "kg/m³"]);
+      params.push([R`\mathbf b`, "body force (gravity $\\rho\\mathbf g$, often zero)", "N/m³"]);
+      if (s.plastic) params.push([R`\sigma_y(\bar\varepsilon_p)`, "yield stress and hardening curve", "Pa"]);
+      if (s.thexp) params.push([R`\alpha`, "thermal expansion coefficient", "1/K"], [R`T_0`, "stress-free reference temperature", "K"]);
+    }
+
+    // ---------- heat ----------
+    if (s.heat) {
+      const kk = s.tdep ? cpl("k(T)") : "k";
+      const src = ["q"];
+      if (s.joule && s.elec) src.push(cpl(s.tdep ? R`\sigma_e(T)\,|\nabla V|^2` : R`\sigma_e|\nabla V|^2`));
+      if (s.phase && !s.mech) src.push(cpl(R`\Delta H\,\frac{\partial\phi}{\partial t}`));
+      const rhs = R`\nabla\cdot\big(` + kk + R`\,\nabla T\big) + ` + src.join(" + ");
+      const eqs = [s.transient ? R`\rho c\,\frac{\partial T}{\partial t} = ` + rhs : R`0 = ` + rhs, R`\mathbf q = -` + kk + R`\,\nabla T\quad\text{(Fourier)}`];
+      let txt = s.transient ? "Transient: needs an initial temperature field and time stepping." : "Steady: the time derivative is dropped — valid when the load changes slowly compared with $L^2/a$.";
+      txt += " $q$ is any external volumetric heat source (often zero; heat usually enters through the boundaries).";
+      if (s.mech && s.plastic) txt += " Plastic dissipation heating is neglected (it would add a mechanics → heat coupling).";
+      if (s.mech && s.thexp) txt += " Thermoelastic heating $-\\alpha T\\,\\mathrm{tr}\\,\\dot{\\boldsymbol\\sigma}$ is neglected — that is what makes the coupling one-way.";
+      cards.push({ c: COL.heat, t: "Heat — energy balance", ty: (s.transient ? "parabolic" : "elliptic") + (s.tdep ? " · nonlinear" : ""), eqs, txt });
+      fields.push(["temperature", "T", "1", "K"]);
+      params.push([R`k` + (s.tdep ? "(T)" : ""), "thermal conductivity" + (s.tdep ? " as a function of T" : ""), "W/(m·K)"]);
+      if (s.transient) params.push([R`\rho`, "density", "kg/m³"], [R`c`, "specific heat capacity", "J/(kg·K)"]);
+      params.push([R`q`, "volumetric heat source (if any)", "W/m³"]);
+      if (s.tdep) nonlin.push("conductivity depends on the solution $T$");
+    }
+
+    // ---------- electric ----------
+    if (s.elec) {
+      const se = s.tdep ? cpl(R`\sigma_e(T)`) : R`\sigma_e`;
+      const eqs = [R`\nabla\cdot\big(` + se + R`\,\nabla V\big) = 0,\qquad \mathbf j = -` + se + R`\,\nabla V`];
+      if (s.tdep) eqs.push(cpl(R`\sigma_e(T) = \frac{\sigma_{e,0}}{1 + \beta\,(T - T_0)}`));
+      cards.push({ c: COL.elec, t: "Electric conduction — charge balance", ty: "elliptic" + (s.tdep ? " · nonlinear" : ""), eqs,
+        txt: "Always quasi-static in conductors: charge relaxes in $\\varepsilon_0/\\sigma_e \\approx 10^{-19}$ s." });
+      fields.push(["electric potential", "V", "1", "V"]);
+      params.push(s.tdep ? [R`\sigma_{e,0},\ \beta`, "electrical conductivity at $T_0$ and its temperature coefficient", "S/m, 1/K"] : [R`\sigma_e`, "electrical conductivity", "S/m"]);
+    }
+
+    // ---------- species ----------
+    if (s.spec) {
+      const D = s.tdep ? cpl("D(T)") : "D";
+      const rhs = R`\nabla\cdot\big(` + D + R`\,\nabla c\big) + r`;
+      const eqs = [s.transient ? R`\frac{\partial c}{\partial t} = ` + rhs : R`0 = ` + rhs, R`\mathbf J = -` + D + R`\,\nabla c\quad\text{(Fick)}`];
+      if (s.tdep) eqs.push(cpl(R`D(T) = D_0\,e^{-Q/(RT)}`));
+      cards.push({ c: COL.spec, t: "Species diffusion — mass balance of a species", ty: s.transient ? "parabolic" : "elliptic", eqs,
+        txt: "Mathematically identical to heat conduction — the same solver handles both." });
+      fields.push(["concentration", "c", "1", "mol/m³"]);
+      params.push(s.tdep ? [R`D_0,\ Q`, "Arrhenius prefactor and activation energy", "m²/s, J/mol"] : [R`D`, "diffusivity", "m²/s"]);
+      params.push([R`r`, "reaction source/sink (if any)", "mol/(m³·s)"]);
+    }
+
+    // ---------- phase / damage ----------
+    if (s.phase) {
+      let eqs, txt, ty;
+      if (damage) {
+        const base = R`\frac{G_c}{\ell}\big(d - \ell^2\nabla^2 d\big) = ` + cpl(R`2(1-d)\,\mathcal H`);
+        eqs = [s.transient ? R`\eta\,\dot d + ` + base : base, cpl(R`\mathcal H = \max_{s\le t}\psi_e^+(s)`) + R`,\qquad g(d) = (1-d)^2`];
+        txt = "Phase-field fracture (AT2 type): $d = 0$ intact, $d = 1$ broken. The elastic energy $\\psi_e^+$ drives damage, the damage degrades the stiffness through $g(d)$. The history field $\\mathcal H$ makes damage irreversible." +
+          (s.transient ? " The viscosity $\\eta$ regularises the evolution." : " Quasi-static: solved at every load step.");
+        ty = (s.transient ? "parabolic" : "elliptic per load step") + " · nonlinear";
+        fields.push(["damage (crack) field", "d", "1", "–"]);
+        params.push([R`G_c`, "fracture energy", "J/m²"], [R`\ell`, "regularisation length (crack width)", "m"]);
+        if (s.transient) params.push([R`\eta`, "damage viscosity", "Pa·s"]);
+        nonlin.push("damage evolution with irreversibility");
+      } else {
+        const fp = s.heat ? R`\partial_\phi f(\phi,` + cpl("T") + ")" : R`f'(\phi)`;
+        eqs = [s.transient ? R`\frac{\partial\phi}{\partial t} = -L\Big(` + fp + R` - \kappa\,\nabla^2\phi\Big)` : fp + R` - \kappa\,\nabla^2\phi = 0`];
+        eqs.push(s.heat ? R`f(\phi,T) = W\phi^2(1-\phi)^2 + ` + cpl(R`\Delta H\,\frac{T - T_m}{T_m}\,p(\phi)`) : R`f(\phi) = W\phi^2(1-\phi)^2`);
+        txt = "Allen–Cahn phase field (non-conserved order parameter $\\phi$: 0 one phase, 1 the other), derived from the free energy $F = \\int f + \\tfrac{\\kappa}{2}|\\nabla\\phi|^2\\,dV$." +
+          (s.heat ? " Coupled to heat: undercooling below $T_m$ drives the transformation, which releases latent heat; $p(\\phi)$ interpolates between the phases." : "");
+        ty = (s.transient ? "parabolic" : "elliptic") + " · nonlinear";
+        fields.push(["phase field (order parameter)", R`\phi`, "1", "–"]);
+        if (s.transient) params.push([R`L`, "interface mobility", "m³/(J·s)"]);
+        params.push([R`\kappa`, "gradient-energy coefficient", "J/m"], [R`W`, "double-well barrier height", "J/m³"]);
+        if (s.heat) params.push([R`\Delta H,\ T_m`, "latent heat per volume, melting temperature", "J/m³, K"]);
+        nonlin.push("double-well free energy $f'(\\phi)$");
+      }
+      cards.push({ c: COL.phase, t: damage ? "Damage field — crack phase field" : "Phase field — free-energy gradient flow", ty, eqs, txt });
+    }
+
+    // ---------- couplings ----------
+    if (s.thexp) {
+      if (!s.mech) notes.push("Thermal expansion needs <b>mechanics</b> — tick it to see the thermal strain.");
+      else couplings.push([R`T \to \mathbf u`, "thermal strain " + (s.finite ? R`$\mathbf F_{th}$` : R`$\boldsymbol\varepsilon_{th} = \alpha(T-T_0)\mathbf I$`) + (Tin ? " — with heat off, $T$ is a <b>prescribed input</b>, not an unknown" : ""), "one"]);
+    }
+    if (s.joule) {
+      if (!s.elec || !s.heat) notes.push("Joule heating needs both <b>electric conduction</b> and <b>heat</b>.");
+      else couplings.push([s.tdep ? R`V \rightleftarrows T` : R`V \to T`, R`Joule heat $\sigma_e|\nabla V|^2$ in the heat equation` + (s.tdep ? R` and $\sigma_e(T)$ back in the current equation` : ""), s.tdep ? "two" : "one"]);
+    }
+    if (s.tdep) {
+      if (s.heat) couplings.push([R`T \to T`, "conductivity $k(T)$ makes the heat equation nonlinear", "self"]);
+      if (s.spec) couplings.push([R`T \to c`, "Arrhenius diffusivity $D(T)$", Tin ? "one" : "one"]);
+      if (s.elec && !(s.joule && s.heat)) couplings.push([R`T \to V`, "resistivity rises with temperature, $\\sigma_e(T)$", "one"]);
+      if (Tin && (s.elec || s.spec)) notes.push("With heat off, the temperature in $\\sigma_e(T)$ or $D(T)$ is a prescribed input.");
+      if (!s.heat && !s.elec && !s.spec) notes.push("Temperature-dependent conductivities need a conduction physics (heat, electric or species).");
+    }
+    if (damage) couplings.push([R`\mathbf u \rightleftarrows d`, "elastic energy drives damage; damage degrades stiffness by $g(d)$", "two"]);
+    if (s.phase && !s.mech && s.heat) couplings.push([R`T \rightleftarrows \phi`, "undercooling drives the phase change; latent heat $\\Delta H\\,\\dot\\phi$ heats the material", "two"]);
+    if (s.mech && s.heat && !s.thexp) notes.push("Mechanics and heat are both on but <b>uncoupled</b>: two independent problems. Tick thermal expansion to connect them.");
+    if (s.joule && s.elec && s.heat) nonlin.push("Joule source is quadratic in $\\nabla V$");
+
+    // ---------- assemble output ----------
+    const anything = s.mech || s.heat || s.elec || s.spec || s.phase;
+    let h = "";
+    if (!anything) {
+      h = "<p class='meta'>Tick at least one physics, or load a preset.</p>";
+      if (notes.length) h += "<ul class='notes'>" + notes.map(n => `<li>${n}</li>`).join("") + "</ul>";
+      out.innerHTML = h; return;
+    }
+    h += "<h4>Governing equations</h4>";
+    cards.forEach(c => {
+      h += `<div class="eqc" style="--c:${c.c}"><div class="ttl">${c.t}</div><span class="ty">${c.ty}</span>` +
+        c.eqs.map(e => "$$" + e + "$$").join("") + `<p>${c.txt}</p></div>`;
+    });
+    const ndof = (s.mech ? 3 : 0) + (s.heat ? 1 : 0) + (s.elec ? 1 : 0) + (s.spec ? 1 : 0) + (s.phase ? 1 : 0);
+    h += `<h4>Unknown fields — ${ndof} unknown${ndof > 1 ? "s" : ""} per mesh node (3D)</h4><table class="ptab"><tr><th>Field</th><th>Symbol</th><th>Components</th><th>Units</th></tr>` +
+      fields.map(f => `<tr><td>${f[0]}</td><td>$${f[1]}$</td><td>${f[2]}</td><td>${f[3]}</td></tr>`).join("") + "</table>";
+    if (Tin && s.mech && s.thexp) h += "<p class='notes'>Temperature $T(\\mathbf x,t)$ is <b>prescribed</b> (e.g. uniform $\\Delta T$), not solved.</p>";
+    h += `<h4>Material parameters you must supply</h4><table class="ptab"><tr><th>Symbol</th><th>Meaning</th><th>Units</th></tr>` +
+      params.map(p => `<tr><td>$${p[0]}$</td><td>${p[1]}</td><td>${p[2]}</td></tr>`).join("") + "</table>";
+    h += "<h4>Couplings</h4>";
+    if (couplings.length) {
+      h += "<ul class='clist'>" + couplings.map(c => `<li>$${c[0]}$: ${c[1]} <span class="dir ${c[2]}">${c[2] === "one" ? "one-way" : c[2] === "two" ? "two-way" : "self-coupling"}</span></li>`).join("") + "</ul>";
+    } else h += "<p class='notes'>None — each physics can be solved on its own.</p>";
+    const two = couplings.some(c => c[2] === "two");
+    const one = couplings.some(c => c[2] === "one");
+    let strat;
+    if (two) strat = "Two-way coupling: the fields must be solved together — either <b>staggered</b> (solve each field in turn and iterate to convergence) or <b>monolithic</b> (one Newton system for all fields). See <a href=\"../methods/solving-methods.html\">nonlinear solvers &amp; coupling</a>.";
+    else if (one) strat = "One-way coupling only: solve the fields <b>in sequence</b> each step (e.g. heat first, then mechanics) — no iteration between them.";
+    else strat = "No coupling: independent problems.";
+    if (nonlin.length) strat += " Nonlinear: " + nonlin.join("; ") + " → Newton iterations within each step.";
+    else strat += " All equations are linear: one linear solve per field per step.";
+    const anyT = (s.heat && s.transient) || (s.spec && s.transient) || (s.phase && s.transient) || (s.mech && s.inertia);
+    strat += anyT ? " Time-dependent: march in time." : " No time derivatives: steady / quasi-static load steps.";
+    h += `<h4>What it means for the solver</h4><p class="notes">${strat}</p>`;
+    if (notes.length) h += "<ul class='notes'>" + notes.map(n => `<li>${n}</li>`).join("") + "</ul>";
+    out.innerHTML = h;
+    if (window.SiteMath) SiteMath.render(out);
+  }
+
+  function preset(p) {
+    CHK.forEach(k => { $("eb-" + k).checked = false; });
+    setRadio("eb-strain", "small"); setRadio("eb-mat", "elastic"); setRadio("eb-time", "transient");
+    if (p === "bracket") { ["mech", "heat", "thexp"].forEach(k => { $("eb-" + k).checked = true; }); }
+    if (p === "busbar") { ["mech", "heat", "elec", "thexp", "joule"].forEach(k => { $("eb-" + k).checked = true; }); setRadio("eb-time", "steady"); }
+    update();
+  }
+  document.querySelectorAll("#eb input").forEach(i => i.addEventListener("change", update));
+  $("eb-bracket").addEventListener("click", () => preset("bracket"));
+  $("eb-busbar").addEventListener("click", () => preset("busbar"));
+  $("eb-clear").addEventListener("click", () => preset("none"));
+  preset("bracket");
+})();
+</script>
+</body>
+</html>

@@ -18,7 +18,7 @@
 <div id="site-nav"></div>
 
 <main class="page">
-  <div class="kicker" style="color:var(--c-fvm)">Solver · Finite Volume Method</div>
+  <div class="kicker" style="color:var(--c-fvm)">Methods · Discretising fields · Finite volume</div>
   <h1>Finite Volume Method (FVM)</h1>
   <p class="lede">Cut the domain into small boxes (control volumes) and do bookkeeping: whatever flows out through one
     face of a box flows into its neighbour. One balance equation per cell, written in terms of fluxes through faces.
@@ -219,7 +219,7 @@
   <pre><code>pip install -r requirements.txt
 python -m solvers.run_all
 python -m tests.test_solvers</code></pre>
-  <p>Side-by-side results with FDM and FEM: <a href="compare.html">Compare</a>.</p>
+  <p>Side-by-side results with FDM and FEM: <a href="../projects/three-discretisations.html">Compare</a>.</p>
 
   <div id="site-pager"></div>
 </main>

@@ -29,15 +29,35 @@
   <div class="hero-inner">
     <span class="pill">Interactive</span><span class="pill">Multiscale</span><span class="pill">Build-your-own solvers</span>
     <h1>Simulation Encyclopedia</h1>
-    <p>How physics simulations are built — from electrons to engineering parts. Every level gets the governing equations, the
-      main algorithm, and a live demo you can play with. Then we build three solvers from scratch (FDM, FVM, FEM) and compare
-      them on the same problem.</p>
+    <p>How physics simulations are built — from electrons to engineering parts. How to choose the physics, what each scale
+      simulates, the numerical methods that turn equations into numbers, and projects that build them from scratch — with live
+      demos you can play with.</p>
   </div>
 </header>
 
 <main class="page">
 
-  <h2 style="border-top:none;padding-top:0">1. The multiscale map</h2>
+  <h2 style="border-top:none;padding-top:0">How this encyclopedia is organised</h2>
+  <p class="lede">Five sections, in the order you would actually build a simulation.</p>
+  <div class="grid grid-3 sections">
+    <a class="card" href="modelling/index.html"><span class="band" style="background:var(--c-model)"></span>
+      <span class="tag model">1 · Modelling</span><h3>How to build the physics</h3>
+      <p>From an engineering question to a model: choose the scale, the equations, and what to ignore — systematically.</p></a>
+    <a class="card" href="levels/electronic.html"><span class="band" style="background:var(--c-cont)"></span>
+      <span class="tag cont">2 · Levels</span><h3>What each scale simulates</h3>
+      <p>Electronic, atomistic, mesoscale and continuum: their equations, algorithms and what they pass to each other.</p></a>
+    <a class="card" href="methods/index.html"><span class="band" style="background:var(--c-fem)"></span>
+      <span class="tag fem">3 · Methods</span><h3>How equations become numbers</h3>
+      <p>A catalogue of numerical techniques: discretisation, particles, time integration, solvers, coupling, verification, ML.</p></a>
+    <a class="card" href="projects/index.html"><span class="band" style="background:var(--c-fvm)"></span>
+      <span class="tag fvm">4 · Projects</span><h3>Build it yourself</h3>
+      <p>Complete small codes written from scratch, with tests. Project 1: one heat problem, three discretisations.</p></a>
+    <a class="card" href="map.html"><span class="band" style="background:var(--ink)"></span>
+      <span class="tag" style="background:var(--ink)">5 · Map</span><h3>Levels × methods</h3>
+      <p>One grid showing which method is used at which level.</p></a>
+  </div>
+
+  <h2>The multiscale map</h2>
   <p class="lede">No single method covers everything. Each simulation level resolves a band of length and time scales,
     and passes what it learned to the next level up. <b>Click a box</b> to see what that level solves.</p>
 
@@ -52,7 +72,7 @@
     </div>
   </div>
 
-  <h2>2. What passes between levels</h2>
+  <h2>What passes between levels</h2>
   <p>The levels are not separate worlds. The output of one level becomes the <em>input parameters</em> of the next.
     This is called <b>hierarchical (sequential) multiscale modelling</b>.</p>
   <div class="bridge">
@@ -65,7 +85,7 @@
     <div class="lvl" style="background:var(--c-cont)">Continuum<small>FEM / FVM / FDM</small></div>
   </div>
 
-  <h2>3. The levels</h2>
+  <h2>The levels</h2>
   <div class="grid grid-4">
     <a class="card" href="levels/electronic.html"><span class="band" style="background:var(--c-elec)"></span>
       <span class="tag elec">Å · fs</span><h3>Electronic</h3>
@@ -85,31 +105,20 @@
       <p class="meta">Live demo: a heated plate</p></a>
   </div>
 
-  <h2>4. Build your own solver</h2>
-  <p>At the continuum (and mesoscale) level the physics is a <b>partial differential equation</b>. There are three
-    classic ways to turn a PDE into numbers a computer can solve. We build each one from scratch, step by step.</p>
+  <h2>Where to start</h2>
   <div class="grid grid-3">
-    <a class="card" href="methods/fdm.html"><span class="band" style="background:var(--c-fdm)"></span>
-      <span class="tag fdm">FDM</span><h3>Finite Difference</h3>
-      <p>Replace derivatives by differences between neighbouring grid points. Simplest; needs a regular grid.</p></a>
-    <a class="card" href="methods/fvm.html"><span class="band" style="background:var(--c-fvm)"></span>
-      <span class="tag fvm">FVM</span><h3>Finite Volume</h3>
-      <p>Balance fluxes in and out of each cell. Conserves exactly; the workhorse of fluid dynamics.</p></a>
+    <a class="card" href="modelling/index.html"><span class="band" style="background:var(--c-model)"></span>
+      <h3>New to simulation?</h3><p>Start with Modelling: a bracket that heats up, followed from the question to the model.</p></a>
     <a class="card" href="methods/fem.html"><span class="band" style="background:var(--c-fem)"></span>
-      <span class="tag fem">FEM</span><h3>Finite Element</h3>
-      <p>Approximate the solution with shape functions on a mesh and satisfy the weak form. Any geometry; solids.</p></a>
-  </div>
-  <div class="grid grid-2" style="margin-top:16px">
-    <a class="card" href="methods/compare.html"><h3>⚖️ Head-to-head comparison</h3>
-      <p>The same heat problem solved by all three methods: matrices, accuracy, convergence rates.</p></a>
-    <a class="card" href="methods/solving-methods.html"><h3>🔁 Nonlinear solvers &amp; multiphysics coupling</h3>
-      <p>Newton–Raphson, arc-length, line search, staggered vs monolithic coupling — the reference catalogue.</p></a>
+      <h3>Want to understand FEM?</h3><p>The finite element page walks through every step, with shape functions, the Jacobian and assembly you can play with.</p></a>
+    <a class="card" href="projects/three-discretisations.html"><span class="band" style="background:var(--c-fvm)"></span>
+      <h3>Want to see code?</h3><p>Project 1 solves one heat problem with FDM, FVM and FEM and compares them head to head.</p></a>
   </div>
 
-  <h2>5. The recipe every simulation follows</h2>
+  <h2>The recipe every simulation follows</h2>
   <ol class="steps">
-    <li><strong>Physics</strong>Decide what matters at your scale: which particles or fields, which forces, which conservation laws.</li>
-    <li><strong>Governing equations</strong>Write them down: Schrödinger, Newton, Cahn–Hilliard, Navier–Cauchy, heat equation…</li>
+    <li><strong>Physics</strong>Decide what matters at your scale: which particles or fields, which forces, which conservation laws. <a href="modelling/index.html">Modelling →</a></li>
+    <li><strong>Governing equations</strong>Write them down: Schrödinger, Newton, Cahn–Hilliard, Navier–Cauchy, heat equation… <a href="modelling/choosing-equations.html">Choosing the equations →</a></li>
     <li><strong>Discretise</strong>Turn continuous unknowns into a finite list of numbers: basis functions, particles, grid points, cells, elements.</li>
     <li><strong>Solve</strong>Linear system, eigenvalue problem, time integration, or nonlinear iteration.</li>
     <li><strong>Verify</strong>Compare against an exact solution and check convergence: <em>is the code solving the equations correctly?</em></li>

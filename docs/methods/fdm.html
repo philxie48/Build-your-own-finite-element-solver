@@ -20,7 +20,7 @@
 <div id="site-nav"></div>
 
 <main class="page">
-  <div class="kicker" style="color:var(--c-fdm)">Solver · Finite Difference Method</div>
+  <div class="kicker" style="color:var(--c-fdm)">Methods · Discretising fields · Finite difference</div>
   <h1>Finite Difference Method (FDM)</h1>
   <p class="lede">Put the unknown on a regular grid of points and replace every derivative by a difference of
     neighbouring point values. A PDE becomes one algebraic equation per grid point — a large, sparse linear system
@@ -275,7 +275,7 @@ python -m tests.test_solvers   # convergence-order and symmetry checks</code></p
     stencil (its truncation error is zero); (2) $A$ symmetric; (3) error ratio 4 on each halving of $h$;
     (4) for time stepping, try $r$ slightly above the limit — if it does <em>not</em> blow up, you are probably not
     running the scheme you think you are.</div>
-  <p>See how FDM stacks up against the other two methods on the same benchmark in <a href="compare.html">Compare</a>.</p>
+  <p>See how FDM stacks up against the other two methods on the same benchmark in <a href="../projects/three-discretisations.html">Compare</a>.</p>
 
   <div id="site-pager"></div>
 </main>

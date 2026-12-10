@@ -25,7 +25,7 @@
 <div id="site-nav"></div>
 
 <main class="page">
-  <div class="kicker" style="color:var(--ink)">Solvers · Head-to-head</div>
+  <div class="kicker" style="color:var(--c-fvm)">Project 1 · One problem, three discretisations</div>
   <h1>FDM vs FVM vs FEM</h1>
   <p class="lede">Three different philosophies — differentiate at points, balance fluxes over cells, or test a weak form
     on elements — applied to the <em>same</em> problem with the same mesh size. On a unit square they give nearly the
@@ -47,7 +47,7 @@
     f=2\pi^2\sin(\pi x)\sin(\pi y)\ \Rightarrow\ u_{\text{exact}}=\sin(\pi x)\sin(\pi y).$$</div>
   <p>Because the exact solution is known, the error of each method can be measured exactly and plotted against the mesh
     size $h$. Each method is implemented from scratch in a few dozen lines of NumPy/SciPy:
-    <a href="fdm.html">FDM</a> on a node grid, <a href="fvm.html">FVM</a> on square cells, <a href="fem.html">FEM</a> with
+    <a href="../methods/fdm.html">FDM</a> on a node grid, <a href="../methods/fvm.html">FVM</a> on square cells, <a href="../methods/fem.html">FEM</a> with
     linear triangles.</p>
 
   <h2 id="side">2. Side by side</h2>

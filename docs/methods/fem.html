@@ -27,7 +27,7 @@
 <div id="site-nav"></div>
 
 <main class="page">
-  <div class="kicker" style="color:var(--c-fem)">Solver · Finite Element Method</div>
+  <div class="kicker" style="color:var(--c-fem)">Methods · Discretising fields · Finite element</div>
   <h1>Finite Element Method (FEM)</h1>
   <p class="lede">Approximate the solution by simple polynomial pieces glued together on a mesh of triangles (or
     quads, tetrahedra…), and instead of forcing the PDE to hold at points, require it to hold <em>on average</em>
@@ -280,7 +280,7 @@
     (mesh, $K_e$, assembly, Dirichlet elimination, error norms), tested in
     <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/tests/test_solvers.py"><code>tests/test_solvers.py</code></a>
     and driven by <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/run_all.py"><code>solvers/run_all.py</code></a>.
-    Convergence plots for all three methods: <a href="compare.html">Compare</a>.</p>
+    Convergence plots for all three methods: <a href="../projects/three-discretisations.html">Compare</a>.</p>
 
   <h2 id="geometry">10. Geometry flexibility</h2>
   <p>The method never assumed a regular grid: any triangulation works, elements can be graded towards features, and

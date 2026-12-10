@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Levels × methods map — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="assets/css/site.css">
+<style>
+  .mapwrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  table.lmap { margin: 0; min-width: 640px; display: table; }
+  table.lmap th, table.lmap td { padding: 7px 10px; }
+  table.lmap thead th { position: sticky; top: 0; text-align: center; color: #fff; font-size: .86rem; }
+  table.lmap thead th:first-child { background: var(--bg-alt); color: var(--ink); text-align: left; }
+  table.lmap td.cell { text-align: center; width: 15%; }
+  table.lmap tr.grp td { background: var(--bg-alt); font-weight: 700; font-size: .84rem; letter-spacing: .03em; }
+  table.lmap tbody tr.m:hover td { background: #f6f4ee; }
+  .dotc { display: inline-block; width: 16px; height: 16px; border-radius: 50%; }
+  .dotc.some { opacity: .35; }
+  .mname a, .mname span { font-size: .92rem; }
+  .mname span { color: var(--ink-faint); }
+  .key { display: flex; gap: 18px; flex-wrap: wrap; font-size: .85rem; color: var(--ink-soft); margin: 10px 0 14px; align-items: center; }
+  .key .dotc { width: 12px; height: 12px; vertical-align: -1px; margin-right: 6px; background: var(--ink); }
+  td.cell.hl, th.hl { outline: 2px solid var(--ink); outline-offset: -2px; }
+</style>
+</head>
+<body data-root="./" data-page="map">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker">Section 5 · Map</div>
+  <h1>Levels × methods</h1>
+  <p class="lede">Which numerical method is used at which simulation level? Each row is a method from the
+    <a href="methods/index.html">catalogue</a>; each column is a <a href="levels/electronic.html">level</a>. Hover a column header
+    to highlight its toolbox.</p>
+
+  <div class="key">
+    <span><span class="dotc"></span>standard choice at this level</span>
+    <span><span class="dotc some"></span>used in some codes</span>
+    <span style="color:var(--ink-faint)">grey method names = planned pages</span>
+  </div>
+
+  <div class="mapwrap"><table class="lmap" id="lmap"></table></div>
+
+  <h2>How to read it</h2>
+  <ul>
+    <li><b>Continuum and mesoscale share most field methods</b> (FDM, FVM, FEM, spectral). Their equations are PDEs, so the same
+      discretisations apply; what differs is the physics.</li>
+    <li><b>The atomistic level uses almost no PDE machinery.</b> Its unknowns are particle positions, so it needs time integrators
+      and sampling methods instead of meshes.</li>
+    <li><b>The electronic level is an eigenvalue problem.</b> Basis sets and eigensolvers dominate; FDM and FEM appear only in
+      real-space codes.</li>
+    <li><b>Coupling and verification run across every level</b> — they are about how models connect and how we trust them, not
+      about one kind of equation.</li>
+  </ul>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+<script src="assets/js/site.js"></script>
+<script src="assets/js/catalogue.js"></script>
+<script>
+(function () {
+  const LV = window.CATALOGUE_LEVELS;
+  const t = document.getElementById("lmap");
+  let html = `<thead><tr><th>Method</th>` +
+    LV.map((l, i) => `<th data-col="${i}" style="background:${l.color}"><a href="${l.href}" style="color:#fff">${l.name}</a></th>`).join("") +
+    `</tr></thead><tbody>`;
+  window.CATALOGUE.forEach((g, gi) => {
+    html += `<tr class="grp"><td colspan="${LV.length + 1}">${gi + 1}. ${g.title}</td></tr>`;
+    g.items.forEach(m => {
+      const name = m.href ? `<a href="${m.href}">${m.name}</a>` : `<span>${m.name}</span>`;
+      html += `<tr class="m"><td class="mname">${name}</td>` +
+        LV.map((l, i) => {
+          const u = m.use[l.id];
+          return `<td class="cell" data-col="${i}" title="${u ? (u === "core" ? "standard" : "some codes") + " at the " + l.name.toLowerCase() + " level" : ""}">` +
+            (u ? `<span class="dotc ${u === "some" ? "some" : ""}" style="background:${l.color}"></span>` : "") + `</td>`;
+        }).join("") + `</tr>`;
+    });
+  });
+  t.innerHTML = html + `</tbody>`;
+  t.querySelectorAll("thead th[data-col]").forEach(th => {
+    const c = th.dataset.col;
+    th.addEventListener("mouseenter", () => t.querySelectorAll(`[data-col="${c}"]`).forEach(x => x.classList.add("hl")));
+    th.addEventListener("mouseleave", () => t.querySelectorAll(`[data-col="${c}"]`).forEach(x => x.classList.remove("hl")));
+  });
+})();
+</script>
+</body>
+</html>

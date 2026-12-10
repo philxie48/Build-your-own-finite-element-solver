@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Methods catalogue — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .group { margin-top: 28px; }
+  .group h2 { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .group h2 .gnum { color: var(--c-fem); }
+  .group .gsub { color: var(--ink-soft); margin: -4px 0 12px; }
+  .mcard { display: flex; flex-direction: column; gap: 6px; }
+  .mcard h3 { font-size: 1.02rem; margin: 0; }
+  .mcard p { margin: 0; font-size: .9rem; color: var(--ink-soft); }
+  .mcard .lv { margin-top: auto; }
+  .mcard .tag.some { opacity: .55; }
+  .filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 0; }
+  .filter .btn.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .legend { font-size: .82rem; color: var(--ink-faint); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body data-root="../" data-page="methods">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-fem)">Section 3 · Methods</div>
+  <h1>The methods catalogue</h1>
+  <p class="lede">Once the physics is chosen, it has to become numbers. These are the numerical techniques of computational
+    science, grouped by the job they do. Each one tells you at which simulation levels it is used.</p>
+
+  <div class="filter" id="filter">
+    <span class="legend">Show methods used at:</span>
+    <button class="btn on" data-lv="all">All levels</button>
+  </div>
+  <p class="legend" style="margin-top:8px">Solid tag = standard choice at that level · faded tag = used in some codes ·
+    cards without a link are planned pages.</p>
+
+  <div id="catalogue"></div>
+
+  <div class="callout"><p>Looking for <b>which method to use for a given level</b>? The <a href="../map.html">levels × methods map</a>
+    shows the whole catalogue as one grid.</p></div>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+<script src="../assets/js/site.js"></script>
+<script src="../assets/js/catalogue.js"></script>
+<script>
+(function () {
+  const root = document.body.dataset.root;
+  const LV = window.CATALOGUE_LEVELS;
+  const lvById = Object.fromEntries(LV.map(l => [l.id, l]));
+  const box = document.getElementById("catalogue");
+  const tagClass = { elec: "elec", atom: "atom", meso: "meso", cont: "cont" };
+  let html = "";
+  window.CATALOGUE.forEach((g, gi) => {
+    html += `<section class="group" id="${g.id}"><h2><span class="gnum">${gi + 1}.</span> ${g.title}</h2>
+      <p class="gsub">${g.sub}</p><div class="grid grid-3">`;
+    g.items.forEach(m => {
+      const lvls = Object.keys(m.use);
+      const tags = LV.filter(l => m.use[l.id]).map(l =>
+        `<span class="tag ${tagClass[l.id]} ${m.use[l.id] === "some" ? "some" : ""}" title="${m.use[l.id] === "core" ? "standard at" : "used in some codes at"} the ${l.name.toLowerCase()} level">${l.name}</span>`).join("");
+      const inner = `<h3>${m.name}</h3><p>${m.blurb}</p><div class="lv">${tags}${m.href ? "" : `<span class="tag ghost">planned</span>`}</div>`;
+      html += m.href
+        ? `<a class="card mcard" data-lv="${lvls.join(" ")}" href="${root}${m.href}">${inner}</a>`
+        : `<div class="card mcard planned" data-lv="${lvls.join(" ")}">${inner}</div>`;
+    });
+    html += `</div></section>`;
+  });
+  box.innerHTML = html;
+
+  // level filter
+  const filter = document.getElementById("filter");
+  LV.forEach(l => filter.insertAdjacentHTML("beforeend",
+    `<button class="btn" data-lv="${l.id}"><span class="dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${l.color};margin-right:6px"></span>${l.name}</button>`));
+  filter.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    filter.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+    const lv = b.dataset.lv;
+    box.querySelectorAll(".mcard").forEach(c => c.classList.toggle("hidden", lv !== "all" && !c.dataset.lv.split(" ").includes(lv)));
+    box.querySelectorAll(".group").forEach(s => s.classList.toggle("hidden", !s.querySelector(".mcard:not(.hidden)")));
+  });
+})();
+</script>
+</body>
+</html>

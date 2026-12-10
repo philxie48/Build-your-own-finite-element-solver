@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modelling — how to build the physics — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .stepcard { display: grid; grid-template-columns: 54px 1fr; gap: 14px; align-items: start; }
+  .stepnum { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 1.2rem; color: #fff; background: var(--c-model); }
+  .planned .stepnum { background: var(--ink-faint); }
+  .stepcard h3 { margin: 4px 0 4px; }
+  .stepcard p { margin: 0 0 6px; }
+  .bracket-svg { width: 100%; max-width: 620px; display: block; margin: 0 auto; }
+  .qlist li { margin: 4px 0; }
+</style>
+</head>
+<body data-root="../" data-page="modelling">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-model)">Section 1 · Modelling</div>
+  <h1>How to build the physics</h1>
+  <p class="lede">Before any solver, mesh or code, someone has to decide <em>what</em> to simulate: which phenomena matter, at which
+    scale, with which equations, and what can safely be ignored. This section turns that decision into a systematic
+    procedure in seven steps.</p>
+
+  <div class="callout idea"><p><b>Why this comes first.</b> A perfect solver for the wrong equations gives a precise wrong answer.
+    Most failed simulations fail here — at the modelling stage — not in the numerics.</p></div>
+
+  <h2 id="case">The running case study: a bracket that heats up</h2>
+  <div class="grid grid-2" style="align-items:center">
+    <div>
+      <p>A metal mounting bracket (aluminium alloy, about 10 cm long, 5 mm thick) has a bolt hole near one end. It is bolted to a
+        machine part that heats up every time the machine starts and cools down when it stops — roughly 20 °C ↔ 120 °C, a few
+        times a day.</p>
+      <p><b>The question:</b> will the bracket crack at the hole, and after how many cycles?</p>
+      <p>Every step of this section applies its tools to this one bracket, so you can watch a vague engineering question turn
+        into a well-defined simulation.</p>
+    </div>
+    <svg class="bracket-svg" viewBox="0 0 420 230" role="img" aria-label="Sketch of an L-shaped bracket with a bolt hole bolted to a hot machine part">
+      <defs>
+        <linearGradient id="hot" x1="0" x2="1"><stop offset="0" stop-color="#d9822b"/><stop offset="1" stop-color="#f3c98f"/></linearGradient>
+        <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#c4532f"/></marker>
+      </defs>
+      <!-- hot machine part -->
+      <rect x="20" y="40" width="110" height="150" rx="8" fill="url(#hot)"/>
+      <text x="75" y="120" text-anchor="middle" font-size="13" fill="#5a2a07" font-weight="600">machine</text>
+      <text x="75" y="137" text-anchor="middle" font-size="11" fill="#5a2a07">20 ↔ 120 °C</text>
+      <!-- bracket (L-shape) -->
+      <path d="M130 70 H360 V95 H160 V170 H130 Z" fill="#c9d1de" stroke="#4b5468" stroke-width="1.5"/>
+      <!-- bolt hole + bolt -->
+      <circle cx="145" cy="82" r="7" fill="#fbfaf7" stroke="#4b5468"/>
+      <rect x="118" y="78" width="40" height="8" fill="#6b7385"/>
+      <!-- hole on the free arm -->
+      <circle cx="320" cy="82" r="6" fill="#fbfaf7" stroke="#4b5468"/>
+      <!-- heat flow arrows -->
+      <path d="M135 120 h40" stroke="#c4532f" stroke-width="2" marker-end="url(#ar)"/>
+      <path d="M135 150 h20" stroke="#c4532f" stroke-width="2" marker-end="url(#ar)"/>
+      <!-- critical spot -->
+      <circle cx="145" cy="82" r="16" fill="none" stroke="#b8456b" stroke-width="2" stroke-dasharray="4 3"/>
+      <text x="170" y="58" font-size="12" fill="#b8456b" font-weight="700">crack here?</text>
+      <path d="M170 61 L156 72" stroke="#b8456b" stroke-width="1.2"/>
+      <!-- dimension -->
+      <path d="M130 205 H360" stroke="#8a92a3"/><path d="M130 200 v10 M360 200 v10" stroke="#8a92a3"/>
+      <text x="245" y="222" text-anchor="middle" font-size="11" fill="#4b5468">≈ 10 cm</text>
+    </svg>
+  </div>
+
+  <h2 id="steps">The seven steps</h2>
+  <div class="grid" style="gap:12px">
+    <a class="card stepcard" href="problem-to-model.html"><span class="stepnum">1</span><div>
+      <h3>From problem to model</h3>
+      <p>Start from the question and the quantities you need, not from the method. Make a phenomenon inventory and decide what to keep.</p>
+      <p class="meta">Bracket: the quantity of interest is the cyclic stress at the hole → cycles to crack.</p></div></a>
+    <a class="card stepcard" href="choosing-scale.html"><span class="stepnum">2</span><div>
+      <h3>Choosing the scale</h3>
+      <p>Put every phenomenon on the length–time map, test scale separation, and pick one level or a multiscale strategy.</p>
+      <p class="meta">Bracket: continuum thermo-mechanics; microstructure only through a fatigue law.</p></div></a>
+    <a class="card stepcard" href="choosing-equations.html"><span class="stepnum">3</span><div>
+      <h3>Choosing the equations</h3>
+      <p>Balance laws + kinematics + constitutive laws. Build the equation set interactively and see which parameters you need.</p>
+      <p class="meta">Bracket: transient heat conduction → thermo-elasticity (one-way coupling).</p></div></a>
+    <div class="card stepcard planned"><span class="stepnum">4</span><div>
+      <h3>Simplifying systematically <span class="tag ghost">planned</span></h3>
+      <p>Dimensional analysis, nondimensionalisation and dimensionless numbers (Biot, Fourier, Péclet…) decide which terms to drop; symmetry, 2D and steady-state reductions.</p></div></div>
+    <div class="card stepcard planned"><span class="stepnum">5</span><div>
+      <h3>Boundary conditions, parameters and data <span class="tag ghost">planned</span></h3>
+      <p>Where each parameter comes from (a lower level, experiments, literature), how uncertain it is, and how to choose realistic boundary conditions.</p></div></div>
+    <div class="card stepcard planned"><span class="stepnum">6</span><div>
+      <h3>Coupling decisions <span class="tag ghost">planned</span></h3>
+      <p>One-way or two-way? Estimate each coupling term before adding it — a real example of an electric "coupling" that was 17 orders of magnitude too small.</p></div></div>
+    <div class="card stepcard planned"><span class="stepnum">7</span><div>
+      <h3>Verification and validation <span class="tag ghost">planned</span></h3>
+      <p>Verification: is the code solving the equations right? Validation: are these the right equations? Planning the experiments that can tell.</p></div></div>
+  </div>
+
+  <h2 id="questions">Questions to ask at every step</h2>
+  <ul class="qlist">
+    <li><b>What decision will this simulation support?</b> The answer fixes the quantity of interest and the accuracy you need.</li>
+    <li><b>How big is each effect?</b> Estimate magnitudes with pencil and paper before adding any term.</li>
+    <li><b>What would change my answer?</b> Those phenomena and parameters deserve the most care.</li>
+    <li><b>How will I know if the model is wrong?</b> Plan the check before running the simulation.</li>
+  </ul>
+
+  <p>After the model is chosen, the <a href="../levels/electronic.html">Levels</a> section explains what each scale simulates and
+    the <a href="../methods/index.html">Methods</a> catalogue explains how to turn the equations into numbers.</p>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+<script src="../assets/js/site.js"></script>
+</body>
+</html>

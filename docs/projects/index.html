@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projects — build it yourself — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .proj { display: grid; grid-template-columns: 64px 1fr; gap: 14px; }
+  .pnum { width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center; font-weight: 800; font-size: 1.3rem; color: #fff; background: var(--c-fvm); }
+  .planned .pnum { background: var(--ink-faint); }
+  .proj h3 { margin: 2px 0 4px; }
+  .proj p { margin: 0 0 6px; }
+  .uses { font-size: .82rem; color: var(--ink-faint); }
+</style>
+</head>
+<body data-root="../" data-page="projects">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-fvm)">Section 4 · Projects</div>
+  <h1>Build it yourself</h1>
+  <p class="lede">Reading about a method is not the same as building it. Each project is a small, complete simulation code written
+    from scratch, combining several methods from the catalogue, with tests that prove it works.</p>
+
+  <div class="grid" style="gap:12px">
+    <a class="card proj" href="three-discretisations.html"><span class="pnum">1</span><div>
+      <h3>One problem, three discretisations</h3>
+      <p>Solve the same steady heat problem with finite differences, finite volumes and finite elements, then compare the
+        matrices, the errors and the convergence rates. Code: <code>solvers/fdm.py</code>, <code>fvm.py</code>, <code>fem.py</code>.</p>
+      <p class="uses">Uses: FDM · FVM · FEM · direct sparse solve · manufactured solutions · convergence study · patch test</p></div></a>
+
+    <div class="card proj planned"><span class="pnum">2</span><div>
+      <h3>A molecular dynamics code <span class="tag ghost">planned</span></h3>
+      <p>Lennard-Jones atoms with velocity-Verlet, periodic boundaries, cell lists and a thermostat; measure energy drift, the
+        radial distribution function and the diffusion coefficient.</p>
+      <p class="uses">Uses: symplectic integration · neighbour lists · thermostats · ensemble averages</p></div></div>
+
+    <div class="card proj planned"><span class="pnum">3</span><div>
+      <h3>A phase-field microstructure solver <span class="tag ghost">planned</span></h3>
+      <p>Cahn–Hilliard with a semi-implicit FFT scheme: spinodal decomposition, coarsening laws and energy decay checks.</p>
+      <p class="uses">Uses: spectral method · IMEX time stepping · conservation checks</p></div></div>
+
+    <div class="card proj planned"><span class="pnum">4</span><div>
+      <h3>Nonlinear FEM with Newton–Raphson <span class="tag ghost">planned</span></h3>
+      <p>Large-deformation or elasto-plastic solids: residual and consistent tangent, load stepping, line search, and the
+        finite-difference Jacobian check.</p>
+      <p class="uses">Uses: FEM · Newton–Raphson · line search · arc-length</p></div></div>
+
+    <div class="card proj planned"><span class="pnum">5</span><div>
+      <h3>A coupled multiphysics solver <span class="tag ghost">planned</span></h3>
+      <p>Phase-field fracture with a history field, solved by staggered alternate minimisation, optionally with one-way
+        electric conduction — the bracket case study taken all the way to a crack.</p>
+      <p class="uses">Uses: FEM · staggered coupling · irreversibility · energy splits</p></div></div>
+  </div>
+
+  <div class="callout ok"><p><b>Every project ships with tests.</b> A convergence rate, a conservation law, an energy balance or a
+    known analytical answer — never only a nice picture.</p></div>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+<script src="../assets/js/site.js"></script>
+</body>
+</html>
