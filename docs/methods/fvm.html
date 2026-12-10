@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finite Volume Method — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .readout.pre { white-space: pre-wrap; }
+  .controls select { font: inherit; font-size: .86rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .fig-missing { padding: 26px; border: 1px dashed var(--line); border-radius: 8px; color: var(--ink-faint); font-size: .88rem; text-align: center; background: var(--bg-alt); }
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .82rem; color: var(--ink-soft); margin-top: 6px; }
+  .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+</style>
+</head>
+<body data-root="../" data-page="fvm">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-fvm)">Solver · Finite Volume Method</div>
+  <h1>Finite Volume Method (FVM)</h1>
+  <p class="lede">Cut the domain into small boxes (control volumes) and do bookkeeping: whatever flows out through one
+    face of a box flows into its neighbour. One balance equation per cell, written in terms of fluxes through faces.
+    Because every face flux is counted once with a plus sign and once with a minus sign, FVM conserves mass, momentum
+    and energy <em>exactly</em> — which is why almost every CFD code is built on it.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#idea">The idea: conservation</a></li>
+    <li><a href="#process">The main process (8 steps)</a></li>
+    <li><a href="#flux">Face fluxes and the cell balance</a></li>
+    <li><a href="#conserve">Why FVM conserves exactly</a></li>
+    <li><a href="#bc">Boundary faces</a></li>
+    <li><a href="#advection">Advection: upwind, Péclet, CFL</a></li>
+    <li><a href="#beyond">Unstructured FVM &amp; Riemann solvers</a></li>
+    <li><a href="#verify">Verify &amp; source code</a></li>
+  </ol></div>
+
+  <h2 id="idea">1. The idea: start from conservation, not from derivatives</h2>
+  <p>Physical laws are statements about <b>amounts in a region</b>. For any fixed volume $V$ with outward normal
+    $\mathbf n$, a conserved quantity $u$ (mass, heat, momentum) with flux $\mathbf F$ and source $s$ obeys</p>
+  <div class="eqbox">$$\underbrace{\frac{d}{dt}\int_V u\,dV}_{\text{change inside}}+\underbrace{\oint_{\partial V}\mathbf F\cdot\mathbf n\,dS}_{\text{net outflow}}=\underbrace{\int_V s\,dV}_{\text{production}} .$$</div>
+  <p>The <b>divergence theorem</b> $\int_V\nabla\cdot\mathbf F\,dV=\oint_{\partial V}\mathbf F\cdot\mathbf n\,dS$ links this to
+    the familiar PDE $u_t+\nabla\cdot\mathbf F=s$. FDM discretises the PDE (derivatives at points); FVM discretises the
+    <em>integral</em> form (fluxes through faces). The integral form stays meaningful even where $u$ jumps — shocks,
+    material interfaces — where derivatives do not exist.</p>
+  <div class="flow">
+    <span class="node">integral balance</span><span class="arrow">→</span>
+    <span class="node">cells &amp; cell averages</span><span class="arrow">→</span>
+    <span class="node">face fluxes</span><span class="arrow">→</span>
+    <span class="node">Σ fluxes = source (per cell)</span><span class="arrow">→</span>
+    <span class="node">$A\mathbf u=\mathbf b$</span><span class="arrow">→</span>
+    <span class="node">solve &amp; check</span>
+  </div>
+
+  <h2 id="process">2. The main process</h2>
+  <p>Benchmark: steady diffusion $-\nabla\cdot(k\nabla u)=f$ on the unit square ($k=1$), $u=0$ on the boundary,
+    $f=2\pi^2\sin\pi x\sin\pi y$, exact $u=\sin\pi x\sin\pi y$. Here the flux is $\mathbf F=-k\nabla u$ (Fourier/Fick law).</p>
+  <ol class="steps">
+    <li><strong>Write the conservation law in integral form over a control volume</strong>
+      $$\oint_{\partial V_P}(-k\nabla u)\cdot\mathbf n\,dS=\int_{V_P}f\,dV\qquad\text{(net outflow = production)}.$$</li>
+    <li><strong>Mesh the domain into cells</strong>
+      Here $N\times N$ squares of side $h=1/N$ with centres $(x_P,y_P)=((i+\tfrac12)h,(j+\tfrac12)h)$. Faces sit
+      <em>between</em> cells; the domain boundary consists of faces too.</li>
+    <li><strong>Choose the unknowns: cell averages</strong>
+      $\bar u_P=\frac1{|V_P|}\int_{V_P}u\,dV$, stored at the cell centre. (Average and centre value differ by $O(h^2)$, so
+      either interpretation keeps second order.)</li>
+    <li><strong>Split the surface integral into a sum over faces</strong>
+      $$\sum_{f\in\text{faces}(P)}F_f=f_P\,|V_P|,\qquad F_f\approx\left(-k\nabla u\cdot\mathbf n\right)_f |S_f| .$$</li>
+    <li><strong>Approximate each face flux from the two cells it separates</strong>
+      Two-point flux: $F_f=-k\,\dfrac{u_N-u_P}{d_{PN}}\,|S_f|$ with $d_{PN}$ the centre-to-centre distance. On the
+      uniform grid $|S_f|=h$, $d_{PN}=h$, so $F_f=-k(u_N-u_P)$.</li>
+    <li><strong>Insert into the balance — one equation per cell</strong>
+      $$k\,(4u_P-u_E-u_W-u_N-u_S)=f_P\,h^2 .$$ On a uniform grid this is the same 5-point stencil as FDM — but it
+      was derived as a flux balance, and it generalises to any cell shape.</li>
+    <li><strong>Handle boundary faces and assemble $A\mathbf u=\mathbf b$</strong>
+      A Dirichlet face lies only $h/2$ from the cell centre: $F_b=-k\frac{g-u_P}{h/2}h$, adding $2k$ to the diagonal
+      (diagonal 5 for edge cells, 6 for corner cells). Pure diffusion on an orthogonal grid gives a symmetric positive
+      definite matrix.</li>
+    <li><strong>Solve and verify</strong>
+      Sparse direct or iterative solve; compare cell values with the exact solution at the centres: the error falls
+      like $O(h^2)$, and the sum of all boundary fluxes equals $\int f\,dV$ to round-off.</li>
+  </ol>
+  <figure>
+    <img src="../assets/img/solvers/fvm_cell.png" alt="A finite-volume cell P with neighbours and face fluxes" style="max-width:620px;width:100%">
+    <figcaption>Control volume $P$, its neighbours E, W, N, S and the four face fluxes. The flux through a shared face
+      is computed once and used by both cells with opposite signs.</figcaption>
+  </figure>
+
+  <h2 id="flux">3. Face fluxes and the cell balance</h2>
+  <p>Take a 1-D row of cells to see the bookkeeping. With face $i+\tfrac12$ between cells $i$ and $i+1$, the
+    diffusive flux (positive to the right) and the explicit update of the cell average are</p>
+  <div class="eqbox">$$F_{i+\frac12}=-k\,\frac{u_{i+1}-u_i}{h},\qquad
+    u_i^{n+1}=u_i^n+\frac{\Delta t}{h}\Big(\underbrace{F_{i-\frac12}}_{\text{in from left}}-\underbrace{F_{i+\frac12}}_{\text{out to right}}\Big).$$</div>
+  <p>Heat flows from hot to cold (the minus sign), and the change of the amount in a cell is exactly
+    <em>in minus out</em>.</p>
+
+  <div class="widget" id="fb">
+    <p class="widget-title">Flux balance</p>
+    <p class="widget-sub">Bars are cell averages; arrows on the faces are the fluxes (length ∝ |F|). Press Step or Play and watch the
+      total. <b>Drag on the bars</b> to paint your own profile. Hover a cell to see its in/out balance. Switch the walls to
+      fixed $u=0$: the total inside drops, but inside + what left through the walls stays constant.</p>
+    <canvas id="fb-canvas" class="light"></canvas>
+    <div class="controls">
+      <label>Walls
+        <select id="fb-bc">
+          <option value="ins">insulated (zero flux)</option>
+          <option value="fixed">fixed value u = 0</option>
+        </select></label>
+      <button class="btn primary" id="fb-play">Play</button>
+      <button class="btn" id="fb-step">Step</button>
+      <button class="btn" id="fb-reset">Reset</button>
+    </div>
+    <div class="readout pre" id="fb-readout"></div>
+  </div>
+
+  <h2 id="conserve">4. Why FVM conserves exactly</h2>
+  <p>Add the balance equations of <em>all</em> cells. Every interior face appears twice: once as outflow from $P$
+    ($+F_f$) and once as inflow to its neighbour ($-F_f$) — the <b>same number</b>, because it was computed once per face.
+    They cancel in pairs (a telescoping sum), and only the boundary faces survive:</p>
+  <div class="eqbox">$$\frac{d}{dt}\sum_P u_P|V_P|=-\sum_{f\in\partial\Omega}F_f+\sum_P s_P|V_P| .$$</div>
+  <p>This holds for <em>any</em> mesh, any flux formula and any resolution — the discrete total changes only through the
+    boundary and the sources. A scheme that instead evaluates a derivative at each point (like FDM in non-conservative
+    form, $a\,u_x$ instead of $(au)_x$) has no such guarantee and can create or destroy mass on coarse meshes.</p>
+  <div class="callout idea"><b>Conservative ≠ accurate.</b> FVM guarantees that nothing is lost; it does not guarantee the
+    profile is right. In the advection demo below, even the unstable scheme conserves its total right up until it
+    explodes.</div>
+
+  <h2 id="bc">5. Boundary faces</h2>
+  <div class="grid grid-2">
+    <div class="card"><h3>Prescribed flux (Neumann)</h3>
+      <p>The easiest case in FVM: the boundary face flux $F_b=q\,|S_b|$ is simply known and goes to the right-hand side.
+        Insulated wall: $F_b=0$.</p></div>
+    <div class="card"><h3>Prescribed value (Dirichlet)</h3>
+      <p>The face is at distance $h/2$ from the cell centre, so
+        $F_b=-k\,\dfrac{g-u_P}{h/2}\,|S_b|$. The $2k/h\cdot|S_b|$ goes on the diagonal, $2kg/h\cdot|S_b|$ into $\mathbf b$.
+        Alternative: a ghost cell with $u_G=2g-u_P$ — algebraically the same.</p></div>
+  </div>
+  <div class="callout warn"><b>Common mistake:</b> using $d=h$ instead of $h/2$ for boundary faces. The solution still
+    looks plausible, but the error stalls at first order (or worse) — the convergence test catches it.</div>
+
+  <h2 id="advection">6. Advection: upwind, Péclet number, CFL</h2>
+  <p>Now let the quantity be carried by a velocity $a$: $u_t+(a u)_x=0$, flux $F=a\,u$. The question is which value
+    of $u$ to use <em>on the face</em>, $u_{i+\frac12}$.</p>
+  <table>
+    <tr><th>Scheme</th><th>Face value / update</th><th>Order</th><th>Behaviour</th></tr>
+    <tr><td><span style="color:#c4532f">■</span> Upwind</td><td>$u_{i+\frac12}=u_i$ (for $a>0$): $u_i^{n+1}=u_i^n-C(u_i^n-u_{i-1}^n)$</td><td>1</td><td>bounded, no wiggles; smears fronts (numerical diffusion $\tfrac{a h}{2}(1-C)$); stable for $C\le1$</td></tr>
+    <tr><td><span style="color:#7b4bc4">■</span> Central (FTCS)</td><td>$u_{i+\frac12}=\tfrac12(u_i+u_{i+1})$: $u_i^{n+1}=u_i^n-\tfrac C2(u_{i+1}^n-u_{i-1}^n)$</td><td>—</td><td>unstable for every $C>0$ with forward Euler ($|G|^2=1+C^2\sin^2kh$)</td></tr>
+    <tr><td><span style="color:#138a8a">■</span> Lax–Wendroff</td><td>FTCS $+\tfrac{C^2}{2}(u_{i+1}^n-2u_i^n+u_{i-1}^n)$</td><td>2</td><td>sharp, but over/undershoots near jumps; stable for $C\le1$</td></tr>
+  </table>
+  <p>Two dimensionless numbers govern everything:</p>
+  <div class="grid grid-2">
+    <div class="card"><h3>CFL (Courant) number</h3>
+      $$C=\frac{|a|\,\Delta t}{h}\le 1$$
+      <p>In one explicit step information travels $|a|\Delta t$. If that exceeds one cell, the update uses data that
+        cannot "see" where the signal came from — the domain of dependence is violated and the scheme blows up.</p></div>
+    <div class="card"><h3>Cell Péclet number</h3>
+      $$\mathrm{Pe}_h=\frac{|a|\,h}{D}$$
+      <p>Advection vs diffusion across one cell. Central differencing of the advective flux gives a bounded
+        (non-oscillatory) steady solution only if $\mathrm{Pe}_h\le2$. Above that, use upwind (bounded but diffusive), or a
+        high-resolution scheme, or refine the mesh.</p></div>
+  </div>
+
+  <div class="widget" id="adv">
+    <p class="widget-title">1-D advection of a pulse (periodic domain)</p>
+    <p class="widget-sub">100 cells, $a=1$, the pulse travels to the right and wraps around. Dashed = exact solution. Raise the CFL number
+      above 1 and upwind and Lax–Wendroff explode; FTCS is unstable at any CFL. The mass (Σ u h) of each scheme stays fixed
+      until it blows up — conservation by construction.</p>
+    <canvas id="adv-canvas" class="light"></canvas>
+    <div class="controls">
+      <label>CFL C = aΔt/h <input type="range" id="adv-cfl" min="0.05" max="1.5" step="0.01" value="0.8"><output id="adv-cfl-out"></output></label>
+      <label>Initial profile
+        <select id="adv-prof">
+          <option value="square">square pulse</option>
+          <option value="gauss">Gaussian</option>
+        </select></label>
+      <button class="btn primary" id="adv-play">Play</button>
+      <button class="btn" id="adv-step">Step</button>
+      <button class="btn" id="adv-reset">Reset</button>
+    </div>
+    <div class="readout pre" id="adv-readout"></div>
+  </div>
+
+  <figure>
+    <img src="../assets/img/solvers/fvm_advection.gif" alt="Animated advection of a pulse by upwind and Lax-Wendroff finite volume schemes" style="max-width:720px;width:100%">
+    <figcaption>Output of the reference solver: the same three schemes on a square pulse. Upwind smears the edges,
+      central/FTCS oscillates and blows up, Lax–Wendroff stays sharper but shows dispersive wiggles. The mass printed in
+      each panel stays constant.</figcaption>
+  </figure>
+  <div class="callout idea"><b>Godunov's theorem:</b> a <em>linear</em> scheme that never creates new extrema can be at
+    most first-order accurate. The way out is non-linear: <b>flux limiters</b> (TVD / MUSCL schemes) blend upwind near
+    jumps with second order in smooth regions.</div>
+
+  <h2 id="beyond">7. Unstructured FVM &amp; Riemann solvers</h2>
+  <div class="grid grid-2">
+    <div class="card"><h3>Unstructured meshes (OpenFOAM, Fluent, Star-CCM+)</h3>
+      <p>Nothing above needed square cells. For an arbitrary polyhedron, loop over <em>faces</em> (not cells): each face
+        knows its owner and neighbour cell, its area vector $\mathbf S_f$ and the vector $\mathbf d$ joining the two centres.
+        The diffusive flux $-k\nabla u\cdot\mathbf S_f\approx -k\,|\mathbf S_f|\,(u_N-u_P)/|\mathbf d|$ is exact only when
+        $\mathbf d\parallel\mathbf S_f$; skewed meshes add a <b>non-orthogonal correction</b> using the cell gradient.
+        Incompressible flow solvers add pressure–velocity coupling (SIMPLE/PISO with Rhie–Chow interpolation).</p></div>
+    <div class="card"><h3>Godunov methods &amp; Riemann solvers</h3>
+      <p>For non-linear conservation laws (Euler equations, shallow water) the face sees two different states,
+        $u_L$ and $u_R$. Godunov's idea: solve this local <b>Riemann problem</b> (a jump between two constant states)
+        exactly or approximately and use its flux. For linear advection it reduces to upwind. Practical approximate
+        solvers: Roe, HLL, HLLC, Rusanov. Combined with MUSCL reconstruction and limiters, this captures shocks sharply
+        without oscillations.</p></div>
+  </div>
+
+  <h2 id="verify">8. Verify &amp; source code</h2>
+  <p>The reference solver assembles the cell-centred system for the benchmark (with the half-cell Dirichlet faces),
+    solves it and checks: second-order convergence of the error at cell centres, symmetry of the matrix, and the
+    global balance $\sum_{\text{boundary}}F_b=\int_\Omega f\,dV$.</p>
+  <ul>
+    <li>Solver: <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/fvm.py"><code>solvers/fvm.py</code></a></li>
+    <li>Tests: <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/tests/test_solvers.py"><code>tests/test_solvers.py</code></a></li>
+    <li>Runner: <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/run_all.py"><code>solvers/run_all.py</code></a></li>
+  </ul>
+  <pre><code>pip install -r requirements.txt
+python -m solvers.run_all
+python -m tests.test_solvers</code></pre>
+  <p>Side-by-side results with FDM and FEM: <a href="compare.html">Compare</a>.</p>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+
+<script>
+/* ---------- missing-figure placeholders ---------- */
+(function () {
+  function mark(img) {
+    if (img.dataset.missing) return;
+    img.dataset.missing = "1";
+    const d = document.createElement("div");
+    d.className = "fig-missing";
+    d.textContent = "Figure not generated yet (" + img.getAttribute("src").split("/").pop() + ") — run  python -m solvers.run_all";
+    img.replaceWith(d);
+  }
+  document.querySelectorAll("figure img").forEach(function (img) {
+    if (img.complete && img.naturalWidth === 0) mark(img);
+    else img.addEventListener("error", function () { mark(img); });
+  });
+})();
+</script>
+
+<script>
+/* ---------- Widget A: flux balance ---------- */
+(function () {
+  const cv = document.getElementById("fb-canvas");
+  if (!cv) return;
+  const W = 760, H = 345, M = 14, L = 50, R = 30;
+  const cw = (W - L - R) / M, BT = 40, BB = 220, VMAX = 1.2, AY = 268;
+  const g = Site.setupCanvas(cv, W, H);
+  const bcSel = document.getElementById("fb-bc"), ro = document.getElementById("fb-readout");
+  const bPlay = document.getElementById("fb-play"), bStep = document.getElementById("fb-step"), bReset = document.getElementById("fb-reset");
+  const lam = 0.2;   // k*dt/h^2, stable (needs <= 1/3 with fixed walls)
+  let u, out, nsteps, hover = -1, painting = false, playing = false, visible = false, raf = 0, frame = 0;
+
+  function init() {
+    u = new Float64Array(M);
+    for (let i = 0; i < M; i++) u[i] = (i >= 3 && i <= 5) ? 1 : (i === 9 ? 0.6 : 0.05);
+    out = 0; nsteps = 0;
+  }
+  function fluxes() {
+    // F[f] at face f (f = 0..M), positive = towards +x; units with k/h = 1
+    const F = new Float64Array(M + 1);
+    for (let f = 1; f < M; f++) F[f] = -(u[f] - u[f - 1]);
+    if (bcSel.value === "fixed") { F[0] = -(u[0] - 0) / 0.5; F[M] = -(0 - u[M - 1]) / 0.5; }
+    return F;
+  }
+  function step() {
+    const F = fluxes();
+    for (let i = 0; i < M; i++) u[i] += lam * (F[i] - F[i + 1]);
+    out += lam * (F[M] - F[0]);
+    nsteps++;
+  }
+  function total() { let s = 0; for (let i = 0; i < M; i++) s += u[i]; return s; }
+  function by(v) { return BB - Math.max(0, Math.min(VMAX, v)) / VMAX * (BB - BT); }
+
+  function arrow(c, x, y, len, col) {
+    const s = Math.sign(len), a = Math.abs(len);
+    if (a < 2) { c.fillStyle = "#b9b4a8"; c.beginPath(); c.arc(x, y, 2, 0, 2 * Math.PI); c.fill(); return; }
+    const x0 = x - s * a / 2, x1 = x + s * a / 2, hw = Math.min(8, a * 0.5);
+    c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(x0, y); c.lineTo(x1 - s * hw, y); c.stroke();
+    c.beginPath(); c.moveTo(x1, y); c.lineTo(x1 - s * hw, y - 6); c.lineTo(x1 - s * hw, y + 6); c.closePath(); c.fill();
+  }
+
+  function draw() {
+    const c = g, F = fluxes();
+    c.clearRect(0, 0, W, H);
+    c.font = "11px system-ui, sans-serif";
+    // baseline
+    c.strokeStyle = "#b9b4a8"; c.lineWidth = 1; c.beginPath(); c.moveTo(L, BB); c.lineTo(L + M * cw, BB); c.stroke();
+    for (let i = 0; i < M; i++) {
+      const x = L + i * cw, y = by(u[i]), col = Site.colormap(Math.max(0, Math.min(1, u[i])));
+      c.fillStyle = "rgb(" + col.map(Math.round).join(",") + ")";
+      c.fillRect(x + 2, y, cw - 4, BB - y);
+      if (i === hover) { c.strokeStyle = "#2f5bd3"; c.lineWidth = 2.5; c.strokeRect(x + 1, BT - 6, cw - 2, BB - BT + 6); }
+      c.fillStyle = "#4b5468"; c.textAlign = "center"; c.textBaseline = "bottom";
+      c.fillText(u[i].toFixed(2), x + cw / 2, y - 3);
+      c.textBaseline = "top"; c.fillStyle = "#8a92a3"; c.fillText(String(i), x + cw / 2, BB + 4);
+    }
+    // faces
+    c.strokeStyle = "#e2ded4"; c.lineWidth = 1;
+    for (let f = 1; f < M; f++) { const x = L + f * cw; c.beginPath(); c.moveTo(x, BB + 18); c.lineTo(x, AY + 22); c.stroke(); }
+    // walls
+    const fixed = bcSel.value === "fixed";
+    c.strokeStyle = fixed ? "#2f5bd3" : "#1d2330"; c.lineWidth = 5;
+    [L, L + M * cw].forEach(function (x) { c.beginPath(); c.moveTo(x, BT - 10); c.lineTo(x, AY + 22); c.stroke(); });
+    c.fillStyle = "#4b5468"; c.textAlign = "center"; c.textBaseline = "top";
+    c.fillText(fixed ? "u = 0" : "F = 0", L, AY + 26); c.fillText(fixed ? "u = 0" : "F = 0", L + M * cw, AY + 26);
+    // flux arrows
+    for (let f = 0; f <= M; f++) {
+      const x = L + f * cw, len = Math.max(-cw * 0.95, Math.min(cw * 0.95, F[f] * cw * 1.4));
+      arrow(c, x, AY, len, "#c4532f");
+      if (Math.abs(F[f]) > 0.005) {
+        c.fillStyle = "#c4532f"; c.textAlign = "center"; c.textBaseline = "bottom"; c.font = "10px system-ui, sans-serif";
+        c.fillText(Math.abs(F[f]).toFixed(2), x, AY - 9); c.font = "11px system-ui, sans-serif";
+      }
+    }
+    c.fillStyle = "#4b5468"; c.textAlign = "left"; c.textBaseline = "top";
+    c.fillText("cell averages uᵢ (drag to paint)", L, 8);
+    c.fillText("face fluxes F = −k ∂u/∂x  (arrow = direction of flow, number = |F|)", L + 40, AY + 44);
+    // readout
+    const tot = total();
+    let txt = "steps = " + nsteps + "    total inside Σuᵢ = " + tot.toFixed(6) +
+      "    left through walls = " + out.toFixed(6) + "    inside + left = " + (tot + out).toFixed(6);
+    if (hover >= 0) {
+      const fin = F[hover], fout = F[hover + 1];
+      txt += "\ncell " + hover + ": flux in through left face = " + fin.toFixed(4) + ", out through right face = " + fout.toFixed(4) +
+        "  →  change per step = λ·(in − out) = " + (lam * (fin - fout)).toFixed(4);
+    } else txt += "\nhover over a cell to see its in/out balance";
+    ro.textContent = txt;
+  }
+
+  function pos(e) { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) * W / b.width, (e.clientY - b.top) * H / b.height]; }
+  function cellAt(p) { const i = Math.floor((p[0] - L) / cw); return (i >= 0 && i < M) ? i : -1; }
+  function paint(p) {
+    const i = cellAt(p);
+    if (i < 0 || p[1] < BT - 30 || p[1] > BB + 10) return;
+    u[i] = Math.max(0, Math.min(VMAX, (BB - p[1]) / (BB - BT) * VMAX));
+    out = 0; nsteps = 0;
+  }
+  cv.style.touchAction = "none"; cv.style.cursor = "ns-resize";
+  cv.addEventListener("pointerdown", function (e) { const p = pos(e); if (p[1] <= BB + 10) { painting = true; try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } paint(p); draw(); } });
+  cv.addEventListener("pointermove", function (e) { const p = pos(e); hover = cellAt(p); if (painting) paint(p); draw(); });
+  cv.addEventListener("pointerup", function () { painting = false; });
+  cv.addEventListener("pointercancel", function () { painting = false; });
+  cv.addEventListener("pointerleave", function () { if (!painting) { hover = -1; draw(); } });
+
+  function loop() {
+    raf = 0;
+    if (!playing || !visible) return;
+    if (++frame % 4 === 0) { step(); draw(); }
+    raf = requestAnimationFrame(loop);
+  }
+  function kick() { if (playing && visible && !raf) raf = requestAnimationFrame(loop); }
+  bPlay.addEventListener("click", function () { playing = !playing; bPlay.textContent = playing ? "Pause" : "Play"; kick(); });
+  bStep.addEventListener("click", function () { step(); draw(); });
+  bReset.addEventListener("click", function () { init(); draw(); });
+  bcSel.addEventListener("change", function () { out = 0; nsteps = 0; draw(); });
+  Site.whenVisible(document.getElementById("fb"), function () { visible = true; kick(); }, function () { visible = false; });
+  init(); draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget B: 1-D linear advection, three schemes ---------- */
+(function () {
+  const cv = document.getElementById("adv-canvas");
+  if (!cv) return;
+  const W = 760, H = 456, N = 100, h = 1 / N, PL = 44, PR = 12, PH = 122, GAP = 26, TOP = 24, YA = -0.5, YB = 1.5;
+  const PW = W - PL - PR;
+  const g = Site.setupCanvas(cv, W, H);
+  const cIn = document.getElementById("adv-cfl"), cOut = document.getElementById("adv-cfl-out");
+  const prof = document.getElementById("adv-prof"), ro = document.getElementById("adv-readout");
+  const bPlay = document.getElementById("adv-play"), bStep = document.getElementById("adv-step"), bReset = document.getElementById("adv-reset");
+  const SCH = [
+    { id: "up", name: "Upwind (1st order)", col: "#c4532f" },
+    { id: "ftcs", name: "Central / FTCS", col: "#7b4bc4" },
+    { id: "lw", name: "Lax–Wendroff (2nd order)", col: "#138a8a" }
+  ];
+  let C = 0.8, U = {}, dead = {}, mass0 = {}, t = 0, nst = 0, playing = false, visible = false, raf = 0;
+
+  function u0(x) {
+    if (prof.value === "square") return (x >= 0.1 && x < 0.3) ? 1 : 0;
+    let d = x - 0.2; d -= Math.round(d);
+    return Math.exp(-(d / 0.05) * (d / 0.05));
+  }
+  function exact(x) { let s = (x - t) % 1; if (s < 0) s += 1; return u0(s); }
+  function mass(u) { let s = 0; for (let i = 0; i < N; i++) s += u[i]; return s * h; }
+  function init() {
+    SCH.forEach(function (s) {
+      const u = new Float64Array(N);
+      for (let i = 0; i < N; i++) u[i] = u0((i + 0.5) * h);
+      U[s.id] = u; dead[s.id] = false; mass0[s.id] = mass(u);
+    });
+    t = 0; nst = 0;
+  }
+  function step() {
+    SCH.forEach(function (s) {
+      if (dead[s.id]) return;
+      const u = U[s.id], nu = new Float64Array(N);
+      let bad = false;
+      for (let i = 0; i < N; i++) {
+        const um = u[(i - 1 + N) % N], up = u[(i + 1) % N], ui = u[i];
+        let v;
+        if (s.id === "up") v = ui - C * (ui - um);
+        else if (s.id === "ftcs") v = ui - 0.5 * C * (up - um);
+        else v = ui - 0.5 * C * (up - um) + 0.5 * C * C * (up - 2 * ui + um);
+        nu[i] = v;
+        if (!(Math.abs(v) < 1e3)) bad = true;   // also catches NaN
+      }
+      U[s.id] = nu;
+      if (bad) dead[s.id] = true;
+    });
+    t += C * h; nst++;
+  }
+  function stats(u) {
+    let mn = Infinity, mx = -Infinity;
+    for (let i = 0; i < N; i++) { if (u[i] < mn) mn = u[i]; if (u[i] > mx) mx = u[i]; }
+    return [mn, mx];
+  }
+  function draw() {
+    const c = g;
+    c.clearRect(0, 0, W, H);
+    SCH.forEach(function (s, k) {
+      const y0 = TOP + k * (PH + GAP);
+      const X = function (x) { return PL + x * PW; }, Y = function (v) { return y0 + (YB - v) / (YB - YA) * PH; };
+      c.strokeStyle = "#ebe8e0"; c.lineWidth = 1; c.font = "10px system-ui, sans-serif"; c.fillStyle = "#8a92a3";
+      c.textAlign = "right"; c.textBaseline = "middle";
+      [0, 1].forEach(function (v) { c.beginPath(); c.moveTo(PL, Y(v)); c.lineTo(PL + PW, Y(v)); c.stroke(); c.fillText(String(v), PL - 5, Y(v)); });
+      c.strokeStyle = "#b9b4a8"; c.strokeRect(PL, y0, PW, PH);
+      c.fillStyle = s.col; c.font = "bold 12px system-ui, sans-serif"; c.textAlign = "left"; c.textBaseline = "bottom";
+      c.fillText(s.name, PL, y0 - 4);
+      const u = U[s.id], st = stats(u);
+      c.font = "11px system-ui, sans-serif"; c.fillStyle = "#4b5468"; c.textAlign = "right";
+      c.fillText(dead[s.id] ? "unstable — blew up (frozen)" :
+        "mass " + mass(u).toFixed(6) + "   min " + st[0].toFixed(3) + "   max " + st[1].toFixed(3), PL + PW, y0 - 4);
+      c.save(); c.beginPath(); c.rect(PL, y0, PW, PH); c.clip();
+      // exact
+      c.strokeStyle = "#1d2330"; c.lineWidth = 1.2; c.setLineDash([5, 4]); c.beginPath();
+      for (let i = 0; i <= 600; i++) { const x = i / 600, y = exact(x); if (i) c.lineTo(X(x), Y(y)); else c.moveTo(X(x), Y(y)); }
+      c.stroke(); c.setLineDash([]);
+      // cell averages as a staircase
+      c.strokeStyle = s.col; c.lineWidth = 2; c.beginPath();
+      for (let i = 0; i < N; i++) {
+        const v = Math.max(YA - 1, Math.min(YB + 1, u[i]));
+        if (i) c.lineTo(X(i * h), Y(v)); else c.moveTo(X(0), Y(v));
+        c.lineTo(X((i + 1) * h), Y(v));
+      }
+      c.stroke();
+      c.restore();
+      if (dead[s.id]) { c.fillStyle = "rgba(196,83,47,0.10)"; c.fillRect(PL, y0, PW, PH); }
+    });
+    ro.textContent = "C = " + C.toFixed(2) + "   Δt = C·h/a = " + (C * h).toExponential(2) + "   steps = " + nst +
+      "   t = " + t.toFixed(3) + "  (" + t.toFixed(2) + " periods)" +
+      (C > 1 ? "\nC > 1: the pulse moves more than one cell per step — upwind and Lax–Wendroff violate the CFL condition." : "");
+  }
+  function loop() {
+    raf = 0;
+    if (!playing || !visible) return;
+    const spf = Math.max(1, Math.round(0.5 / C));
+    for (let k = 0; k < spf; k++) step();
+    draw();
+    raf = requestAnimationFrame(loop);
+  }
+  function kick() { if (playing && visible && !raf) raf = requestAnimationFrame(loop); }
+  bPlay.addEventListener("click", function () { playing = !playing; bPlay.textContent = playing ? "Pause" : "Play"; kick(); });
+  bStep.addEventListener("click", function () { step(); draw(); });
+  bReset.addEventListener("click", function () { init(); draw(); });
+  prof.addEventListener("change", function () { init(); draw(); });
+  Site.bindRange(cIn, cOut, function (v) { return v.toFixed(2); }, function (v) { C = v; init(); draw(); });
+  Site.whenVisible(document.getElementById("adv"), function () { visible = true; kick(); }, function () { visible = false; });
+})();
+</script>
+</body>
+</html>

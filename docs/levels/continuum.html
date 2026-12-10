@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Continuum mechanics and field problems — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .eq-grid { grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); }
+  @media (max-width: 520px) { .eq-grid { grid-template-columns: 1fr; } }
+  .eq-card h3 { margin-bottom: .2em; padding-right: 80px; }
+  .eq-card .type { position: absolute; right: 14px; top: 14px; }
+  .eq-card .katex-display { margin: .5em 0; overflow-x: auto; overflow-y: hidden; }
+  #bc-svg { width: 100%; height: auto; display: block; }
+  #heat-canvas { touch-action: none; cursor: crosshair; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg .btn { border: none; border-radius: 0; }
+  .seg .btn.sel { background: var(--c-cont); color: #fff; }
+  .edge-btns .btn { min-width: 150px; text-align: left; }
+  .edge-btns .btn.hot { border-color: #c4532f; color: #c4532f; }
+  .edge-btns .btn.cold { border-color: #2f5bd3; color: #2f5bd3; }
+  .edge-btns .btn.ins { border-color: #8a92a3; color: #4b5468; }
+  .btn.on { background: var(--c-cont); border-color: var(--c-cont); color: #fff; }
+  details { margin: .5em 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+</style>
+</head>
+<body data-root="../" data-page="continuum">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-cont)">Level 4 · Continuum</div>
+  <h1>Continuum mechanics and field problems</h1>
+  <p class="lede">At the scale of real parts — millimetres to metres — we stop seeing atoms or grains and describe matter as
+    smooth <b>fields</b>: displacement, temperature, velocity, electric potential. Their behaviour follows from conservation laws
+    written as <b>partial differential equations (PDEs)</b>, closed by material laws that carry the information from the
+    smaller scales. This is where engineering design happens, and where FEM, FVM and FDM do their work.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#hypothesis">The continuum hypothesis</a></li>
+    <li><a href="#equations">The big equations</a></li>
+    <li><a href="#classes">Elliptic, parabolic, hyperbolic</a></li>
+    <li><a href="#bcs">Boundary conditions</a></li>
+    <li><a href="#heat-demo">Live: a heated plate</a></li>
+    <li><a href="#wave-demo">Live: waves vs diffusion</a></li>
+    <li><a href="#methods">Which discretisation for which problem</a></li>
+    <li><a href="#passes">Inputs from below, outputs to engineering</a></li>
+    <li><a href="#software">Software</a></li>
+    <li><a href="#limits">Limitations</a></li>
+    <li><a href="#check">Check yourself</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="hypothesis">1. The continuum hypothesis</h2>
+  <p>A cubic millimetre of steel holds ~10²⁰ atoms. If we average over a small volume that still contains very many atoms (and
+    grains) — a <b>representative volume element</b> — quantities such as density, temperature and stress become smooth functions
+    of position $\mathbf x$ and time $t$. Derivatives make sense, and the laws of physics become PDEs.</p>
+  <div class="callout"><p><b>When it holds:</b> when the length scale you care about (a fillet radius, a boundary layer, a
+    wavelength) is much larger than the microstructure (grains, pores, fibres). Near a crack tip, inside a thin film a few grains
+    thick, or in a rarefied gas it breaks down — then you need the <a href="mesoscale.html">mesoscale</a> or
+    <a href="atomistic.html">atomistic</a> levels.</p></div>
+  <p>Every continuum model has the same two ingredients: a <b>balance law</b> (conservation of mass, momentum, energy, charge —
+    exact and universal) and a <b>constitutive law</b> (Hooke, Fourier, Fick, Ohm, Newtonian viscosity — approximate and
+    material-specific). The constitutive parameters are exactly what the lower levels supply.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="equations">2. The big equations</h2>
+  <div class="grid eq-grid">
+    <div class="card eq-card"><span class="band" style="background:var(--c-cont)"></span><span class="tag ghost type">elliptic</span>
+      <h3>Linear elasticity</h3>
+      $$\begin{gathered}\nabla\cdot\boldsymbol\sigma + \mathbf b = \mathbf 0,\qquad \boldsymbol\sigma = \mathbf C:\boldsymbol\varepsilon,\\
+        \boldsymbol\varepsilon = \tfrac12\big(\nabla\mathbf u + \nabla\mathbf u^{\mathsf T}\big)\end{gathered}$$
+      <p><b>In words:</b> forces on every tiny cube balance; stress is proportional to strain (Hooke); strain is the symmetric
+        gradient of displacement. Unknown: displacement $\mathbf u$. Gives deflections, stresses, stress concentrations.</p></div>
+    <div class="card eq-card"><span class="band" style="background:var(--c-cont)"></span><span class="tag ghost type">parabolic</span>
+      <h3>Heat conduction</h3>
+      $$\rho c_p\,\frac{\partial T}{\partial t} = \nabla\cdot\big(k\,\nabla T\big) + q$$
+      <p><b>In words:</b> the rate at which a volume heats up equals the net heat conducted in (Fourier: flux
+        $\mathbf q = -k\nabla T$, from hot to cold) plus heat generated inside (e.g. Joule heating). Unknown: temperature $T$.</p></div>
+    <div class="card eq-card"><span class="band" style="background:var(--c-cont)"></span><span class="tag ghost type">mixed</span>
+      <h3>Navier–Stokes (incompressible)</h3>
+      $$\begin{gathered}\rho\Big(\frac{\partial\mathbf v}{\partial t} + \mathbf v\cdot\nabla\mathbf v\Big) = -\nabla p + \mu\nabla^2\mathbf v + \mathbf f,\\
+        \nabla\cdot\mathbf v = 0\end{gathered}$$
+      <p><b>In words:</b> Newton's second law for a fluid parcel (inertia = pressure push + viscous friction + body force) and
+        conservation of mass. The nonlinear convection term $\mathbf v\cdot\nabla\mathbf v$ causes turbulence. Unknowns: $\mathbf v$, $p$.</p></div>
+    <div class="card eq-card"><span class="band" style="background:var(--c-cont)"></span><span class="tag ghost type">elliptic</span>
+      <h3>Electrostatics &amp; current conduction</h3>
+      $$\begin{gathered}\nabla\cdot\big(\sigma_e\nabla V\big) = 0,\\ \mathbf j = -\sigma_e\nabla V,\qquad q_{\text{Joule}} = \sigma_e|\nabla V|^2\end{gathered}$$
+      <p><b>In words:</b> charge is conserved, so current flowing into any volume flows out (Ohm's law closes it). Unknown: potential
+        $V$. Couples to heat through Joule heating — the basis of electro-thermal analysis of power electronics.</p></div>
+    <div class="card eq-card"><span class="band" style="background:var(--c-cont)"></span><span class="tag ghost type">parabolic</span>
+      <h3>Diffusion (Fick)</h3>
+      $$\frac{\partial c}{\partial t} = \nabla\cdot\big(D\,\nabla c\big),\qquad \mathbf J = -D\,\nabla c$$
+      <p><b>In words:</b> species flow down their concentration gradient. Mathematically identical to heat conduction — the same
+        solver handles both. The diffusivity $D$ typically comes from <a href="atomistic.html">MD or KMC</a>.</p></div>
+    <div class="card eq-card"><span class="band" style="background:var(--c-cont)"></span><span class="tag ghost type">hyperbolic</span>
+      <h3>Waves (elastodynamics, acoustics)</h3>
+      $$\begin{gathered}\rho\,\frac{\partial^2\mathbf u}{\partial t^2} = \nabla\cdot\boldsymbol\sigma,\\
+        \text{in 1D:}\quad \frac{\partial^2 u}{\partial t^2} = c^2\,\frac{\partial^2 u}{\partial x^2}\end{gathered}$$
+      <p><b>In words:</b> elasticity with inertia. Disturbances travel at a finite speed $c = \sqrt{E/\rho}$ and are reflected at
+        boundaries. Impact, vibration, ultrasound.</p></div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="classes">3. Elliptic, parabolic, hyperbolic — and why solvers care</h2>
+  <p>For a second-order PDE $A\,u_{xx} + 2B\,u_{xy} + C\,u_{yy} + \dots = 0$ the sign of $B^2 - AC$ classifies the equation (with
+    $y$ playing the role of time for evolution problems). The class tells you how information travels, and therefore how to solve it:</p>
+  <table>
+    <tr><th>Class</th><th>Prototype</th><th>Physics</th><th>Information travels…</th><th>Solver strategy</th></tr>
+    <tr><td><b>Elliptic</b><br>$B^2-AC&lt;0$</td><td>$\nabla^2 u = f$</td><td>equilibrium: static stress, steady heat, electrostatics</td>
+      <td>everywhere at once: every point depends on all boundaries</td><td>one large sparse linear system $\mathbf K\mathbf u = \mathbf f$ (direct or CG/multigrid); no time stepping</td></tr>
+    <tr><td><b>Parabolic</b><br>$B^2-AC=0$</td><td>$u_t = \alpha\nabla^2 u$</td><td>evolution toward equilibrium: transient heat, diffusion</td>
+      <td>instantly but damped; sharp features smooth out; irreversible</td><td>time stepping; explicit needs $\Delta t \le h^2/(2d\,\alpha)$, so implicit (backward Euler, Crank–Nicolson) is common</td></tr>
+    <tr><td><b>Hyperbolic</b><br>$B^2-AC&gt;0$</td><td>$u_{tt} = c^2\nabla^2 u$</td><td>waves, impact, convection-dominated transport</td>
+      <td>at finite speed along characteristics; fronts stay sharp; reversible</td><td>explicit time stepping with the CFL limit $\Delta t \le h/c$; upwinding / flux limiters for convection</td></tr>
+  </table>
+
+  <!-- ===================================================================== -->
+  <h2 id="bcs">4. Boundary conditions</h2>
+  <p>A PDE alone has infinitely many solutions; the boundary conditions pick the one that matches your part. For the heat equation:</p>
+  <figure>
+    <div class="card" style="padding:8px"><svg id="bc-svg" viewBox="0 0 680 300" role="img" aria-label="A plate with Dirichlet, Neumann and Robin boundary conditions">
+      <defs>
+        <linearGradient id="bc-grad" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#f4884a"/><stop offset="0.55" stop-color="#b93289"/><stop offset="1" stop-color="#3b1a8f"/></linearGradient>
+        <pattern id="bc-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#8a92a3" stroke-width="2"/></pattern>
+        <marker id="bc-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c4532f"/></marker>
+        <marker id="bc-arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f5bd3"/></marker>
+      </defs>
+      <rect x="200" y="80" width="280" height="150" fill="url(#bc-grad)" opacity=".85"/>
+      <!-- left: Dirichlet -->
+      <rect x="186" y="80" width="14" height="150" fill="#c4532f"/>
+      <text x="180" y="140" text-anchor="end" font-size="14" font-weight="700" fill="#c4532f">Dirichlet</text>
+      <text x="180" y="158" text-anchor="end" font-size="13" fill="#1d2330">T = T₀ (value fixed)</text>
+      <text x="180" y="174" text-anchor="end" font-size="11" fill="#4b5468">e.g. clamped to a heater</text>
+      <!-- top: Neumann flux -->
+      <g stroke="#c4532f" stroke-width="2" marker-end="url(#bc-arr)">
+        <line x1="240" y1="40" x2="240" y2="76"/><line x1="290" y1="40" x2="290" y2="76"/><line x1="340" y1="40" x2="340" y2="76"/><line x1="390" y1="40" x2="390" y2="76"/><line x1="440" y1="40" x2="440" y2="76"/>
+      </g>
+      <text x="340" y="18" text-anchor="middle" font-size="14" font-weight="700" fill="#c4532f">Neumann: −k ∂T/∂n = q₀ (flux fixed)</text>
+      <text x="340" y="34" text-anchor="middle" font-size="11" fill="#4b5468">e.g. a laser or a chip dissipating known power</text>
+      <!-- right: Robin -->
+      <g fill="none" stroke="#2f5bd3" stroke-width="1.8">
+        <path d="M492 100 q8 -8 16 0 t16 0 t16 0"/><path d="M492 130 q8 -8 16 0 t16 0 t16 0"/><path d="M492 160 q8 -8 16 0 t16 0 t16 0"/><path d="M492 190 q8 -8 16 0 t16 0 t16 0"/>
+      </g>
+      <g stroke="#2f5bd3" stroke-width="2" marker-end="url(#bc-arr2)"><line x1="482" y1="115" x2="500" y2="115"/><line x1="482" y1="175" x2="500" y2="175"/></g>
+      <text x="548" y="132" font-size="14" font-weight="700" fill="#2f5bd3">Robin</text>
+      <text x="548" y="150" font-size="13" fill="#1d2330">−k ∂T/∂n = h (T − T∞)</text>
+      <text x="548" y="166" font-size="11" fill="#4b5468">convection to air at T∞</text>
+      <!-- bottom: insulated -->
+      <rect x="200" y="230" width="280" height="14" fill="url(#bc-hatch)" stroke="#8a92a3"/>
+      <text x="340" y="266" text-anchor="middle" font-size="14" font-weight="700" fill="#4b5468">Neumann with q₀ = 0: insulated</text>
+      <text x="340" y="283" text-anchor="middle" font-size="11" fill="#4b5468">no heat crosses; isotherms meet the edge at right angles (also a symmetry plane)</text>
+      <text x="340" y="160" text-anchor="middle" font-size="13" fill="#fff" font-weight="600">k ∇²T = 0 inside</text>
+    </svg></div>
+    <figcaption>The three classic boundary conditions on one plate. In elasticity the same roles are played by prescribed
+      displacement (Dirichlet), prescribed traction (Neumann) and elastic supports (Robin).</figcaption>
+  </figure>
+  <div class="callout warn"><p><b>Common mistake:</b> an elasticity problem with only traction (Neumann) conditions has no unique
+    solution — the body can translate and rotate freely and the stiffness matrix is singular. You must fix enough displacements to
+    remove rigid-body motion.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="heat-demo">5. Live: a heated plate</h2>
+  <p>The transient heat equation $\partial T/\partial t = \alpha\nabla^2 T$ on a 100 × 80 grid, explicit finite differences
+    (5-point Laplacian, $\alpha\Delta t/h^2 = 0.2 &lt; 0.25$ for stability — see the <a href="../methods/fdm.html">FDM page</a>).
+    Temperatures are scaled to 0 (cold) … 1 (hot).</p>
+  <div class="widget" id="heat">
+    <p class="widget-title">Paint heaters, coolers and insulating holes; choose the edge conditions</p>
+    <p class="widget-sub">Click and drag on the plate with the selected tool. Click an edge button to cycle it through
+      cold (T = 0) → insulated → hot (T = 1). Try “plate with hole”: heat flows around the insulating hole and the isotherms crowd
+      at its sides — the thermal analogue of a stress concentration.</p>
+    <canvas id="heat-canvas"></canvas>
+    <div class="controls">
+      <span class="seg" id="heat-tools">
+        <button class="btn sel" data-t="1">Heater</button>
+        <button class="btn" data-t="2">Cooler</button>
+        <button class="btn" data-t="3">Insulator</button>
+        <button class="btn" data-t="0">Eraser</button>
+      </span>
+      <button class="btn on" id="heat-iso">Isotherms</button>
+      <button class="btn" id="heat-flux">Heat-flux arrows</button>
+      <label>steps / frame <input type="range" id="heat-speed" min="1" max="60" step="1" value="15"><output id="heat-speed-out"></output></label>
+    </div>
+    <div class="controls edge-btns">
+      <button class="btn" data-e="L"></button>
+      <button class="btn" data-e="R"></button>
+      <button class="btn" data-e="T"></button>
+      <button class="btn" data-e="B"></button>
+    </div>
+    <div class="controls">
+      <button class="btn primary" id="heat-run">Pause</button>
+      <button class="btn" id="heat-p-hole">Preset: plate with hole</button>
+      <button class="btn" id="heat-p-spot">Preset: hot spot, cold edges</button>
+      <button class="btn" id="heat-clear">Clear plate</button>
+    </div>
+    <div class="readout" id="heat-readout"></div>
+  </div>
+  <div class="callout ok"><p><b>Verification you can do here.</b> At steady state the heat entering through hot edges and heaters
+    must equal the heat leaving through cold edges and coolers (the readout shows both). With only the left edge hot, the right
+    edge cold and the others insulated, the isotherms must become straight, equally spaced vertical lines — the exact solution
+    $T = 1 - x/L$.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="wave-demo">6. Live: waves vs diffusion</h2>
+  <div class="widget" id="wave">
+    <p class="widget-title">Same initial bump, two PDE classes</p>
+    <p class="widget-sub">Top: the wave equation (hyperbolic) — the bump splits into two pulses that travel at speed c, reflect
+      inverted from the fixed ends and never smooth out. Bottom: the diffusion equation (parabolic) — the bump spreads and decays,
+      never travels, and cannot be reversed. <b>Click on the plot</b> to pluck at a new position.</p>
+    <canvas id="wave-canvas" class="light"></canvas>
+    <div class="controls">
+      <button class="btn primary" id="wave-run">Pause</button>
+      <button class="btn" id="wave-reset">Reset</button>
+      <label>bump width <input type="range" id="wave-w" min="0.01" max="0.12" step="0.005" value="0.04"><output id="wave-w-out"></output></label>
+    </div>
+    <div class="readout" id="wave-readout"></div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="methods">7. Which discretisation for which problem?</h2>
+  <table>
+    <tr><th>Method</th><th>Best at</th><th>Why</th><th>Typical use</th></tr>
+    <tr><td><span class="tag fem">FEM</span> <a href="../methods/fem.html">finite element</a></td><td>solids, complex geometry, coupled physics</td>
+      <td>weak form on unstructured meshes; natural Neumann BCs; easy higher order; symmetric stiffness matrices</td><td>structural mechanics, heat in parts, electro-thermal-mechanical coupling, fracture</td></tr>
+    <tr><td><span class="tag fvm">FVM</span> <a href="../methods/fvm.html">finite volume</a></td><td>fluids, conservation laws</td>
+      <td>balances fluxes cell by cell, so mass/momentum/energy are conserved exactly; robust upwinding for convection</td><td>CFD (OpenFOAM, Fluent), heat transfer with flow, combustion</td></tr>
+    <tr><td><span class="tag fdm">FDM</span> <a href="../methods/fdm.html">finite difference</a></td><td>regular grids, simple geometry</td>
+      <td>replaces derivatives by stencils; trivial to code and very fast; awkward on curved boundaries</td><td>demos on this site, phase-field, seismic waves, finance PDEs</td></tr>
+    <tr><td><span class="tag ghost">spectral</span></td><td>periodic or very smooth problems</td>
+      <td>global Fourier/Chebyshev basis; exponential accuracy for smooth solutions; FFT-fast</td><td>turbulence (DNS), phase-field on periodic boxes, RVE homogenisation</td></tr>
+  </table>
+  <p>See them side by side on the same heat problem on the <a href="../methods/compare.html">comparison page</a>, and the
+    nonlinear and coupled-problem solvers (Newton–Raphson, staggered vs monolithic) on
+    <a href="../methods/solving-methods.html">nonlinear &amp; coupling</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="passes">8. Inputs from below, outputs to engineering</h2>
+  <div class="grid grid-2">
+    <div class="card"><span class="band" style="background:var(--c-meso)"></span><h3>Inputs (from lower levels)</h3>
+      <ul>
+        <li>Effective stiffness $\mathbf C^{\text{eff}}$, conductivities $k$, $\sigma_e$ — from <a href="mesoscale.html">homogenised microstructures</a></li>
+        <li>Diffusivities $D(T)$, thermal expansion, interface properties — from <a href="atomistic.html">MD/KMC</a></li>
+        <li>Elastic constants, formation energies — ultimately from <a href="electronic.html">DFT</a></li>
+        <li>Damage, fatigue and plasticity laws calibrated on experiments and microstructure simulations</li>
+      </ul></div>
+    <div class="card"><span class="band" style="background:var(--c-cont)"></span><h3>Outputs (what engineers need)</h3>
+      <ul>
+        <li>Stress concentrations, deflections, safety factors</li>
+        <li>Temperature fields and hot spots, thermal resistance</li>
+        <li>Flow rates, pressure drops, heat-transfer coefficients</li>
+        <li>Current density, voltage drop, Joule losses</li>
+        <li>Lifetime predictions: fatigue cycles to failure, crack growth, creep</li>
+      </ul></div>
+  </div>
+  <div class="flow">
+    <span class="node" style="border-color:var(--c-elec)">DFT</span><span class="arrow">→</span>
+    <span class="node" style="border-color:var(--c-atom)">MD / MC</span><span class="arrow">→</span>
+    <span class="node" style="border-color:var(--c-meso)">phase-field / RVE</span><span class="arrow">→</span>
+    <span class="node" style="border-color:var(--c-cont)"><b>continuum PDEs</b></span><span class="arrow">→</span>
+    <span class="node">design decision</span>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="software">9. Typical software</h2>
+  <p><span class="tag cont">commercial FEM</span> Abaqus · ANSYS Mechanical · COMSOL Multiphysics · LS-DYNA · MSC Nastran<br>
+     <span class="tag cont">CFD</span> ANSYS Fluent · STAR-CCM+ · OpenFOAM · SU2<br>
+     <span class="tag cont">open-source FEM frameworks</span> FEniCS · deal.II · MOOSE · Firedrake · Code_Aster · CalculiX · Elmer</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="limits">10. Limitations</h2>
+  <ul>
+    <li><b>Constitutive laws are approximations:</b> plasticity, damage and fatigue models are phenomenological and must be
+      calibrated; a perfect solver with the wrong material law gives a precise wrong answer.</li>
+    <li><b>Scale separation:</b> homogenised properties fail when the feature size approaches the microstructure size (thin
+      bond lines, a few grains across).</li>
+    <li><b>Singularities:</b> sharp corners and crack tips give infinite linear-elastic stresses; refining the mesh never “converges”
+      there — use fracture mechanics quantities ($K$, $J$) instead.</li>
+    <li><b>Nonlinearity and coupling:</b> contact, large deformation, turbulence and multiphysics coupling make convergence hard
+      and expensive.</li>
+    <li><b>Turbulence:</b> resolving all eddies (DNS) is impossible for most engineering flows; RANS/LES models add their own
+      modelling error.</li>
+  </ul>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">11. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>Steady-state heat conduction: elliptic, parabolic or hyperbolic? And transient?</summary>
+      <p>Steady state ($\nabla\cdot k\nabla T + q = 0$) is elliptic; the transient equation is parabolic. Setting $\partial/\partial t = 0$
+        turns a parabolic problem into an elliptic one.</p></details>
+    <details><summary>Why does the explicit heat demo use $\alpha\Delta t/h^2 = 0.2$ and not 0.5?</summary>
+      <p>In 2D the explicit (FTCS) scheme is stable only for $\alpha\Delta t/h^2 \le 1/4$. Above that, the highest-frequency
+        (checkerboard) error mode is amplified every step and the solution explodes.</p></details>
+    <details><summary>In the heated plate, insulate all four edges and add one heater. What is the final state?</summary>
+      <p>Heat can enter but never leave, so the whole plate approaches T = 1 (the heater temperature). With a cooler as well,
+        a steady state with heat flowing from heater to cooler is reached.</p></details>
+    <details><summary>Which method would you pick for airflow over a car, and for stresses in a bolted bracket?</summary>
+      <p>Airflow: finite volume (conservative fluxes, upwinding, unstructured meshes) — e.g. OpenFOAM or Fluent. Bracket:
+        finite element (solid mechanics, complex geometry, contact).</p></details>
+    <details><summary>Why does the wave pulse come back upside-down from a fixed end?</summary>
+      <p>The fixed end enforces $u = 0$: it acts like an inverted image pulse arriving from outside the domain, cancelling the
+        incoming one at the wall. A free end ($\partial u/\partial x = 0$) reflects without inversion.</p></details>
+  </div>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* ===================== Heated plate (2D transient heat, explicit FDM) ===================== */
+(function () {
+  const canvas = document.getElementById("heat-canvas");
+  if (!canvas) return;
+  const NX = 100, NY = 80, NN = NX * NY, CELL = 6;
+  const GW = NX * CELL, GH = NY * CELL, BAR = 56;      // grid area + colour bar
+  const CW = GW + BAR, CH = GH;
+  const ctx = Site.setupCanvas(canvas, CW, CH);
+  const off = document.createElement("canvas"); off.width = NX; off.height = NY;
+  const octx = off.getContext("2d"), img = octx.createImageData(NX, NY);
+  const R = 0.2;                                         // alpha*dt/h^2 (stable for <= 0.25)
+  let T = new Float64Array(NN), Tn = new Float64Array(NN);
+  const mask = new Uint8Array(NN);                       // 0 plate, 1 heater (T=1), 2 cooler (T=0), 3 insulator (no conduction)
+  const edge = { L: "hot", R: "cold", T: "ins", B: "ins" };
+  const EDGE_NAMES = { L: "Left", R: "Right", T: "Top", B: "Bottom" };
+  const EDGE_TXT = { hot: "hot, T = 1", cold: "cold, T = 0", ins: "insulated" };
+  let tool = 1, showIso = true, showFlux = false, steps = 15, time = 0, maxChange = 0;
+  let running = true, visible = false, raf = 0, painting = false;
+  const readout = document.getElementById("heat-readout"), runBtn = document.getElementById("heat-run");
+
+  const edgeVal = e => edge[e] === "hot" ? 1 : 0;
+
+  function step() {
+    let mc = 0;
+    const eL = edge.L, eR = edge.R, eT = edge.T, eB = edge.B;
+    const vL = edgeVal("L"), vR = edgeVal("R"), vT = edgeVal("T"), vB = edgeVal("B");
+    for (let j = 0; j < NY; j++) {
+      for (let i = 0; i < NX; i++) {
+        const k = j * NX + i, m = mask[k];
+        if (m === 1) { Tn[k] = 1; continue; }
+        if (m === 2) { Tn[k] = 0; continue; }
+        if (m === 3) { Tn[k] = T[k]; continue; }
+        const t = T[k];
+        let s = 0;
+        // west
+        if (i === 0) { if (eL !== "ins") s += vL - t; } else if (mask[k - 1] !== 3) s += T[k - 1] - t;
+        // east
+        if (i === NX - 1) { if (eR !== "ins") s += vR - t; } else if (mask[k + 1] !== 3) s += T[k + 1] - t;
+        // north (top row j = 0)
+        if (j === 0) { if (eT !== "ins") s += vT - t; } else if (mask[k - NX] !== 3) s += T[k - NX] - t;
+        // south
+        if (j === NY - 1) { if (eB !== "ins") s += vB - t; } else if (mask[k + NX] !== 3) s += T[k + NX] - t;
+        const nv = t + R * s;
+        const d = Math.abs(nv - t); if (d > mc) mc = d;
+        Tn[k] = nv;
+      }
+    }
+    const tmp = T; T = Tn; Tn = tmp;
+    time += R;                                           // time in units of h^2/alpha
+    maxChange = mc;
+  }
+
+  // heat flow bookkeeping (per unit conductivity and thickness)
+  function heatBalance() {
+    let qin = 0, qout = 0;
+    const add = q => { if (q > 0) qin += q; else qout -= q; };
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+      const k = j * NX + i, m = mask[k];
+      if (m === 3) continue;
+      if (m === 0) {
+        if (i === 0 && edge.L !== "ins") add(edgeVal("L") - T[k]);
+        if (i === NX - 1 && edge.R !== "ins") add(edgeVal("R") - T[k]);
+        if (j === 0 && edge.T !== "ins") add(edgeVal("T") - T[k]);
+        if (j === NY - 1 && edge.B !== "ins") add(edgeVal("B") - T[k]);
+      } else {                                           // heater or cooler: flux into neighbouring plate cells
+        const v = m === 1 ? 1 : 0;
+        const nbs = [i > 0 ? k - 1 : -1, i < NX - 1 ? k + 1 : -1, j > 0 ? k - NX : -1, j < NY - 1 ? k + NX : -1];
+        for (const n of nbs) if (n >= 0 && mask[n] === 0) add(v - T[n]);
+      }
+    }
+    return { qin, qout };
+  }
+
+  function drawField() {
+    const d = img.data;
+    for (let k = 0; k < NN; k++) {
+      const m = mask[k];
+      let c;
+      if (m === 3) c = [120, 124, 136];
+      else if (m === 1) c = [255, 250, 210];
+      else if (m === 2) c = [150, 225, 255];
+      else c = Site.colormap(T[k]);
+      d[4 * k] = c[0]; d[4 * k + 1] = c[1]; d[4 * k + 2] = c[2]; d[4 * k + 3] = 255;
+    }
+    octx.putImageData(img, 0, 0);
+    ctx.clearRect(0, 0, CW, CH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(off, 0, 0, GW, GH);
+    if (showIso) drawIsotherms();
+    if (showFlux) drawFlux();
+    drawEdges();
+    drawBar();
+  }
+
+  // marching squares on cell centres
+  function drawIsotherms() {
+    ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    for (let j = 0; j < NY - 1; j++) for (let i = 0; i < NX - 1; i++) {
+      const k = j * NX + i;
+      if (mask[k] === 3 || mask[k + 1] === 3 || mask[k + NX] === 3 || mask[k + NX + 1] === 3) continue;
+      const a = T[k], b = T[k + 1], c = T[k + NX + 1], dd = T[k + NX];
+      const mn = Math.min(a, b, c, dd), mx = Math.max(a, b, c, dd);
+      if (mx - mn < 1e-9) continue;
+      const x0 = (i + 0.5) * CELL, y0 = (j + 0.5) * CELL;
+      for (let lv = 1; lv <= 9; lv++) {
+        const L = lv / 10;
+        if (L < mn || L > mx) continue;
+        const pts = [];
+        if ((a - L) * (b - L) < 0) pts.push(x0 + (L - a) / (b - a) * CELL, y0);
+        if ((b - L) * (c - L) < 0) pts.push(x0 + CELL, y0 + (L - b) / (c - b) * CELL);
+        if ((dd - L) * (c - L) < 0) pts.push(x0 + (L - dd) / (c - dd) * CELL, y0 + CELL);
+        if ((a - L) * (dd - L) < 0) pts.push(x0, y0 + (L - a) / (dd - a) * CELL);
+        if (pts.length >= 4) { ctx.moveTo(pts[0], pts[1]); ctx.lineTo(pts[2], pts[3]); }
+        if (pts.length === 8) { ctx.moveTo(pts[4], pts[5]); ctx.lineTo(pts[6], pts[7]); }
+      }
+    }
+    ctx.stroke();
+  }
+
+  function drawFlux() {
+    const SP = 5, arrows = [];
+    let qmax = 1e-12;
+    for (let j = 2; j < NY - 1; j += SP) for (let i = 2; i < NX - 1; i += SP) {
+      const k = j * NX + i;
+      if (mask[k] !== 0 || mask[k - 1] === 3 || mask[k + 1] === 3 || mask[k - NX] === 3 || mask[k + NX] === 3) continue;
+      const qx = -(T[k + 1] - T[k - 1]) / 2, qy = -(T[k + NX] - T[k - NX]) / 2;
+      const q = Math.hypot(qx, qy);
+      if (q > qmax) qmax = q;
+      arrows.push([i, j, qx, qy, q]);
+    }
+    ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.fillStyle = "rgba(255,255,255,.95)"; ctx.lineWidth = 1.3;
+    for (const [i, j, qx, qy, q] of arrows) {
+      if (q < 0.03 * qmax) continue;
+      const len = (0.35 + 0.65 * q / qmax) * SP * CELL * 0.85;
+      const ux = qx / q, uy = qy / q;
+      const cx = (i + 0.5) * CELL, cy = (j + 0.5) * CELL;
+      const x1 = cx - ux * len / 2, y1 = cy - uy * len / 2, x2 = cx + ux * len / 2, y2 = cy + uy * len / 2;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - ux * 5 - uy * 3, y2 - uy * 5 + ux * 3);
+      ctx.lineTo(x2 - ux * 5 + uy * 3, y2 - uy * 5 - ux * 3);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+
+  function drawEdges() {
+    const col = e => edge[e] === "hot" ? "#ff5a36" : edge[e] === "cold" ? "#4cc9f0" : "rgba(220,220,220,.9)";
+    const lw = 5;
+    const seg = (e, x1, y1, x2, y2) => {
+      ctx.strokeStyle = col(e); ctx.lineWidth = lw; ctx.setLineDash(edge[e] === "ins" ? [6, 5] : []);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    };
+    seg("L", lw / 2, 0, lw / 2, GH); seg("R", GW - lw / 2, 0, GW - lw / 2, GH);
+    seg("T", 0, lw / 2, GW, lw / 2); seg("B", 0, GH - lw / 2, GW, GH - lw / 2);
+    ctx.setLineDash([]);
+  }
+
+  function drawBar() {
+    const x0 = GW + 14, w = 14, y0 = 20, h = GH - 40;
+    ctx.fillStyle = "#0f1320"; ctx.fillRect(GW, 0, BAR, CH);
+    for (let p = 0; p < h; p++) { const c = Site.colormap(1 - p / h); ctx.fillStyle = `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`; ctx.fillRect(x0, y0 + p, w, 1); }
+    ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.font = "11px sans-serif"; ctx.textAlign = "left";
+    ctx.fillText("1", x0 + w + 4, y0 + 8); ctx.fillText("0", x0 + w + 4, y0 + h); ctx.fillText("T", x0 + 2, 13);
+  }
+
+  function report() {
+    const hb = heatBalance();
+    const steady = maxChange < 2e-6;
+    readout.textContent = `t = ${time.toFixed(1)} h²/α · max |ΔT| per step = ${maxChange.toExponential(1)}${steady ? " (steady state)" : ""} · heat in = ${hb.qin.toFixed(3)} · heat out = ${hb.qout.toFixed(3)} (k·ΔT units; equal at steady state)`;
+  }
+
+  function frame() {
+    raf = 0;
+    if (!running || !visible) return;
+    for (let s = 0; s < steps; s++) step();
+    let ok = true;
+    for (let k = 0; k < NN; k += 97) if (!isFinite(T[k])) { ok = false; break; }
+    if (!ok) { T.fill(0); Tn.fill(0); time = 0; }
+    drawField(); report();
+    raf = requestAnimationFrame(frame);
+  }
+  function play() { if (!raf && running && visible) raf = requestAnimationFrame(frame); }
+  function halt() { if (raf) cancelAnimationFrame(raf); raf = 0; }
+  function redraw() { drawField(); report(); }
+
+  // ---- painting ----
+  function paintAt(ev) {
+    const r = canvas.getBoundingClientRect();
+    const px = (ev.clientX - r.left) / r.width * CW, py = (ev.clientY - r.top) / r.height * CH;
+    if (px >= GW) return;
+    const gi = Math.floor(px / CELL), gj = Math.floor(py / CELL), RAD = 3;
+    for (let j = gj - RAD; j <= gj + RAD; j++) for (let i = gi - RAD; i <= gi + RAD; i++) {
+      if (i < 0 || j < 0 || i >= NX || j >= NY) continue;
+      if ((i - gi) * (i - gi) + (j - gj) * (j - gj) > RAD * RAD) continue;
+      const k = j * NX + i;
+      mask[k] = tool;
+      if (tool === 1) T[k] = 1; else if (tool === 2) T[k] = 0;
+    }
+    if (!raf) redraw();
+  }
+  canvas.addEventListener("pointerdown", ev => { painting = true; try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ } paintAt(ev); ev.preventDefault(); });
+  canvas.addEventListener("pointermove", ev => { if (painting) paintAt(ev); });
+  const endPaint = () => { painting = false; };
+  canvas.addEventListener("pointerup", endPaint);
+  canvas.addEventListener("pointercancel", endPaint);
+  canvas.addEventListener("pointerleave", endPaint);
+
+  // ---- controls ----
+  document.querySelectorAll("#heat-tools .btn").forEach(b => b.addEventListener("click", () => {
+    tool = +b.dataset.t;
+    document.querySelectorAll("#heat-tools .btn").forEach(o => o.classList.toggle("sel", o === b));
+  }));
+  const edgeBtns = document.querySelectorAll(".edge-btns .btn");
+  function labelEdges() {
+    edgeBtns.forEach(b => {
+      const e = b.dataset.e;
+      b.textContent = `${EDGE_NAMES[e]} edge: ${EDGE_TXT[edge[e]]}`;
+      b.classList.remove("hot", "cold", "ins"); b.classList.add(edge[e]);
+    });
+  }
+  edgeBtns.forEach(b => b.addEventListener("click", () => {
+    const e = b.dataset.e, order = ["cold", "ins", "hot"];
+    edge[e] = order[(order.indexOf(edge[e]) + 1) % 3];
+    labelEdges(); if (!raf) redraw();
+  }));
+  const isoBtn = document.getElementById("heat-iso"), fluxBtn = document.getElementById("heat-flux");
+  isoBtn.addEventListener("click", () => { showIso = !showIso; isoBtn.classList.toggle("on", showIso); if (!raf) redraw(); });
+  fluxBtn.addEventListener("click", () => { showFlux = !showFlux; fluxBtn.classList.toggle("on", showFlux); if (!raf) redraw(); });
+  Site.bindRange(document.getElementById("heat-speed"), document.getElementById("heat-speed-out"), v => String(v), v => { steps = v; });
+  runBtn.addEventListener("click", () => { running = !running; runBtn.textContent = running ? "Pause" : "Run"; if (running) play(); else halt(); });
+
+  function clearAll() { mask.fill(0); T.fill(0); Tn.fill(0); time = 0; maxChange = 0; }
+  document.getElementById("heat-clear").addEventListener("click", () => { clearAll(); redraw(); });
+  function presetHole() {
+    clearAll();
+    edge.L = "hot"; edge.R = "cold"; edge.T = "ins"; edge.B = "ins";
+    const ci = NX / 2 - 0.5, cj = NY / 2 - 0.5, rad = 13;
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) if ((i - ci) * (i - ci) + (j - cj) * (j - cj) <= rad * rad) mask[j * NX + i] = 3;
+    // start from the linear profile so the steady state arrives quickly
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) T[j * NX + i] = 1 - (i + 0.5) / NX;
+    labelEdges(); redraw();
+  }
+  function presetSpot() {
+    clearAll();
+    edge.L = "cold"; edge.R = "cold"; edge.T = "cold"; edge.B = "cold";
+    const ci = NX / 2 - 0.5, cj = NY / 2 - 0.5;
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) if ((i - ci) * (i - ci) + (j - cj) * (j - cj) <= 16) { mask[j * NX + i] = 1; T[j * NX + i] = 1; }
+    labelEdges(); redraw();
+  }
+  document.getElementById("heat-p-hole").addEventListener("click", presetHole);
+  document.getElementById("heat-p-spot").addEventListener("click", presetSpot);
+
+  labelEdges();
+  presetHole();
+  Site.whenVisible(canvas, () => { visible = true; play(); }, () => { visible = false; halt(); });
+})();
+
+/* ===================== Wave vs diffusion (1D) ===================== */
+(function () {
+  const canvas = document.getElementById("wave-canvas");
+  if (!canvas) return;
+  const CW = 760, CH = 380;
+  const ctx = Site.setupCanvas(canvas, CW, CH);
+  const N = 201, h = 1 / (N - 1);
+  const CFL = 0.9, RD = 0.4;                      // wave: c dt/h ; diffusion: D dt/h^2
+  const DTW = CFL * h, DTD = RD * h * h / 0.002;  // physical time steps with c = 1 and D = 0.002
+  let uPrev = new Float64Array(N), u = new Float64Array(N), uNext = new Float64Array(N);
+  let w = new Float64Array(N), wn = new Float64Array(N);
+  let x0 = 0.3, width = 0.04, tW = 0, tD = 0, running = true, visible = false, raf = 0;
+  const readout = document.getElementById("wave-readout"), runBtn = document.getElementById("wave-run");
+
+  function bump(x) { return Math.exp(-Math.pow((x - x0) / width, 2)); }
+  function reset() {
+    for (let i = 0; i < N; i++) { const v = (i === 0 || i === N - 1) ? 0 : bump(i * h); u[i] = v; w[i] = v; }
+    // zero initial velocity: u_prev from a Taylor step, u(-dt) = u + (C^2/2) * second difference
+    for (let i = 1; i < N - 1; i++) uPrev[i] = u[i] + 0.5 * CFL * CFL * (u[i + 1] - 2 * u[i] + u[i - 1]);
+    uPrev[0] = uPrev[N - 1] = 0;
+    tW = 0; tD = 0;
+  }
+  function stepWave() {
+    const c2 = CFL * CFL;
+    for (let i = 1; i < N - 1; i++) uNext[i] = 2 * u[i] - uPrev[i] + c2 * (u[i + 1] - 2 * u[i] + u[i - 1]);
+    uNext[0] = 0; uNext[N - 1] = 0;
+    const t = uPrev; uPrev = u; u = uNext; uNext = t;
+    tW += DTW;
+  }
+  function stepDiff() {
+    for (let i = 1; i < N - 1; i++) wn[i] = w[i] + RD * (w[i + 1] - 2 * w[i] + w[i - 1]);
+    wn[0] = 0; wn[N - 1] = 0;
+    const t = w; w = wn; wn = t;
+    tD += DTD;
+  }
+  // discrete energy at the half step; exactly conserved by the leapfrog scheme (c = 1)
+  function waveEnergy() {
+    let e = 0;
+    for (let i = 0; i < N - 1; i++) {
+      const vt = (u[i] - uPrev[i]) / DTW;
+      const ux1 = (u[i + 1] - u[i]) / h, ux0 = (uPrev[i + 1] - uPrev[i]) / h;
+      e += 0.5 * (vt * vt + ux1 * ux0) * h;
+    }
+    return e;
+  }
+  function panel(y0, hgt, data, color, title, tlabel) {
+    const L = 40, Rm = 14;
+    const X = i => L + i / (N - 1) * (CW - L - Rm);
+    const Y = v => y0 + hgt / 2 - v * (hgt / 2 - 14);
+    ctx.fillStyle = "#1d2330"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "left"; ctx.fillText(title, L, y0 + 2);
+    ctx.font = "11px sans-serif"; ctx.fillStyle = "#4b5468"; ctx.textAlign = "right"; ctx.fillText(tlabel, CW - Rm, y0 + 2);
+    ctx.strokeStyle = "#e2ded4"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(L, Y(0)); ctx.lineTo(CW - Rm, Y(0)); ctx.stroke();
+    ctx.textAlign = "right"; ctx.fillText("+1", L - 4, Y(1) + 4); ctx.fillText("−1", L - 4, Y(-1) + 4);
+    // fixed ends
+    ctx.fillStyle = "#8a92a3"; ctx.fillRect(L - 4, Y(0) - 10, 4, 20); ctx.fillRect(CW - Rm, Y(0) - 10, 4, 20);
+    ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 2.4;
+    for (let i = 0; i < N; i++) { const v = Math.max(-1.2, Math.min(1.2, data[i])); if (i === 0) ctx.moveTo(X(i), Y(v)); else ctx.lineTo(X(i), Y(v)); }
+    ctx.stroke();
+    ctx.lineTo(X(N - 1), Y(0)); ctx.lineTo(X(0), Y(0)); ctx.closePath();
+    ctx.fillStyle = color; ctx.globalAlpha = 0.12; ctx.fill(); ctx.globalAlpha = 1;
+  }
+  function draw() {
+    ctx.clearRect(0, 0, CW, CH);
+    panel(16, 170, u, "#2f5bd3", "Wave equation  u_tt = c² u_xx  (hyperbolic)", `t = ${tW.toFixed(2)}`);
+    panel(206, 170, w, "#d9822b", "Diffusion equation  u_t = D u_xx  (parabolic)", `t = ${tD.toFixed(1)}`);
+  }
+  function report() {
+    let mx = 0, area = 0;
+    for (let i = 0; i < N; i++) { mx = Math.max(mx, w[i]); area += w[i] * h; }
+    readout.textContent = `wave: energy ½∫(u_t² + c²u_x²)dx = ${waveEnergy().toFixed(4)} (conserved by the leapfrog scheme) · diffusion: peak = ${mx.toFixed(3)}, area ∫u dx = ${area.toFixed(4)} (decays: heat leaks out through the cold ends) · explicit steps: c·Δt/h = ${CFL}, D·Δt/h² = ${RD}`;
+  }
+  function frame() {
+    raf = 0;
+    if (!running || !visible) return;
+    for (let s = 0; s < 2; s++) stepWave();
+    for (let s = 0; s < 6; s++) stepDiff();
+    if (!isFinite(u[N >> 1]) || !isFinite(w[N >> 1])) reset();
+    draw(); report();
+    raf = requestAnimationFrame(frame);
+  }
+  function play() { if (!raf && running && visible) raf = requestAnimationFrame(frame); }
+  function halt() { if (raf) cancelAnimationFrame(raf); raf = 0; }
+
+  canvas.addEventListener("click", ev => {
+    const r = canvas.getBoundingClientRect();
+    const px = (ev.clientX - r.left) / r.width * CW;
+    x0 = Math.max(0.08, Math.min(0.92, (px - 40) / (CW - 54)));
+    reset(); draw(); report();
+  });
+  runBtn.addEventListener("click", () => { running = !running; runBtn.textContent = running ? "Pause" : "Run"; if (running) play(); else halt(); });
+  document.getElementById("wave-reset").addEventListener("click", () => { reset(); draw(); report(); });
+  Site.bindRange(document.getElementById("wave-w"), document.getElementById("wave-w-out"), v => v.toFixed(3), v => { width = v; reset(); draw(); report(); });
+  Site.whenVisible(canvas, () => { visible = true; play(); }, () => { visible = false; halt(); });
+})();
+</script>
+</body>
+</html>

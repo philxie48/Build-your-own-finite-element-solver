@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesoscale: phase-field and microstructure — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .pf-row { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 820px) { .pf-row { grid-template-columns: 1fr; } }
+  #ch-canvas, #potts-canvas { image-rendering: pixelated; }
+  details { margin: .5em 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .crack-fig img { width: 100%; height: auto; background: #fff; border: 1px solid var(--line); }
+</style>
+</head>
+<body data-root="../" data-page="mesoscale">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-meso)">Level 3 · Mesoscale</div>
+  <h1>Microstructure as fields: phase-field and grain models</h1>
+  <p class="lede">Between single atoms and engineering parts lies the <b>microstructure</b>: grains, phases, precipitates,
+    cracks — features of micrometres that decide strength, conductivity and lifetime. Tracking every atom is too expensive and
+    tracking every sharp interface is too fiddly, so mesoscale models describe the microstructure with smooth <b>order-parameter
+    fields</b> that evolve to lower a free energy.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#fields">Order parameters and diffuse interfaces</a></li>
+    <li><a href="#flows">Allen–Cahn and Cahn–Hilliard</a></li>
+    <li><a href="#ch-demo">Live: spinodal decomposition</a></li>
+    <li><a href="#grains">Live: grain growth</a></li>
+    <li><a href="#fracture">Phase-field fracture</a></li>
+    <li><a href="#numerics">Numerical methods at this level</a></li>
+    <li><a href="#passes">What this level passes up</a></li>
+    <li><a href="#software">Software</a></li>
+    <li><a href="#limits">Limitations</a></li>
+    <li><a href="#check">Check yourself</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="fields">1. Order parameters and diffuse interfaces</h2>
+  <p>An <b>order parameter</b> $\phi(\mathbf r, t)$ is a continuous field that labels “which phase is here”: e.g. $\phi = -1$ in the
+    liquid and $+1$ in the solid, or the local composition $c$ of an alloy, or the damage $d$ of a cracking solid. Instead of a
+    sharp boundary, the field changes smoothly across an interface of finite width $\ell$. This is the key trick: the
+    interface never has to be tracked explicitly — it is wherever $\phi$ passes through zero, and it may merge, split or vanish
+    freely.</p>
+  <p>The model is built from one free-energy functional:</p>
+  $$F[\phi] = \int_\Omega \Big[\, f(\phi) + \frac{\kappa}{2}\,|\nabla\phi|^2 \Big]\, dV, \qquad
+    f(\phi) = \frac{W}{4}\,(1-\phi^2)^2 .$$
+  <p>The <b>double-well</b> $f(\phi)$ has two minima (the two phases) separated by a barrier of height $W/4$; the <b>gradient
+    term</b> penalises sharp changes. Their competition sets the equilibrium interface profile and energy:</p>
+  $$\phi(x) = \tanh\!\left(\frac{x}{\sqrt{2}\,\delta}\right),\quad \delta = \sqrt{\kappa/W}, \qquad
+    \gamma = \int \kappa\,\phi'(x)^2\,dx = \frac{2\sqrt2}{3}\sqrt{\kappa W}.$$
+
+  <div class="widget" id="dw">
+    <p class="widget-title">Double-well energy and the diffuse interface</p>
+    <p class="widget-sub">A higher barrier W makes the interface sharper; a larger gradient coefficient κ makes it wider. Both raise
+      the interface energy γ. The green area (excess energy density) integrates to γ.</p>
+    <canvas id="dw-canvas" class="light"></canvas>
+    <div class="controls">
+      <label>barrier W <input type="range" id="dw-W" min="0.2" max="4" step="0.05" value="1"><output id="dw-W-out"></output></label>
+      <label>gradient κ <input type="range" id="dw-k" min="0.1" max="4" step="0.05" value="1"><output id="dw-k-out"></output></label>
+    </div>
+    <div class="readout" id="dw-readout"></div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="flows">2. Evolution: two kinds of gradient flow</h2>
+  <p>Microstructures evolve “downhill” in free energy. The driving force is the <b>variational derivative</b>
+    $\delta F/\delta\phi = f'(\phi) - \kappa\nabla^2\phi$ (a chemical potential). How the field is allowed to move depends on whether
+    it is conserved:</p>
+  <div class="grid grid-2">
+    <div class="card"><span class="band" style="background:var(--c-meso)"></span>
+      <h3>Allen–Cahn (non-conserved)</h3>
+      $$\frac{\partial\phi}{\partial t} = -L\,\frac{\delta F}{\delta\phi} = -L\big(f'(\phi) - \kappa\nabla^2\phi\big)$$
+      <p>The field can change locally: solidification, grain growth, ordering, damage. Interfaces move with velocity
+        proportional to curvature, so small grains shrink and disappear.</p>
+    </div>
+    <div class="card"><span class="band" style="background:var(--c-meso)"></span>
+      <h3>Cahn–Hilliard (conserved)</h3>
+      $$\frac{\partial c}{\partial t} = \nabla\cdot\Big(M\,\nabla\frac{\delta F}{\delta c}\Big) = \nabla\cdot\big(M\nabla\mu\big),\quad \mu = f'(c) - \kappa\nabla^2 c$$
+      <p>Concentration can only move by diffusion — the total amount of each species is fixed. Fourth order in space.
+        Describes phase separation in alloys, polymers, batteries.</p>
+    </div>
+  </div>
+  <p>Both are <b>gradient flows</b>: one can prove $dF/dt \le 0$. That property is also the best sanity check for a code.</p>
+  <ol class="steps">
+    <li><strong>Choose fields and free energy</strong>order parameters, $f(\phi)$ (from thermodynamic databases, CALPHAD, or DFT), $\kappa$ from the interface energy, elastic or electric energy terms if needed.</li>
+    <li><strong>Pick the dynamics</strong>Allen–Cahn for non-conserved fields, Cahn–Hilliard for conserved ones; mobilities $L$, $M$ from atomistic data.</li>
+    <li><strong>Discretise space</strong>with at least 3–5 grid points across the interface width $\ell$.</li>
+    <li><strong>Time-step</strong>explicit (simple, small $\Delta t$) or semi-implicit/implicit (larger $\Delta t$).</li>
+    <li><strong>Check</strong>conservation of $\int c\,dV$ (Cahn–Hilliard), monotonic decrease of $F$, and grid-independence of the result.</li>
+  </ol>
+
+  <!-- ===================================================================== -->
+  <h2 id="ch-demo">3. Live: spinodal decomposition (Cahn–Hilliard)</h2>
+  <p>A homogeneous alloy quenched into the <b>spinodal</b> region ($f''(c) &lt; 0$, here $|c| &lt; 1/\sqrt3 \approx 0.58$) is unstable to
+    tiny fluctuations: they grow spontaneously and the alloy un-mixes into A-rich and B-rich regions that then coarsen
+    (Lifshitz–Slyozov: length scale $\propto t^{1/3}$).</p>
+  <div class="widget" id="ch">
+    <p class="widget-title">Cahn–Hilliard on a 128 × 128 periodic grid (explicit finite differences)</p>
+    <p class="widget-sub">Average composition c̄ = 0 gives an interconnected (bicontinuous) pattern; |c̄| ≈ 0.4 gives droplets of
+      the minority phase. Beyond |c̄| ≈ 0.58 the mixture is metastable: small noise decays and nothing happens (it would need
+      nucleation). Watch the readout: the mean composition stays fixed while the free energy falls.</p>
+    <div class="pf-row">
+      <canvas id="ch-canvas"></canvas>
+      <canvas id="ch-plot" class="light"></canvas>
+    </div>
+    <div class="controls">
+      <label>mean composition c̄ <input type="range" id="ch-c0" min="-0.7" max="0.7" step="0.01" value="0"><output id="ch-c0-out"></output></label>
+      <label>speed (steps/frame) <input type="range" id="ch-speed" min="5" max="120" step="5" value="40"><output id="ch-speed-out"></output></label>
+      <button class="btn primary" id="ch-run">Pause</button>
+      <button class="btn" id="ch-reset">Reset with new noise</button>
+    </div>
+    <div class="readout" id="ch-readout"></div>
+  </div>
+  <p>The update per time step is two Laplacians on the grid (5-point stencil, periodic wrap):</p>
+  $$\mu_{ij} = c_{ij}^3 - c_{ij} - \kappa\,\nabla_h^2 c_{ij}, \qquad c_{ij} \leftarrow c_{ij} + \Delta t\,M\,\nabla_h^2\mu_{ij}.$$
+  <p>Because $\sum_{ij}\nabla_h^2\mu_{ij} = 0$ exactly on a periodic grid, the total concentration is conserved to round-off.
+    The price of the explicit scheme is a tiny time step: stability needs roughly $\Delta t \lesssim h^4/(32\,M\kappa)$ — halve
+    $h$ and the step shrinks 16×. That is why production codes use semi-implicit spectral schemes (section 6).</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="grains">4. Live: grain growth in a polycrystal</h2>
+  <p>A polycrystal is a space-filling mosaic of grains with different crystal orientations. Grain boundaries carry energy
+    $\gamma_{gb}$, so the structure coarsens: boundaries migrate toward their centre of curvature, small grains vanish, and the
+    mean grain area grows linearly in time (“parabolic” grain growth, $\bar R^2 - \bar R_0^2 \propto t$). Phase-field models do this
+    with many order parameters $\eta_1\dots\eta_Q$ (Fan–Chen model); the demo uses the equivalent and cheaper <b>Q-state Potts
+    Monte Carlo</b> model:</p>
+  <ol class="steps">
+    <li><strong>Lattice of orientations</strong>Each site carries a grain label $q \in \{1,\dots,Q\}$; energy $E = \sum_{\langle ij\rangle}(1-\delta_{q_iq_j})$ counts unlike neighbour pairs (8 neighbours).</li>
+    <li><strong>Propose</strong>Pick a random site and give it the label of a random neighbour.</li>
+    <li><strong>Accept</strong>if $\Delta E \le 0$, or with probability $e^{-\Delta E/k_BT}$ otherwise (Metropolis). Time unit = one Monte Carlo step (MCS) per site.</li>
+  </ol>
+  <div class="widget" id="potts">
+    <p class="widget-title">Q = 48 Potts model on 150 × 150 sites: grain coarsening</p>
+    <p class="widget-sub">Colour = grain orientation, dark lines = grain boundaries. The right plot tracks the mean grain area
+      (sites per grain), which should grow roughly linearly with time.</p>
+    <div class="pf-row">
+      <canvas id="potts-canvas"></canvas>
+      <canvas id="potts-plot" class="light"></canvas>
+    </div>
+    <div class="controls">
+      <label><span>lattice temperature k<sub>B</sub>T</span> <input type="range" id="potts-T" min="0" max="1.2" step="0.05" value="0.3"><output id="potts-T-out"></output></label>
+      <label>MCS / frame <input type="range" id="potts-speed" min="1" max="6" step="1" value="2"><output id="potts-speed-out"></output></label>
+      <button class="btn primary" id="potts-run">Pause</button>
+      <button class="btn" id="potts-reset">New polycrystal</button>
+    </div>
+    <div class="readout" id="potts-readout"></div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="fracture">5. Example: phase-field fracture</h2>
+  <p>The same diffuse-interface idea works for cracks. A <b>damage field</b> $d(\mathbf x) \in [0,1]$ marks intact material
+    ($d=0$) and fully broken material ($d=1$); the crack is smeared over a length scale $\ell_0$. In the widely used <b>AT2</b>
+    model the total energy of a body with displacement $\mathbf u$ is</p>
+  $$\Pi(\mathbf u, d) = \int_\Omega (1-d)^2\,\psi_e\big(\boldsymbol\varepsilon(\mathbf u)\big)\,dV
+     \;+\; G_c\int_\Omega\Big(\frac{d^2}{2\ell_0} + \frac{\ell_0}{2}\,|\nabla d|^2\Big)\,dV .$$
+  <ul>
+    <li>The <b>degradation function</b> $(1-d)^2$ removes stiffness where the material is broken.</li>
+    <li>The second integral is a regularised crack surface: as $\ell_0 \to 0$ it tends to $G_c \times$ crack length (Griffith's
+      fracture energy). In 1D the optimal profile is $d(x) = e^{-|x|/\ell_0}$.</li>
+    <li>Irreversibility (cracks do not heal) is enforced with a <b>history field</b> $\mathcal H = \max_{\tau\le t}\psi_e^+$, the largest
+      tensile elastic energy seen so far.</li>
+  </ul>
+  <p>It is solved with the <a href="../methods/fem.html">finite element method</a> in a <b>staggered</b> scheme: for each load step,
+    (1) solve mechanical equilibrium $\nabla\cdot\big[(1-d)^2\boldsymbol\sigma_0(\mathbf u)\big] = \mathbf 0$ with $d$ frozen;
+    (2) update $\mathcal H$; (3) solve the linear damage equation
+    $\frac{G_c}{\ell_0}\big(d - \ell_0^2\nabla^2 d\big) = 2(1-d)\,\mathcal H$ with $\mathbf u$ frozen; repeat until both fields stop
+    changing (see <a href="../methods/solving-methods.html">staggered vs monolithic coupling</a>). The mesh must resolve $\ell_0$ near the crack path.</p>
+  <figure class="crack-fig">
+    <img src="../assets/img/projects/crack_overview.png" alt="Phase-field crack propagation with and without electric current: damage field, elastic energy, current density and force/voltage curves" loading="lazy">
+    <figcaption>Phase-field fracture of a pre-notched specimen under shear (AT2 model, history field, staggered FEM solver;
+      the damage variable is called φ in the plots). (a) Without current: the crack kinks away from the notch.
+      (b) Elastic energy density concentrates ahead of the crack tip. (c) With an applied electric current: current density and
+      streamlines bending around the crack. (d) Reaction force and electrode voltage versus applied displacement — the force drops
+      as the crack grows while the voltage rises because the crack blocks the current path. From the author's project
+      <a href="https://github.com/philxie48/crack-propagation">github.com/philxie48/crack-propagation</a>.</figcaption>
+  </figure>
+
+  <!-- ===================================================================== -->
+  <h2 id="numerics">6. Numerical methods used at this level</h2>
+  <div class="grid grid-3">
+    <div class="card"><span class="band" style="background:var(--c-fdm)"></span><h3>Finite differences</h3>
+      <p>Regular grids, explicit time stepping — what the demos on this page use. Simple and easy to parallelise, but the
+        stability limit forces tiny time steps for fourth-order equations.</p>
+      <p><a href="../methods/fdm.html">FDM solver page →</a></p></div>
+    <div class="card"><span class="band" style="background:var(--c-cont)"></span><h3>Spectral (FFT) semi-implicit</h3>
+      <p>On periodic boxes, treat the stiff linear term implicitly in Fourier space:
+        $\hat c^{\,n+1}_{\mathbf k} = \dfrac{\hat c^{\,n}_{\mathbf k} - \Delta t\,M k^2\,\widehat{f'(c^n)}_{\mathbf k}}{1 + \Delta t\,M\kappa k^4}$.
+        Allows 100–1000× larger steps; the standard for alloy microstructures.</p></div>
+    <div class="card"><span class="band" style="background:var(--c-fem)"></span><h3>Finite elements</h3>
+      <p>Complex geometry, adaptive mesh refinement at interfaces, coupling to mechanics (fracture, elasticity) and
+        implicit Newton solvers.</p>
+      <p><a href="../methods/fem.html">FEM solver page →</a> · <a href="../methods/compare.html">compare methods →</a></p></div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="passes">7. What this level passes to the next level</h2>
+  <p>The continuum level wants a single number (or tensor) per material point, not a picture of grains. <b>Homogenisation</b>
+    turns a simulated microstructure — a <em>representative volume element</em> (RVE) — into effective properties by solving the
+    field problem on the RVE under applied average strain or gradient, and averaging the response:</p>
+  $$\langle\boldsymbol\sigma\rangle = \mathbf C^{\text{eff}} : \langle\boldsymbol\varepsilon\rangle, \qquad
+    \langle\mathbf q\rangle = -\mathbf k^{\text{eff}}\,\langle\nabla T\rangle, \qquad
+    \Big(\textstyle\sum_i \frac{f_i}{k_i}\Big)^{-1} \le k^{\text{eff}} \le \sum_i f_i\,k_i .$$
+  <p>The bounds (Reuss/Wiener, harmonic and arithmetic mean over volume fractions $f_i$) bracket the answer; the actual value
+    depends on the morphology — a bicontinuous structure from the Cahn–Hilliard demo conducts very differently from isolated
+    droplets with the same volume fraction.</p>
+  <div class="flow">
+    <span class="node" style="border-color:var(--c-meso)">microstructure (phases, grains, cracks)</span><span class="arrow">→</span>
+    <span class="node">RVE homogenisation (FFT or FEM)</span><span class="arrow">→</span>
+    <span class="node">$\mathbf C^{\text{eff}}$, $k^{\text{eff}}$, $\sigma^{\text{eff}}_{\text{elec}}$, damage laws</span><span class="arrow">→</span>
+    <span class="node" style="border-color:var(--c-cont)"><a href="continuum.html">continuum models</a></span>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="software">8. Typical software</h2>
+  <p><span class="tag meso">phase-field</span> MOOSE (Marmot) · PRISMS-PF · MICRESS · OpenPhase · FiPy · MMSP<br>
+     <span class="tag meso">grain / Potts / cellular automata</span> SPPARKS · DREAM.3D (microstructure generation)<br>
+     <span class="tag meso">crystal plasticity &amp; homogenisation</span> DAMASK · FFTMAD · Abaqus/ANSYS with RVE plugins</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="limits">9. Limitations</h2>
+  <ul>
+    <li><b>Artificial interface width:</b> real interfaces are ~1 nm, model interfaces must span 3–5 grid cells, so $\ell$ is often
+      inflated; “thin-interface” corrections are needed to keep kinetics quantitative.</li>
+    <li><b>Parameters come from below:</b> $f(\phi)$, $\kappa$, mobilities and $G_c$ must be fitted to CALPHAD, atomistic
+      simulations or experiments; the results are only as good as these inputs.</li>
+    <li><b>Cost in 3D:</b> fine grids × many order parameters × stiff equations; large 3D runs need HPC.</li>
+    <li><b>Potts time</b> is in Monte Carlo steps and must be calibrated to real time with a known boundary mobility.</li>
+    <li><b>Phase-field fracture</b> depends on $\ell_0$ (it acts as a material strength parameter) and needs fine meshes along the
+      crack path.</li>
+  </ul>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">10. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>Why is Cahn–Hilliard fourth order in space but Allen–Cahn only second?</summary>
+      <p>Cahn–Hilliard is the divergence of a flux driven by $\nabla\mu$, and $\mu$ already contains $\nabla^2 c$: two Laplacians
+        in total. Conservation forces material to move by diffusion rather than appear or disappear locally.</p></details>
+    <details><summary>In the CH demo the mean composition stays at its initial value to ~10 digits. Why exactly?</summary>
+      <p>On a periodic grid the discrete Laplacian of any field sums to zero, so $\sum_{ij} c_{ij}$ cannot change except by
+        floating-point round-off.</p></details>
+    <details><summary>Doubling κ while keeping W fixed: how do the interface width and energy change?</summary>
+      <p>Width $\propto\sqrt{\kappa/W}$ grows by $\sqrt2$; energy $\gamma\propto\sqrt{\kappa W}$ also grows by $\sqrt2$.
+        To change width at fixed γ, scale κ up and W down by the same factor.</p></details>
+    <details><summary>Why do small grains disappear in grain growth?</summary>
+      <p>Boundaries move toward their centre of curvature with a velocity $\propto \gamma_{gb} M\,\kappa_{\text{curv}}$; small grains have
+        highly curved boundaries (and, in 2D, fewer than six sides), so they shrink, which lowers total boundary energy.</p></details>
+    <details><summary>What does the length scale ℓ₀ do in phase-field fracture?</summary>
+      <p>It sets the width of the smeared crack and, through the model, the critical stress for crack nucleation
+        ($\sigma_c \propto \sqrt{E G_c/\ell_0}$). The mesh must be finer than $\ell_0$ along the crack path.</p></details>
+  </div>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* ===================== Double well + interface profile ===================== */
+(function () {
+  const canvas = document.getElementById("dw-canvas");
+  if (!canvas) return;
+  const CW = 760, CH = 300;
+  const ctx = Site.setupCanvas(canvas, CW, CH);
+  const readout = document.getElementById("dw-readout");
+  let W = 1, kap = 1;
+
+  function axes(x0, x1, y0, y1, title, xlab) {
+    ctx.strokeStyle = "#e2ded4"; ctx.lineWidth = 1; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.fillStyle = "#1d2330"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "left"; ctx.fillText(title, x0, y0 - 6);
+    ctx.font = "11px sans-serif"; ctx.fillStyle = "#4b5468"; ctx.textAlign = "center"; ctx.fillText(xlab, (x0 + x1) / 2, y1 + 28);
+  }
+  function draw() {
+    ctx.clearRect(0, 0, CW, CH);
+    // ---- left: f(phi)
+    const a0 = 50, a1 = 340, t0 = 26, b0 = 250;
+    const FMAX = 1.1;                                   // W up to 4 -> barrier W/4 up to 1
+    const Xp = p => a0 + (p + 1.5) / 3 * (a1 - a0);
+    const Yf = v => b0 - (v + 0.05) / (FMAX + 0.05) * (b0 - t0);
+    axes(a0, a1, t0, b0, "Double-well bulk energy f(φ)", "order parameter φ");
+    ctx.fillStyle = "#4b5468"; ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+    [-1, 0, 1].forEach(p => ctx.fillText(String(p), Xp(p), b0 + 14));
+    ctx.save(); ctx.beginPath(); ctx.rect(a0, t0, a1 - a0, b0 - t0); ctx.clip();
+    ctx.strokeStyle = "#2e9a4f"; ctx.lineWidth = 2.4; ctx.beginPath();
+    for (let i = 0; i <= 300; i++) { const p = -1.5 + 3 * i / 300; const v = W / 4 * Math.pow(1 - p * p, 2); if (i === 0) ctx.moveTo(Xp(p), Yf(v)); else ctx.lineTo(Xp(p), Yf(v)); }
+    ctx.stroke(); ctx.restore();
+    ctx.fillStyle = "#1d2330"; ctx.textAlign = "center";
+    ctx.fillText("phase A", Xp(-1), Yf(0) - 28); ctx.fillText("phase B", Xp(1), Yf(0) - 28);
+    ctx.setLineDash([3, 3]); ctx.strokeStyle = "#7b4bc4";
+    ctx.beginPath(); ctx.moveTo(Xp(0), Yf(0)); ctx.lineTo(Xp(0), Yf(W / 4)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#7b4bc4"; ctx.fillText("barrier W/4", Xp(0), Yf(W / 4) - 8);
+
+    // ---- right: profile phi(x) and excess energy density
+    const c0 = 410, c1 = 740;
+    const XMAX = 8;
+    const Xx = x => c0 + (x + XMAX) / (2 * XMAX) * (c1 - c0);
+    const Yp = p => t0 + (1.15 - p) / 2.3 * (b0 - t0) * 0.62;   // upper 62% for phi in [-1.15,1.15]
+    const ebase = b0, etop = t0 + (b0 - t0) * 0.68;
+    const Ye = e => ebase - Math.min(e, 2.2) / 2.2 * (ebase - etop);
+    axes(c0, c1, t0, b0, "Equilibrium interface profile φ(x)", "position x");
+    ctx.fillStyle = "#4b5468"; ctx.textAlign = "center";
+    for (let x = -8; x <= 8; x += 4) ctx.fillText(String(x), Xx(x), b0 + 14);
+    const delta = Math.sqrt(kap / W), a = Math.SQRT2 * delta;
+    // width band |x| < a  (phi from -tanh 1 to +tanh 1)
+    ctx.fillStyle = "rgba(46,154,79,.10)"; ctx.fillRect(Xx(-a), t0, Xx(a) - Xx(-a), b0 - t0);
+    ctx.strokeStyle = "rgba(46,154,79,.6)"; ctx.setLineDash([3, 3]);
+    [-a, a].forEach(x => { ctx.beginPath(); ctx.moveTo(Xx(x), t0); ctx.lineTo(Xx(x), b0); ctx.stroke(); });
+    ctx.setLineDash([]);
+    ctx.save(); ctx.beginPath(); ctx.rect(c0, t0, c1 - c0, b0 - t0); ctx.clip();
+    // energy density e(x) = f + kappa/2 phi'^2 = 2 f(phi(x))
+    ctx.beginPath(); ctx.moveTo(Xx(-XMAX), Ye(0));
+    for (let i = 0; i <= 300; i++) { const x = -XMAX + 2 * XMAX * i / 300; const p = Math.tanh(x / a); const e = 2 * W / 4 * Math.pow(1 - p * p, 2); ctx.lineTo(Xx(x), Ye(e)); }
+    ctx.lineTo(Xx(XMAX), Ye(0)); ctx.closePath(); ctx.fillStyle = "rgba(46,154,79,.35)"; ctx.fill();
+    // zero line and profile
+    ctx.strokeStyle = "#d8d4ca"; ctx.beginPath(); ctx.moveTo(c0, Yp(0)); ctx.lineTo(c1, Yp(0)); ctx.stroke();
+    ctx.strokeStyle = "#1d2330"; ctx.lineWidth = 2.4; ctx.beginPath();
+    for (let i = 0; i <= 300; i++) { const x = -XMAX + 2 * XMAX * i / 300; const p = Math.tanh(x / a); if (i === 0) ctx.moveTo(Xx(x), Yp(p)); else ctx.lineTo(Xx(x), Yp(p)); }
+    ctx.stroke(); ctx.restore();
+    ctx.fillStyle = "#1d2330"; ctx.textAlign = "left";
+    ctx.fillText("φ = +1", c1 - 46, Yp(1) - 5); ctx.fillText("φ = −1", c0 + 5, Yp(-1) + 14);
+    // width arrow below the phi = -1 plateau
+    const ya = Yp(-1) + 20, xa0 = Math.max(c0 + 2, Xx(-a)), xa1 = Math.min(c1 - 2, Xx(a));
+    ctx.strokeStyle = "#2e9a4f"; ctx.fillStyle = "#2e9a4f"; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(xa0, ya); ctx.lineTo(xa1, ya); ctx.stroke();
+    [[xa0, 1], [xa1, -1]].forEach(([xx, s]) => { ctx.beginPath(); ctx.moveTo(xx, ya); ctx.lineTo(xx + 6 * s, ya - 4); ctx.lineTo(xx + 6 * s, ya + 4); ctx.closePath(); ctx.fill(); });
+    ctx.textAlign = "center"; ctx.fillText("ℓ = 2√2·δ", (xa0 + xa1) / 2, ya - 5);
+    ctx.textAlign = "left"; ctx.fillText("energy density", c0 + 5, b0 - 6);
+
+    const gamma = 2 * Math.SQRT2 / 3 * Math.sqrt(kap * W);
+    readout.textContent = `δ = √(κ/W) = ${delta.toFixed(3)} · interface width ℓ = 2√2 δ = ${(2 * a).toFixed(3)} (φ from −0.76 to +0.76) · interface energy γ = (2√2/3)√(κW) = ${gamma.toFixed(3)}`;
+  }
+  Site.bindRange(document.getElementById("dw-W"), document.getElementById("dw-W-out"), v => v.toFixed(2), v => { W = v; draw(); });
+  Site.bindRange(document.getElementById("dw-k"), document.getElementById("dw-k-out"), v => v.toFixed(2), v => { kap = v; draw(); });
+  draw();
+})();
+
+/* ===================== Cahn–Hilliard spinodal decomposition ===================== */
+(function () {
+  const canvas = document.getElementById("ch-canvas"), plot = document.getElementById("ch-plot");
+  if (!canvas || !plot) return;
+  const S = 128, NN = S * S, CW = 440, PW = 380, PH = 440;
+  const ctx = Site.setupCanvas(canvas, CW, CW);
+  const pctx = Site.setupCanvas(plot, PW, PH);
+  const off = document.createElement("canvas"); off.width = S; off.height = S;
+  const octx = off.getContext("2d"), img = octx.createImageData(S, S);
+  const KAPPA = 2, MOB = 1, DT = 0.01;           // h = 1;  stability needs DT*MOB*8*(f''+8*KAPPA) < 2
+  const c = new Float64Array(NN), mu = new Float64Array(NN);
+  const xp = new Int32Array(S), xm = new Int32Array(S);
+  for (let i = 0; i < S; i++) { xp[i] = (i + 1) % S; xm[i] = (i - 1 + S) % S; }
+  let c0 = 0, steps = 40, time = 0, running = true, visible = false, raf = 0, note = "";
+  let fHist = [];
+  const readout = document.getElementById("ch-readout"), runBtn = document.getElementById("ch-run");
+
+  function reset() {
+    for (let k = 0; k < NN; k++) c[k] = c0 + 0.05 * (2 * Math.random() - 1);
+    // remove the random mean so that the average is exactly c0
+    let m = 0; for (let k = 0; k < NN; k++) m += c[k]; m = m / NN - c0;
+    for (let k = 0; k < NN; k++) c[k] -= m;
+    time = 0; fHist = [{ t: 0, F: freeEnergy() }]; note = "";
+  }
+  function step() {
+    for (let j = 0; j < S; j++) {
+      const r = j * S, ru = xm[j] * S, rd = xp[j] * S;
+      for (let i = 0; i < S; i++) {
+        const k = r + i, v = c[k];
+        const lap = c[r + xp[i]] + c[r + xm[i]] + c[ru + i] + c[rd + i] - 4 * v;
+        mu[k] = v * v * v - v - KAPPA * lap;
+      }
+    }
+    for (let j = 0; j < S; j++) {
+      const r = j * S, ru = xm[j] * S, rd = xp[j] * S;
+      for (let i = 0; i < S; i++) {
+        const k = r + i;
+        const lap = mu[r + xp[i]] + mu[r + xm[i]] + mu[ru + i] + mu[rd + i] - 4 * mu[k];
+        c[k] += DT * MOB * lap;
+      }
+    }
+    time += DT;
+  }
+  function freeEnergy() {
+    let F = 0;
+    for (let j = 0; j < S; j++) {
+      const r = j * S, rd = xp[j] * S;
+      for (let i = 0; i < S; i++) {
+        const k = r + i, v = c[k];
+        const gx = c[r + xp[i]] - v, gy = c[rd + i] - v;
+        const w = 1 - v * v;
+        F += 0.25 * w * w + 0.5 * KAPPA * (gx * gx + gy * gy);
+      }
+    }
+    return F / NN;
+  }
+  function drawField() {
+    const d = img.data;
+    for (let k = 0; k < NN; k++) {
+      const col = Site.diverging(c[k]);
+      d[4 * k] = col[0]; d[4 * k + 1] = col[1]; d[4 * k + 2] = col[2]; d[4 * k + 3] = 255;
+    }
+    octx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(off, 0, 0, CW, CW);
+  }
+  function drawPlot() {
+    pctx.clearRect(0, 0, PW, PH);
+    const L = 54, R = 12, T = 26, B = PH - 40;
+    pctx.font = "bold 11px sans-serif"; pctx.fillStyle = "#1d2330"; pctx.textAlign = "left";
+    pctx.fillText("Free energy per site F(t) — must decrease", L - 40, 14);
+    pctx.strokeStyle = "#e2ded4"; pctx.lineWidth = 1; pctx.strokeRect(L, T, PW - L - R, B - T);
+    pctx.font = "10px sans-serif";
+    if (fHist.length < 2) return;
+    let lo = Infinity, hi = -Infinity;
+    for (const p of fHist) { lo = Math.min(lo, p.F); hi = Math.max(hi, p.F); }
+    if (!(hi > lo)) hi = lo + 1e-6;
+    const t1 = Math.max(fHist[fHist.length - 1].t, 1e-9);
+    const X = t => L + t / t1 * (PW - L - R);
+    const Y = v => B - (v - lo) / (hi - lo) * (B - T);
+    pctx.fillStyle = "#4b5468"; pctx.textAlign = "right";
+    pctx.fillText(hi.toFixed(4), L - 4, T + 8); pctx.fillText(lo.toFixed(4), L - 4, B);
+    pctx.textAlign = "center"; pctx.fillText("time 0 … " + t1.toFixed(0), (L + PW - R) / 2, B + 16);
+    pctx.strokeStyle = "#2e9a4f"; pctx.lineWidth = 2; pctx.beginPath();
+    fHist.forEach((p, k) => { if (k === 0) pctx.moveTo(X(p.t), Y(p.F)); else pctx.lineTo(X(p.t), Y(p.F)); });
+    pctx.stroke();
+    pctx.fillStyle = "#4b5468"; pctx.textAlign = "left";
+    pctx.fillText("colour: c = −1 (blue) … +1 (red)", L, B + 32);
+  }
+  function stats() {
+    let s = 0, mn = Infinity, mx = -Infinity;
+    for (let k = 0; k < NN; k++) { const v = c[k]; s += v; if (v < mn) mn = v; if (v > mx) mx = v; }
+    return { mean: s / NN, mn, mx };
+  }
+  function report(F) {
+    const st = stats();
+    readout.textContent = `t = ${time.toFixed(1)} · mean c = ${st.mean.toFixed(10)} (conserved) · min/max c = ${st.mn.toFixed(3)} / ${st.mx.toFixed(3)} · F/site = ${F.toFixed(5)} · Δt = ${DT}, κ = ${KAPPA}, M = ${MOB}${note}`;
+  }
+  let frameCount = 0;
+  function frame() {
+    raf = 0;
+    if (!running || !visible) return;
+    for (let s = 0; s < steps; s++) step();
+    if (!isFinite(c[0]) || !isFinite(c[NN >> 1]) || Math.abs(c[NN >> 1]) > 10) { reset(); note = " · instability detected, reset"; }
+    const F = freeEnergy();
+    frameCount++;
+    fHist.push({ t: time, F });
+    if (fHist.length > 600) fHist = fHist.filter((_, k) => k % 2 === 0);
+    drawField(); drawPlot(); report(F);
+    raf = requestAnimationFrame(frame);
+  }
+  function play() { if (!raf && running && visible) raf = requestAnimationFrame(frame); }
+  function halt() { if (raf) cancelAnimationFrame(raf); raf = 0; }
+  function redraw() { drawField(); drawPlot(); report(fHist[fHist.length - 1].F); }
+
+  Site.bindRange(document.getElementById("ch-c0"), document.getElementById("ch-c0-out"), v => v.toFixed(2), v => { c0 = v; reset(); redraw(); });
+  Site.bindRange(document.getElementById("ch-speed"), document.getElementById("ch-speed-out"), v => String(v), v => { steps = v; });
+  runBtn.addEventListener("click", () => { running = !running; runBtn.textContent = running ? "Pause" : "Run"; if (running) play(); else halt(); });
+  document.getElementById("ch-reset").addEventListener("click", () => { reset(); redraw(); });
+  Site.whenVisible(canvas, () => { visible = true; play(); }, () => { visible = false; halt(); });
+})();
+
+/* ===================== Potts model grain growth ===================== */
+(function () {
+  const canvas = document.getElementById("potts-canvas"), plot = document.getElementById("potts-plot");
+  if (!canvas || !plot) return;
+  const S = 150, NN = S * S, Q = 48, CW = 450, PW = 380, PH = 450;
+  const ctx = Site.setupCanvas(canvas, CW, CW);
+  const pctx = Site.setupCanvas(plot, PW, PH);
+  const off = document.createElement("canvas"); off.width = S; off.height = S;
+  const octx = off.getContext("2d"), img = octx.createImageData(S, S);
+  const q = new Uint8Array(NN);
+  const nb = new Int32Array(NN * 8);              // Moore neighbourhood, periodic
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const k = j * S + i; let n = 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (di === 0 && dj === 0) continue;
+      nb[k * 8 + n++] = ((j + dj + S) % S) * S + ((i + di + S) % S);
+    }
+  }
+  // grain colours: golden-angle hues
+  const pal = [];
+  for (let s = 0; s < Q; s++) {
+    const hgt = (s * 137.508) % 360, sat = 0.45 + 0.3 * ((s * 7) % 5) / 4, lig = 0.55 + 0.15 * ((s * 3) % 4) / 3;
+    pal.push(hsl(hgt, sat, lig));
+  }
+  function hsl(hh, s, l) {
+    const C = (1 - Math.abs(2 * l - 1)) * s, X = C * (1 - Math.abs((hh / 60) % 2 - 1)), m = l - C / 2;
+    let r = 0, g = 0, b = 0;
+    if (hh < 60) { r = C; g = X; } else if (hh < 120) { r = X; g = C; } else if (hh < 180) { g = C; b = X; }
+    else if (hh < 240) { g = X; b = C; } else if (hh < 300) { r = X; b = C; } else { r = C; b = X; }
+    return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+  }
+  let kT = 0.3, sweeps = 2, mcs = 0, running = true, visible = false, raf = 0, frames = 0;
+  let growth = [];                                 // {t: MCS, A: mean grain area}
+  const acc = [1, 1, 1, 1, 1, 1, 1, 1, 1];          // acceptance probability for dE = 0..8
+  const readout = document.getElementById("potts-readout"), runBtn = document.getElementById("potts-run");
+  const label = new Int32Array(NN), stack = new Int32Array(NN);
+
+  function setT(v) { kT = v; for (let e = 0; e <= 8; e++) acc[e] = e === 0 ? 1 : (kT > 0 ? Math.exp(-e / kT) : 0); }
+  function reset() { for (let k = 0; k < NN; k++) q[k] = (Math.random() * Q) | 0; mcs = 0; growth = []; frames = 0; }
+
+  function sweep() {
+    for (let n = 0; n < NN; n++) {
+      const k = (Math.random() * NN) | 0;
+      const qo = q[k], base = k * 8;
+      const qn = q[nb[base + ((Math.random() * 8) | 0)]];
+      if (qn === qo) continue;
+      let same0 = 0, same1 = 0;
+      for (let m = 0; m < 8; m++) { const v = q[nb[base + m]]; if (v === qo) same0++; else if (v === qn) same1++; }
+      const dE = same0 - same1;                    // change in number of unlike neighbours
+      if (dE <= 0 || Math.random() < acc[dE]) q[k] = qn;
+    }
+    mcs++;
+  }
+  // count grains: connected components (4-connectivity, periodic) of equal labels
+  function countGrains() {
+    label.fill(-1);
+    let count = 0;
+    for (let s = 0; s < NN; s++) {
+      if (label[s] >= 0) continue;
+      let top = 0; stack[top++] = s; label[s] = count;
+      while (top > 0) {
+        const k = stack[--top], j = (k / S) | 0, i = k - j * S;
+        const nbs = [j * S + (i + 1) % S, j * S + (i - 1 + S) % S, ((j + 1) % S) * S + i, ((j - 1 + S) % S) * S + i];
+        for (let m = 0; m < 4; m++) { const t = nbs[m]; if (label[t] < 0 && q[t] === q[k]) { label[t] = count; stack[top++] = t; } }
+      }
+      count++;
+    }
+    return count;
+  }
+  function drawGrains() {
+    const d = img.data;
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+      const k = j * S + i, col = pal[q[k]];
+      const edge = q[k] !== q[j * S + (i + 1) % S] || q[k] !== q[((j + 1) % S) * S + i];
+      const f = edge ? 0.45 : 1;
+      d[4 * k] = col[0] * f; d[4 * k + 1] = col[1] * f; d[4 * k + 2] = col[2] * f; d[4 * k + 3] = 255;
+    }
+    octx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(off, 0, 0, CW, CW);
+  }
+  function drawPlot() {
+    pctx.clearRect(0, 0, PW, PH);
+    const L = 54, R = 12, T = 26, B = PH - 40;
+    pctx.font = "bold 11px sans-serif"; pctx.fillStyle = "#1d2330"; pctx.textAlign = "left";
+    pctx.fillText("Mean grain area (sites) vs time (MCS)", L - 40, 14);
+    pctx.strokeStyle = "#e2ded4"; pctx.lineWidth = 1; pctx.strokeRect(L, T, PW - L - R, B - T);
+    pctx.font = "10px sans-serif";
+    if (growth.length < 2) return;
+    let hi = 0; for (const g of growth) hi = Math.max(hi, g.A);
+    hi = Math.max(hi * 1.1, 10);
+    const t1 = Math.max(growth[growth.length - 1].t, 1);
+    const X = t => L + t / t1 * (PW - L - R);
+    const Y = v => B - v / hi * (B - T);
+    pctx.fillStyle = "#4b5468"; pctx.textAlign = "right"; pctx.fillText(hi.toFixed(0), L - 4, T + 8); pctx.fillText("0", L - 4, B);
+    pctx.textAlign = "center"; pctx.fillText("MCS 0 … " + t1, (L + PW - R) / 2, B + 16);
+    pctx.fillStyle = "#2e9a4f";
+    for (const g of growth) { pctx.beginPath(); pctx.arc(X(g.t), Y(g.A), 2.5, 0, 2 * Math.PI); pctx.fill(); }
+    // least-squares line through the second half (A = a + b t)
+    const h = growth.slice(Math.floor(growth.length / 2));
+    if (h.length >= 3) {
+      let st = 0, sa = 0, stt = 0, sta = 0;
+      for (const g of h) { st += g.t; sa += g.A; stt += g.t * g.t; sta += g.t * g.A; }
+      const n = h.length, den = n * stt - st * st;
+      if (Math.abs(den) > 1e-9) {
+        const b = (n * sta - st * sa) / den, a = (sa - b * st) / n;
+        pctx.strokeStyle = "#1d2330"; pctx.setLineDash([5, 4]); pctx.beginPath();
+        pctx.moveTo(X(0), Y(Math.max(0, a))); pctx.lineTo(X(t1), Y(a + b * t1)); pctx.stroke(); pctx.setLineDash([]);
+        pctx.fillStyle = "#1d2330"; pctx.textAlign = "left"; pctx.fillText(`linear fit: dA/dt ≈ ${b.toFixed(3)} sites/MCS`, L + 6, T + 14);
+      }
+    }
+  }
+  let lastCount = NN;
+  function report() {
+    readout.textContent = `MCS = ${mcs} · grains = ${lastCount} · mean grain area = ${(NN / lastCount).toFixed(1)} sites · k_BT = ${kT.toFixed(2)} (Q = ${Q}, 8 neighbours)`;
+  }
+  function frame() {
+    raf = 0;
+    if (!running || !visible) return;
+    for (let s = 0; s < sweeps; s++) sweep();
+    frames++;
+    if (frames % 8 === 0 || growth.length === 0) {
+      lastCount = Math.max(1, countGrains());
+      growth.push({ t: mcs, A: NN / lastCount });
+      if (growth.length > 300) growth = growth.filter((_, k) => k % 2 === 0);
+      drawPlot();
+    }
+    drawGrains(); report();
+    raf = requestAnimationFrame(frame);
+  }
+  function play() { if (!raf && running && visible) raf = requestAnimationFrame(frame); }
+  function halt() { if (raf) cancelAnimationFrame(raf); raf = 0; }
+
+  Site.bindRange(document.getElementById("potts-T"), document.getElementById("potts-T-out"), v => v.toFixed(2), setT);
+  Site.bindRange(document.getElementById("potts-speed"), document.getElementById("potts-speed-out"), v => String(v), v => { sweeps = v; });
+  runBtn.addEventListener("click", () => { running = !running; runBtn.textContent = running ? "Pause" : "Run"; if (running) play(); else halt(); });
+  document.getElementById("potts-reset").addEventListener("click", () => { reset(); lastCount = countGrains(); drawGrains(); drawPlot(); report(); });
+
+  reset(); lastCount = countGrains(); drawGrains(); drawPlot(); report();
+  Site.whenVisible(canvas, () => { visible = true; play(); }, () => { visible = false; halt(); });
+})();
+</script>
+</body>
+</html>

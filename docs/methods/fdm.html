@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finite Difference Method — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .82rem; color: var(--ink-soft); margin-top: 6px; }
+  .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+  .legend i.dash { background: repeating-linear-gradient(90deg, #1d2330 0 5px, transparent 5px 9px) !important; }
+  .readout.pre { white-space: pre-wrap; }
+  .controls select { font: inherit; font-size: .86rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .fig-missing { padding: 26px; border: 1px dashed var(--line); border-radius: 8px; color: var(--ink-faint); font-size: .88rem; text-align: center; background: var(--bg-alt); }
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; }
+  .ord { font-family: var(--mono); font-size: .85em; }
+</style>
+</head>
+<body data-root="../" data-page="fdm">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-fdm)">Solver · Finite Difference Method</div>
+  <h1>Finite Difference Method (FDM)</h1>
+  <p class="lede">Put the unknown on a regular grid of points and replace every derivative by a difference of
+    neighbouring point values. A PDE becomes one algebraic equation per grid point — a large, sparse linear system
+    $A\,\mathbf u = \mathbf b$. It is the most direct way to turn calculus into arithmetic, and the best place to learn
+    about accuracy, stencils, boundary conditions and stability.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#idea">The idea</a></li>
+    <li><a href="#process">The main process (7 steps)</a></li>
+    <li><a href="#taylor">Taylor series → difference formulas</a></li>
+    <li><a href="#laplacian">Second derivative &amp; the 5-point Laplacian</a></li>
+    <li><a href="#matrix">From stencil to matrix</a></li>
+    <li><a href="#bc">Boundary conditions</a></li>
+    <li><a href="#time">Time stepping: explicit vs implicit</a></li>
+    <li><a href="#verify">Verify &amp; source code</a></li>
+  </ol></div>
+
+  <h2 id="idea">1. The idea</h2>
+  <p>A computer cannot store a function $u(x,y)$ — infinitely many values. FDM keeps only the values at grid points,
+    $u_{i,j}\approx u(x_i,y_j)$ with $x_i = ih$, $y_j = jh$, and asks the PDE to hold <em>at those points</em>, with each
+    derivative approximated from neighbours:</p>
+  <div class="flow">
+    <span class="node">PDE $-\nabla^2 u = f$</span><span class="arrow">→</span>
+    <span class="node">grid points $u_{i,j}$</span><span class="arrow">→</span>
+    <span class="node">Taylor series ⇒ stencil</span><span class="arrow">→</span>
+    <span class="node">one equation per point</span><span class="arrow">→</span>
+    <span class="node">$A\mathbf u=\mathbf b$</span><span class="arrow">→</span>
+    <span class="node">solve &amp; check $O(h^2)$</span>
+  </div>
+  <div class="callout idea">The whole method rests on one fact: a smooth function is locally a polynomial
+    (Taylor series). Combine neighbouring values so that unwanted Taylor terms cancel, and what remains is the
+    derivative you want plus a small <b>truncation error</b> that shrinks like a power of $h$.</div>
+
+  <h2 id="process">2. The main process</h2>
+  <p>Our benchmark (shared by all three solver pages): solve $-\nabla^2 u = f$ on the unit square with $u=0$ on the
+    boundary, where $f = 2\pi^2\sin(\pi x)\sin(\pi y)$ so that the exact solution is $u=\sin(\pi x)\sin(\pi y)$.</p>
+  <ol class="steps">
+    <li><strong>Write the PDE and its boundary conditions</strong>
+      $$-\left(\frac{\partial^2 u}{\partial x^2}+\frac{\partial^2 u}{\partial y^2}\right)=f(x,y)\ \text{ in } \Omega=(0,1)^2,\qquad u=0 \text{ on }\partial\Omega .$$</li>
+    <li><strong>Lay down a grid</strong>
+      $n$ interior points per direction, spacing $h = 1/(n+1)$, points $(x_i,y_j)=(ih,jh)$. Unknowns are the
+      $n^2$ interior values $u_{i,j}$, $i,j=1..n$; boundary values ($i$ or $j\in\{0,n+1\}$) are known.</li>
+    <li><strong>Replace derivatives by differences (the stencil)</strong>
+      Using the central second difference in each direction (derived <a href="#laplacian">below</a>):
+      $$\frac{4u_{i,j}-u_{i-1,j}-u_{i+1,j}-u_{i,j-1}-u_{i,j+1}}{h^2}=f_{i,j}\qquad\text{error } O(h^2).$$</li>
+    <li><strong>Number the unknowns and write one equation per node</strong>
+      Row-major numbering $k=(j-1)\,n+(i-1)$ turns the grid into a vector $\mathbf u\in\mathbb R^{n^2}$. Each node's
+      stencil equation becomes <em>row $k$</em> of a sparse matrix with at most 5 non-zeros:
+      diagonal $4/h^2$, and $-1/h^2$ in columns $k\pm1$ (x-neighbours) and $k\pm n$ (y-neighbours).</li>
+    <li><strong>Move known boundary values to the right-hand side</strong>
+      If a neighbour is a boundary point its value $g$ is known, so $+g/h^2$ moves into $b_k$. (Here $g=0$, so
+      the corresponding entries simply disappear.) Result: $A\mathbf u=\mathbf b$, $A$ symmetric positive definite.</li>
+    <li><strong>Solve the sparse system</strong>
+      A sparse direct solver (<code>scipy.sparse.linalg.spsolve</code>, LU/Cholesky) for moderate sizes; conjugate
+      gradients with a preconditioner (or multigrid) for large 3-D grids.</li>
+    <li><strong>Verify</strong>
+      Compare with the exact solution and refine: halving $h$ must divide the error by $\approx 4$ (second order).
+      If it does not, there is a bug — wrong sign, missing $h^2$, or an index slip.</li>
+  </ol>
+  <figure>
+    <img src="../assets/img/solvers/fdm_stencil.png" alt="FDM grid with the 5-point stencil highlighted" style="max-width:620px;width:100%">
+    <figcaption>The 5-point stencil for $-\nabla^2u$: weight $4$ at the centre and $-1$ at the four nearest neighbours,
+      all times $1/h^2$. Each interior unknown couples only to these four neighbours.</figcaption>
+  </figure>
+
+  <h2 id="taylor">3. Taylor series → difference formulas</h2>
+  <p>Expand $u$ about $x$ a distance $h$ to the right and to the left:</p>
+  <div class="eqbox">$$u(x\pm h)=u(x)\pm h\,u'(x)+\frac{h^2}{2}u''(x)\pm\frac{h^3}{6}u'''(x)+\frac{h^4}{24}u^{(4)}(x)\pm\cdots$$</div>
+  <p>Rearranging different combinations gives the three classic first-derivative formulas:</p>
+  <table>
+    <tr><th>Name</th><th>Formula</th><th>Leading error</th><th>Order</th></tr>
+    <tr><td><span style="color:#c4532f">■</span> Forward</td><td>$D^+u=\dfrac{u(x+h)-u(x)}{h}$</td><td>$+\tfrac{h}{2}u''$</td><td class="ord">O(h)</td></tr>
+    <tr><td><span style="color:#7b4bc4">■</span> Backward</td><td>$D^-u=\dfrac{u(x)-u(x-h)}{h}$</td><td>$-\tfrac{h}{2}u''$</td><td class="ord">O(h)</td></tr>
+    <tr><td><span style="color:#138a8a">■</span> Central</td><td>$D^0u=\dfrac{u(x+h)-u(x-h)}{2h}$</td><td>$+\tfrac{h^2}{6}u'''$</td><td class="ord">O(h²)</td></tr>
+  </table>
+  <p>In the central formula the $h^2 u''/2$ terms of the two expansions cancel — that is why it gains an order.
+    The <b>order</b> $p$ is the slope of the error on a log–log plot: error $\approx C h^p$, so
+    $\log(\text{error}) = \log C + p\log h$.</p>
+
+  <div class="widget" id="dx">
+    <p class="widget-title">Derivative explorer</p>
+    <p class="widget-sub">Click/drag on the left plot to move the point $x_0$; slide $h$. Left: the three secant lines vs the true
+      tangent (dashed). Right: error vs $h$ on log–log axes — read off slopes 1 and 2, and watch round-off take over at tiny $h$.</p>
+    <div class="widget-row">
+      <canvas id="dx-fn" class="light"></canvas>
+      <canvas id="dx-err" class="light"></canvas>
+    </div>
+    <div class="legend">
+      <span><i style="background:#c4532f"></i>forward $D^+$</span>
+      <span><i style="background:#7b4bc4"></i>backward $D^-$</span>
+      <span><i style="background:#138a8a"></i>central $D^0$</span>
+      <span><i class="dash"></i>exact tangent / reference slopes</span>
+    </div>
+    <div class="controls">
+      <label>Function
+        <select id="dx-func">
+          <option value="sin">sin(x)</option>
+          <option value="exp">exp(x)</option>
+          <option value="tanh">tanh(3x)</option>
+          <option value="cube">x³ − x</option>
+        </select></label>
+      <label>log₁₀ h <input type="range" id="dx-h" min="-12" max="0.3" step="0.05" value="-0.5"><output id="dx-h-out"></output></label>
+    </div>
+    <div class="readout pre" id="dx-readout"></div>
+  </div>
+
+  <div class="callout warn"><b>Smaller $h$ is not always better.</b> The computer stores numbers with relative precision
+    $\varepsilon\approx2.2\times10^{-16}$. Subtracting two nearly equal values $u(x+h)-u(x)$ loses digits, giving a
+    round-off error $\sim\varepsilon|u|/h$ that <em>grows</em> as $h\to0$. Total error $\approx Ch^p+\varepsilon|u|/h$ is
+    smallest near $h\sim\varepsilon^{1/(p+1)}$: about $10^{-8}$ for forward differences, $10^{-5}$ for central.
+    In a PDE solver $h$ is limited by memory long before this matters, but it bites when you finite-difference a
+    Jacobian.</div>
+
+  <h2 id="laplacian">4. Second derivative &amp; the 5-point Laplacian</h2>
+  <p>Add the two Taylor expansions: odd terms cancel, and</p>
+  <div class="eqbox">$$\frac{u(x+h)-2u(x)+u(x-h)}{h^2}=u''(x)+\frac{h^2}{12}u^{(4)}(x)+O(h^4).$$</div>
+  <p>This is the <b>3-point stencil</b> $[1,-2,1]/h^2$, second-order accurate. Apply it in $x$ and in $y$ and add:</p>
+  <div class="eqbox">$$\nabla^2u\big|_{i,j}\approx\frac{u_{i+1,j}+u_{i-1,j}+u_{i,j+1}+u_{i,j-1}-4u_{i,j}}{h^2}
+    \qquad\Longleftrightarrow\qquad \frac{1}{h^2}\begin{bmatrix} & 1 & \\ 1 & -4 & 1\\ & 1 & \end{bmatrix}.$$</div>
+  <p>Note the sign: we solve $-\nabla^2u=f$, so each row of $A$ has $+4/h^2$ on the diagonal and $-1/h^2$ off it. The
+    diagonal is at least as large as the sum of the off-diagonal magnitudes (diagonal dominance) — one reason the
+    matrix is well behaved and positive definite.</p>
+
+  <h2 id="matrix">5. From stencil to matrix</h2>
+  <p>Write one stencil equation per interior node, number the nodes, and the equations stack into the rows of $A$.
+    With row-major numbering, x-neighbours are adjacent in the vector (columns $k\pm1$) and y-neighbours are a whole
+    grid row away (columns $k\pm n$). That is why $A$ has <b>five diagonals</b> and a block-tridiagonal structure:</p>
+  <div class="eqbox">$$A=\frac1{h^2}\begin{bmatrix}T&-I&&\\-I&T&-I&\\&\ddots&\ddots&\ddots\\&&-I&T\end{bmatrix},\qquad
+    T=\begin{bmatrix}4&-1&&\\-1&4&-1&\\&\ddots&\ddots&\ddots\\&&-1&4\end{bmatrix}\in\mathbb R^{n\times n}.$$</div>
+
+  <div class="widget" id="st">
+    <p class="widget-title">Stencil &amp; matrix</p>
+    <p class="widget-sub">Click any interior node (filled) on the grid, or any row of the matrix. The node's 5-point stencil
+      lights up on the grid and the same five coefficients light up in its row of $A$
+      (<span style="color:#138a8a">■</span> diagonal, <span style="color:#c4532f">■</span> x-neighbours $k\pm1$,
+      <span style="color:#7b4bc4">■</span> y-neighbours $k\pm n$). Neighbours on the boundary are known and leave the matrix.</p>
+    <div class="widget-row">
+      <canvas id="st-grid" class="light"></canvas>
+      <canvas id="st-mat" class="light"></canvas>
+    </div>
+    <div class="readout pre" id="st-readout"></div>
+  </div>
+
+  <div class="callout ok"><b>Sanity checks on $A$:</b> it must be symmetric; every row sum is $\ge 0$ (zero for rows
+    whose neighbours are all interior); the number of non-zeros is about $5n^2$. For $n=100$ that is $10^4$ unknowns
+    but only $\sim5\times10^4$ non-zeros out of $10^8$ entries — always store it as a sparse matrix.</div>
+
+  <h2 id="bc">6. Boundary conditions</h2>
+  <div class="grid grid-2">
+    <div class="card">
+      <h3>Dirichlet: $u = g$ (value given)</h3>
+      <p>The boundary value is simply known. In the stencil of a node next to the boundary, move the known term to the
+        right-hand side:</p>
+      $$\frac{4u_{1,j}-u_{2,j}-u_{1,j\pm1}}{h^2}=f_{1,j}+\frac{g_{0,j}}{h^2}.$$
+      <p>Exact, no loss of accuracy.</p>
+    </div>
+    <div class="card">
+      <h3>Neumann: $\partial u/\partial n$ given (flux)</h3>
+      <p>Now $u_0$ is unknown. Add a fictitious <b>ghost node</b> $u_{-1}$ outside the domain and impose the
+        condition with a <em>central</em> difference at $x=0$:</p>
+      $$\frac{u_1-u_{-1}}{2h}=q\ \Rightarrow\ u_{-1}=u_1-2hq .$$
+      <p>Substitute into the stencil at node 0 (1-D, for $-u''=f$):</p>
+      $$\frac{2u_0-2u_1}{h^2}=f_0-\frac{2q}{h}.$$
+      <p>Ghost node eliminated, accuracy stays $O(h^2)$.</p>
+    </div>
+  </div>
+  <div class="callout warn"><b>Common mistake:</b> imposing $\partial u/\partial x=q$ with the one-sided
+    $(u_1-u_0)/h=q$. It is only $O(h)$ accurate and drags the whole solution down to first order — the convergence
+    plot will show slope 1 instead of 2.</div>
+  <p>Curved boundaries are FDM's weak spot: a regular grid does not fit them, so you need special stencils with unequal
+    arms (Shortley–Weller), immersed-boundary tricks or a coordinate mapping. This is the main reason
+    <a href="fvm.html">FVM</a> and <a href="fem.html">FEM</a> exist.</p>
+
+  <h2 id="time">7. Time stepping: explicit vs implicit</h2>
+  <p>For the heat equation $u_t=\alpha u_{xx}$ we discretise space with the 3-point stencil and time with step
+    $\Delta t$. The key dimensionless number is</p>
+  <div class="eqbox">$$r=\frac{\alpha\,\Delta t}{h^2}.$$</div>
+  <div class="grid grid-2">
+    <div class="card">
+      <h3>Explicit (forward Euler, FTCS)</h3>
+      $$u_i^{n+1}=u_i^n+r\left(u_{i+1}^n-2u_i^n+u_{i-1}^n\right)$$
+      <p>New values come straight from old ones — no system to solve, very cheap per step.</p>
+      <p><b>Von Neumann analysis:</b> insert a Fourier mode $u_i^n=G^n e^{\mathrm i k x_i}$:
+        $$G=1-4r\sin^2\!\tfrac{kh}{2}.$$
+        For the shortest wave $\sin^2\to1$, $G\to1-4r$; $|G|\le1$ requires</p>
+      $$r\le\tfrac12\ \text{(1-D)},\qquad r\le\tfrac14\ \text{(2-D, } h_x=h_y\text{)}.$$
+      <p>So $\Delta t\le h^2/(2\alpha)$: halve $h$ and you need 4× more steps.</p>
+    </div>
+    <div class="card">
+      <h3>Implicit (backward Euler / Crank–Nicolson)</h3>
+      $$-r\,u_{i-1}^{n+1}+(1+2r)\,u_i^{n+1}-r\,u_{i+1}^{n+1}=u_i^n$$
+      <p>Unknown at the new time on both sides: a <b>tridiagonal system</b> per step, solved in $O(N)$ by the Thomas
+        algorithm. $G=1/(1+4r\sin^2\frac{kh}{2})\le1$ for every $r$: <b>unconditionally stable</b>.</p>
+      <p>Crank–Nicolson averages the two ($\theta=\tfrac12$): second order in time,
+        $G=\dfrac{1-2r s}{1+2r s}$ with $s=\sin^2\frac{kh}{2}$. Stable for all $r$, but $G\to-1$ for short waves at large
+        $r$, so sharp data rings (decaying oscillations).</p>
+    </div>
+  </div>
+
+  <div class="widget" id="ht">
+    <p class="widget-title">1-D heat equation: explicit vs implicit</p>
+    <p class="widget-sub">Both panels start from the same square pulse with $u=0$ at both ends (51 grid points) and use the same
+      $\Delta t=r h^2$. Push $r$ just above 0.5 and press Play: the explicit solution develops a saw-tooth and explodes;
+      the implicit one is fine at any $r$. Dashed line = exact Fourier-series solution.</p>
+    <div class="widget-row">
+      <canvas id="ht-exp" class="light"></canvas>
+      <canvas id="ht-imp" class="light"></canvas>
+    </div>
+    <div class="controls">
+      <label>r = Δt/h² <input type="range" id="ht-r" min="0.1" max="2" step="0.01" value="0.4"><output id="ht-r-out"></output></label>
+      <label>Implicit scheme
+        <select id="ht-scheme">
+          <option value="be">Backward Euler</option>
+          <option value="cn">Crank–Nicolson</option>
+        </select></label>
+      <button class="btn primary" id="ht-play">Play</button>
+      <button class="btn" id="ht-step">Step</button>
+      <button class="btn" id="ht-reset">Reset</button>
+    </div>
+    <div class="readout pre" id="ht-readout"></div>
+  </div>
+
+  <div class="grid grid-2">
+    <figure>
+      <img src="../assets/img/solvers/fdm_heat_explicit.gif" alt="Stable explicit heat-equation simulation" style="width:100%">
+      <figcaption>Explicit 2-D heat equation with $r$ inside the stability limit: smooth diffusion.</figcaption>
+    </figure>
+    <figure>
+      <img src="../assets/img/solvers/fdm_heat_unstable.gif" alt="Unstable explicit heat-equation simulation" style="width:100%">
+      <figcaption>The same run with $r=0.26$, just above the 2-D limit $\tfrac14$: the shortest (checkerboard) mode
+        grows every step.</figcaption>
+    </figure>
+  </div>
+  <div class="callout idea"><b>Which to choose?</b> Explicit steps are cheap but $\Delta t\propto h^2$ is forced by
+    stability, not accuracy. Implicit steps cost a linear solve but $\Delta t$ can be chosen for accuracy alone. For
+    diffusion on fine grids (stiff problems), implicit wins; for wave propagation where $\Delta t\propto h$ is needed
+    anyway (CFL), explicit is usually preferred.</div>
+
+  <h2 id="verify">8. Verify &amp; source code</h2>
+  <p>The reference implementation builds $A$ with <code>scipy.sparse</code> exactly as in steps 2–5, solves it, and
+    measures the error against $\sin(\pi x)\sin(\pi y)$ on a sequence of grids. The observed slope on the log–log
+    plot is the <b>order of accuracy</b> — it should be 2.</p>
+  <ul>
+    <li>Solver: <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/fdm.py"><code>solvers/fdm.py</code></a></li>
+    <li>Tests: <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/tests/test_solvers.py"><code>tests/test_solvers.py</code></a></li>
+    <li>Runner (figures &amp; convergence data): <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/run_all.py"><code>solvers/run_all.py</code></a></li>
+  </ul>
+  <pre><code>pip install -r requirements.txt
+python -m solvers.run_all      # regenerates the figures used on these pages
+python -m tests.test_solvers   # convergence-order and symmetry checks</code></pre>
+  <div class="callout ok"><b>Debugging checklist:</b> (1) a constant or linear $u$ must be reproduced exactly by the
+    stencil (its truncation error is zero); (2) $A$ symmetric; (3) error ratio 4 on each halving of $h$;
+    (4) for time stepping, try $r$ slightly above the limit — if it does <em>not</em> blow up, you are probably not
+    running the scheme you think you are.</div>
+  <p>See how FDM stacks up against the other two methods on the same benchmark in <a href="compare.html">Compare</a>.</p>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+
+<script>
+/* ---------- missing-figure placeholders ---------- */
+(function () {
+  function mark(img) {
+    if (img.dataset.missing) return;
+    img.dataset.missing = "1";
+    const d = document.createElement("div");
+    d.className = "fig-missing";
+    d.textContent = "Figure not generated yet (" + img.getAttribute("src").split("/").pop() + ") — run  python -m solvers.run_all";
+    img.replaceWith(d);
+  }
+  document.querySelectorAll("figure img").forEach(function (img) {
+    if (img.complete && img.naturalWidth === 0) mark(img);
+    else img.addEventListener("error", function () { mark(img); });
+  });
+})();
+</script>
+
+<script>
+/* ---------- Widget A: derivative explorer ---------- */
+(function () {
+  const cF = document.getElementById("dx-fn"), cE = document.getElementById("dx-err");
+  if (!cF || !cE) return;
+  const W = 480, H = 320, P = { l: 50, r: 14, t: 14, b: 34 };
+  const PW = W - P.l - P.r, PH = H - P.t - P.b;
+  const gF = Site.setupCanvas(cF, W, H), gE = Site.setupCanvas(cE, W, H);
+  const sel = document.getElementById("dx-func"), hIn = document.getElementById("dx-h");
+  const hOut = document.getElementById("dx-h-out"), ro = document.getElementById("dx-readout");
+  const COL = { fw: "#c4532f", bw: "#7b4bc4", ce: "#138a8a" };
+  const FUN = {
+    sin:  { f: Math.sin, d: Math.cos, xr: [-0.5, 4.5], x0: 1.0 },
+    exp:  { f: Math.exp, d: Math.exp, xr: [-1.5, 2.5], x0: 0.5 },
+    tanh: { f: function (x) { return Math.tanh(3 * x); },
+            d: function (x) { const c = Math.cosh(3 * x); return 3 / (c * c); }, xr: [-1.5, 1.5], x0: 0.15 },
+    cube: { f: function (x) { return x * x * x - x; }, d: function (x) { return 3 * x * x - 1; }, xr: [-1.6, 1.6], x0: 0.8 }
+  };
+  let F = FUN.sin, x0 = F.x0, h = Math.pow(10, -0.5);
+
+  function niceStep(r) {
+    const raw = r / 5, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p;
+    return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
+  }
+  function fmtTick(v) { return Math.abs(v) < 1e-9 ? "0" : String(+v.toFixed(6)); }
+  function diffs(x, hh) {
+    const f0 = F.f(x), fp = F.f(x + hh), fm = F.f(x - hh);
+    return { fw: (fp - f0) / hh, bw: (f0 - fm) / hh, ce: (fp - fm) / (2 * hh) };
+  }
+  function yRange() {
+    const xa = F.xr[0], xb = F.xr[1];
+    let ya = Infinity, yb = -Infinity;
+    for (let i = 0; i <= 200; i++) {
+      const y = F.f(xa + (xb - xa) * i / 200);
+      if (y < ya) ya = y; if (y > yb) yb = y;
+    }
+    const pad = 0.15 * ((yb - ya) || 1);
+    return [ya - pad, yb + pad];
+  }
+
+  function drawFn() {
+    const c = gF, xa = F.xr[0], xb = F.xr[1], yr = yRange(), ya = yr[0], yb = yr[1];
+    const X = function (v) { return P.l + (v - xa) / (xb - xa) * PW; };
+    const Y = function (v) { return P.t + (yb - v) / (yb - ya) * PH; };
+    c.clearRect(0, 0, W, H);
+    c.lineWidth = 1; c.strokeStyle = "#ebe8e0"; c.fillStyle = "#8a92a3"; c.font = "11px system-ui, sans-serif";
+    c.textAlign = "center"; c.textBaseline = "top";
+    for (let v = Math.ceil(xa); v <= xb; v++) {
+      c.beginPath(); c.moveTo(X(v), P.t); c.lineTo(X(v), P.t + PH); c.stroke();
+      c.fillText(String(v), X(v), P.t + PH + 6);
+    }
+    const ys = niceStep(yb - ya);
+    c.textAlign = "right"; c.textBaseline = "middle";
+    for (let v = Math.ceil(ya / ys) * ys; v <= yb; v += ys) {
+      c.beginPath(); c.moveTo(P.l, Y(v)); c.lineTo(P.l + PW, Y(v)); c.stroke();
+      c.fillText(fmtTick(v), P.l - 6, Y(v));
+    }
+    c.strokeStyle = "#b9b4a8"; c.strokeRect(P.l, P.t, PW, PH);
+    c.save(); c.beginPath(); c.rect(P.l, P.t, PW, PH); c.clip();
+    c.strokeStyle = "#1d2330"; c.lineWidth = 2.4; c.beginPath();
+    for (let i = 0; i <= 300; i++) {
+      const x = xa + (xb - xa) * i / 300, y = F.f(x);
+      if (i) c.lineTo(X(x), Y(y)); else c.moveTo(X(x), Y(y));
+    }
+    c.stroke();
+    const f0 = F.f(x0), d = diffs(x0, h), ex = F.d(x0);
+    function line(x1, y1, s, col, dash, w) {
+      c.strokeStyle = col; c.lineWidth = w; c.setLineDash(dash); c.beginPath();
+      c.moveTo(X(xa), Y(y1 + s * (xa - x1))); c.lineTo(X(xb), Y(y1 + s * (xb - x1))); c.stroke(); c.setLineDash([]);
+    }
+    line(x0, f0, ex, "#1d2330", [6, 4], 1.3);
+    line(x0, f0, d.fw, COL.fw, [], 1.8);
+    line(x0, f0, d.bw, COL.bw, [], 1.8);
+    line(x0 - h, F.f(x0 - h), d.ce, COL.ce, [], 1.8);
+    function dot(x, y, col, r) { c.fillStyle = col; c.beginPath(); c.arc(X(x), Y(y), r, 0, 2 * Math.PI); c.fill(); }
+    dot(x0 + h, F.f(x0 + h), COL.fw, 4.5);
+    dot(x0 - h, F.f(x0 - h), COL.bw, 4.5);
+    dot(x0, f0, "#1d2330", 5.5);
+    c.restore();
+    c.fillStyle = "#4b5468"; c.textAlign = "left"; c.textBaseline = "top"; c.font = "12px system-ui, sans-serif";
+    c.fillText("x₀ = " + x0.toFixed(3) + "    h = " + h.toExponential(2), P.l + 8, P.t + 6);
+  }
+
+  const LX = [-12, 0.5], LY = [-17, 1];
+  function drawErr() {
+    const c = gE;
+    const X = function (v) { return P.l + (v - LX[0]) / (LX[1] - LX[0]) * PW; };
+    const Y = function (v) { return P.t + (LY[1] - v) / (LY[1] - LY[0]) * PH; };
+    c.clearRect(0, 0, W, H);
+    c.lineWidth = 1; c.strokeStyle = "#ebe8e0"; c.fillStyle = "#8a92a3"; c.font = "11px system-ui, sans-serif";
+    c.textAlign = "center"; c.textBaseline = "top";
+    for (let v = -12; v <= 0; v += 2) {
+      c.beginPath(); c.moveTo(X(v), P.t); c.lineTo(X(v), P.t + PH); c.stroke();
+      c.fillText("1e" + v, X(v), P.t + PH + 6);
+    }
+    c.textAlign = "right"; c.textBaseline = "middle";
+    for (let v = -16; v <= 0; v += 2) {
+      c.beginPath(); c.moveTo(P.l, Y(v)); c.lineTo(P.l + PW, Y(v)); c.stroke();
+      c.fillText("1e" + v, P.l - 6, Y(v));
+    }
+    c.strokeStyle = "#b9b4a8"; c.strokeRect(P.l, P.t, PW, PH);
+    c.fillStyle = "#4b5468"; c.textAlign = "center"; c.textBaseline = "bottom";
+    c.fillText("step h", P.l + PW / 2, H - 1);
+    c.save(); c.translate(11, P.t + PH / 2); c.rotate(-Math.PI / 2); c.textBaseline = "middle";
+    c.fillText("|error|", 0, 0); c.restore();
+
+    c.save(); c.beginPath(); c.rect(P.l, P.t, PW, PH); c.clip();
+    // reference slopes
+    function guide(p, logC, a, b, label, lx) {
+      c.strokeStyle = "#1d2330"; c.lineWidth = 1; c.setLineDash([5, 4]); c.beginPath();
+      c.moveTo(X(a), Y(logC + p * a)); c.lineTo(X(b), Y(logC + p * b)); c.stroke(); c.setLineDash([]);
+      c.fillStyle = "#1d2330"; c.font = "11px system-ui, sans-serif"; c.textAlign = "left"; c.textBaseline = "top";
+      c.fillText(label, X(lx) + 4, Y(logC + p * lx) + 2);
+    }
+    guide(1, Math.log10(0.03), -7, 0.5, "slope 1", -3);
+    guide(2, Math.log10(0.004), -4.5, 0.5, "slope 2", -1.8);
+    guide(-1, -16, -12, -3, "round-off ∝ ε/h", -11);
+    const ex = F.d(x0), keys = ["fw", "bw", "ce"];
+    const S = { fw: [], bw: [], ce: [] };
+    for (let i = 0; i <= 250; i++) {
+      const lh = LX[0] + (LX[1] - LX[0]) * i / 250, d = diffs(x0, Math.pow(10, lh));
+      keys.forEach(function (k) {
+        const e = Math.abs(d[k] - ex);
+        S[k].push([lh, Math.log10(Math.max(isFinite(e) ? e : 1, 1e-17))]);
+      });
+    }
+    keys.forEach(function (k) {
+      c.strokeStyle = COL[k]; c.lineWidth = 1.8; c.beginPath();
+      S[k].forEach(function (p, i) { if (i) c.lineTo(X(p[0]), Y(p[1])); else c.moveTo(X(p[0]), Y(p[1])); });
+      c.stroke();
+    });
+    const lh = Math.log10(h), d = diffs(x0, h);
+    c.strokeStyle = "#2f5bd3"; c.lineWidth = 1.2; c.beginPath(); c.moveTo(X(lh), P.t); c.lineTo(X(lh), P.t + PH); c.stroke();
+    keys.forEach(function (k) {
+      const e = Math.log10(Math.max(Math.abs(d[k] - ex), 1e-17));
+      c.fillStyle = COL[k]; c.beginPath(); c.arc(X(lh), Y(e), 4.5, 0, 2 * Math.PI); c.fill();
+    });
+    c.restore();
+  }
+
+  function readout() {
+    const d = diffs(x0, h), ex = F.d(x0);
+    function row(name, v) { return name + v.toPrecision(12) + "   error " + Math.abs(v - ex).toExponential(2); }
+    ro.textContent = "exact f'(x₀) = " + ex.toPrecision(12) + "\n" +
+      row("forward  D⁺ = ", d.fw) + "\n" + row("backward D⁻ = ", d.bw) + "\n" + row("central  D⁰ = ", d.ce);
+  }
+  function draw() { drawFn(); drawErr(); readout(); }
+
+  Site.bindRange(hIn, hOut, function (v) { return Math.pow(10, v).toExponential(1); }, function (v) { h = Math.pow(10, v); draw(); });
+  sel.addEventListener("change", function () { F = FUN[sel.value]; x0 = F.x0; draw(); });
+
+  let dragging = false;
+  function setX(e) {
+    const r = cF.getBoundingClientRect(), px = (e.clientX - r.left) * W / r.width;
+    const xa = F.xr[0], xb = F.xr[1], m = 0.04 * (xb - xa);
+    x0 = Math.min(xb - m, Math.max(xa + m, xa + (px - P.l) / PW * (xb - xa)));
+    draw();
+  }
+  cF.style.cursor = "crosshair"; cF.style.touchAction = "none";
+  cF.addEventListener("pointerdown", function (e) { dragging = true; try { cF.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } setX(e); });
+  cF.addEventListener("pointermove", function (e) { if (dragging) setX(e); });
+  cF.addEventListener("pointerup", function () { dragging = false; });
+  cF.addEventListener("pointercancel", function () { dragging = false; });
+  draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget B: stencil & matrix ---------- */
+(function () {
+  const cG = document.getElementById("st-grid"), cM = document.getElementById("st-mat");
+  if (!cG || !cM) return;
+  const S = 360, n = 5, N = n * n;
+  const gG = Site.setupCanvas(cG, S, S), gM = Site.setupCanvas(cM, S, S);
+  const ro = document.getElementById("st-readout");
+  const CC = "#138a8a", CX = "#c4532f", CY = "#7b4bc4";
+  let si = 2, sj = 3;
+  const sp = (S - 60) / (n + 1);
+  function gx(i) { return 30 + i * sp; }
+  function gy(j) { return S - 30 - j * sp; }
+  function kOf(i, j) { return (j - 1) * n + (i - 1); }
+  function isInt(i, j) { return i >= 1 && i <= n && j >= 1 && j <= n; }
+  function nbrs(i, j) { return [[i - 1, j, CX, "west"], [i + 1, j, CX, "east"], [i, j - 1, CY, "south"], [i, j + 1, CY, "north"]]; }
+
+  function drawGrid() {
+    const c = gG;
+    c.clearRect(0, 0, S, S);
+    c.strokeStyle = "#e2ded4"; c.lineWidth = 1;
+    for (let i = 0; i <= n + 1; i++) {
+      c.beginPath(); c.moveTo(gx(i), gy(0)); c.lineTo(gx(i), gy(n + 1)); c.stroke();
+      c.beginPath(); c.moveTo(gx(0), gy(i)); c.lineTo(gx(n + 1), gy(i)); c.stroke();
+    }
+    // stencil arms
+    c.strokeStyle = CX; c.lineWidth = 4; c.globalAlpha = 0.45;
+    c.beginPath(); c.moveTo(gx(si - 1), gy(sj)); c.lineTo(gx(si + 1), gy(sj)); c.stroke();
+    c.strokeStyle = CY;
+    c.beginPath(); c.moveTo(gx(si), gy(sj - 1)); c.lineTo(gx(si), gy(sj + 1)); c.stroke();
+    c.globalAlpha = 1;
+    c.font = "10px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+    for (let i = 0; i <= n + 1; i++) for (let j = 0; j <= n + 1; j++) {
+      if (isInt(i, j)) {
+        c.fillStyle = "#dfe3ec"; c.beginPath(); c.arc(gx(i), gy(j), 10, 0, 2 * Math.PI); c.fill();
+        c.fillStyle = "#4b5468"; c.fillText(String(kOf(i, j)), gx(i), gy(j));
+      } else {
+        c.strokeStyle = "#a8afbd"; c.lineWidth = 1.5; c.beginPath(); c.arc(gx(i), gy(j), 6, 0, 2 * Math.PI); c.stroke();
+      }
+    }
+    nbrs(si, sj).forEach(function (q) {
+      const i = q[0], j = q[1];
+      if (isInt(i, j)) {
+        c.fillStyle = q[2]; c.beginPath(); c.arc(gx(i), gy(j), 11, 0, 2 * Math.PI); c.fill();
+        c.fillStyle = "#fff"; c.fillText(String(kOf(i, j)), gx(i), gy(j));
+      } else {
+        c.strokeStyle = q[2]; c.lineWidth = 2.5; c.setLineDash([3, 2]);
+        c.beginPath(); c.arc(gx(i), gy(j), 9, 0, 2 * Math.PI); c.stroke(); c.setLineDash([]);
+      }
+      c.fillStyle = q[2]; c.font = "bold 11px system-ui, sans-serif";
+      const dx = Math.sign(i - si), dy = Math.sign(j - sj);
+      c.fillText("−1", gx(i) + (dx ? 0 : 20), gy(j) - (dy ? 0 : 18) + (dx ? 0 : 0));
+      c.font = "10px system-ui, sans-serif";
+    });
+    c.fillStyle = CC; c.beginPath(); c.arc(gx(si), gy(sj), 12, 0, 2 * Math.PI); c.fill();
+    c.fillStyle = "#fff"; c.fillText(String(kOf(si, sj)), gx(si), gy(sj));
+    c.fillStyle = CC; c.font = "bold 11px system-ui, sans-serif"; c.fillText("+4", gx(si) + 20, gy(sj) - 16);
+    c.fillStyle = "#8a92a3"; c.font = "11px system-ui, sans-serif"; c.textAlign = "left";
+    c.fillText("filled = unknown (number k), hollow = boundary", 8, 12);
+  }
+
+  const M0 = 36, cs = (S - M0 - 10) / N;
+  function cell(c, row, col, colr) { c.fillStyle = colr; c.fillRect(M0 + col * cs + 0.5, M0 + row * cs + 0.5, cs - 1, cs - 1); }
+  function drawMat() {
+    const c = gM, r = kOf(si, sj);
+    c.clearRect(0, 0, S, S);
+    c.fillStyle = "rgba(254,188,43,0.28)"; c.fillRect(M0, M0 + r * cs, N * cs, cs);
+    for (let i = 1; i <= n; i++) for (let j = 1; j <= n; j++) {
+      const k = kOf(i, j);
+      cell(c, k, k, "#9aa3b5");
+      nbrs(i, j).forEach(function (q) { if (isInt(q[0], q[1])) cell(c, k, kOf(q[0], q[1]), "#d3d8e2"); });
+    }
+    cell(c, r, r, CC);
+    nbrs(si, sj).forEach(function (q) { if (isInt(q[0], q[1])) cell(c, r, kOf(q[0], q[1]), q[2]); });
+    c.strokeStyle = "#e2ded4"; c.lineWidth = 1;
+    for (let b = 0; b <= n; b++) {
+      const p = M0 + b * n * cs;
+      c.beginPath(); c.moveTo(p, M0); c.lineTo(p, M0 + N * cs); c.stroke();
+      c.beginPath(); c.moveTo(M0, p); c.lineTo(M0 + N * cs, p); c.stroke();
+    }
+    c.strokeStyle = "#8a92a3"; c.strokeRect(M0, M0, N * cs, N * cs);
+    c.fillStyle = "#4b5468"; c.font = "11px system-ui, sans-serif"; c.textAlign = "right"; c.textBaseline = "middle";
+    c.fillText("row " + r, M0 - 3, M0 + (r + 0.5) * cs);
+    c.textAlign = "center"; c.textBaseline = "bottom";
+    c.fillText("columns j →   (A is " + N + " × " + N + ", blocks of " + n + ")", M0 + N * cs / 2, M0 - 14);
+    c.font = "9px system-ui, sans-serif";
+    const cols = [r];
+    nbrs(si, sj).forEach(function (q) { if (isInt(q[0], q[1])) cols.push(kOf(q[0], q[1])); });
+    cols.forEach(function (k) { c.fillText(String(k), M0 + (k + 0.5) * cs, M0 - 2); });
+  }
+
+  function readout() {
+    const r = kOf(si, sj);
+    let lhs = "4·u" + r, rhs = "h²·f" + r, notes = [];
+    nbrs(si, sj).forEach(function (q) {
+      if (isInt(q[0], q[1])) lhs += " − u" + kOf(q[0], q[1]);
+      else notes.push("  " + q[3] + " neighbour (" + q[0] + "," + q[1] + ") is on the boundary: value known (u = 0) → moved to b, no matrix entry");
+    });
+    ro.textContent = "node (i,j) = (" + si + "," + sj + ")  →  unknown k = (j−1)·n + (i−1) = " + r + "\n" +
+      "row " + r + ":  " + lhs + "  =  " + rhs + "\n" +
+      (notes.length ? notes.join("\n") : "  all four neighbours are unknowns → 5 non-zeros in this row, row sum = 0");
+  }
+  function draw() { drawGrid(); drawMat(); readout(); }
+
+  function pos(e, cv) { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) * S / b.width, (e.clientY - b.top) * S / b.height]; }
+  cG.style.cursor = "pointer"; cM.style.cursor = "pointer";
+  cG.addEventListener("click", function (e) {
+    const p = pos(e, cG);
+    const i = Math.round((p[0] - 30) / sp), j = Math.round((S - 30 - p[1]) / sp);
+    if (isInt(i, j)) { si = i; sj = j; draw(); }
+    else if (i >= 0 && j >= 0 && i <= n + 1 && j <= n + 1) {
+      ro.textContent = "(" + i + "," + j + ") is a boundary point: its value is prescribed (Dirichlet), so it has no equation and no row in A.";
+    }
+  });
+  cM.addEventListener("click", function (e) {
+    const p = pos(e, cM), row = Math.floor((p[1] - M0) / cs);
+    if (row >= 0 && row < N && p[0] >= M0 && p[0] <= M0 + N * cs) { si = row % n + 1; sj = Math.floor(row / n) + 1; draw(); }
+  });
+  draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget C: 1-D heat equation, explicit vs implicit ---------- */
+(function () {
+  const cE = document.getElementById("ht-exp"), cI = document.getElementById("ht-imp");
+  if (!cE || !cI) return;
+  const W = 480, H = 300, P = { l: 40, r: 12, t: 30, b: 28 };
+  const PW = W - P.l - P.r, PH = H - P.t - P.b;
+  const gE = Site.setupCanvas(cE, W, H), gI = Site.setupCanvas(cI, W, H);
+  const rIn = document.getElementById("ht-r"), rOut = document.getElementById("ht-r-out");
+  const schSel = document.getElementById("ht-scheme"), ro = document.getElementById("ht-readout");
+  const bPlay = document.getElementById("ht-play"), bStep = document.getElementById("ht-step"), bReset = document.getElementById("ht-reset");
+  const N = 50, h = 1 / N, YA = -0.6, YB = 1.4, XL = 0.3, XR = 0.7;
+  let r = 0.4, ue, ui, t, nsteps, blown, playing = false, visible = false, raf = 0;
+
+  function init() {
+    ue = new Float64Array(N + 1); ui = new Float64Array(N + 1);
+    for (let i = 0; i <= N; i++) { const v = (i >= 15 && i <= 35) ? 1 : 0; ue[i] = v; ui[i] = v; }
+    t = 0; nsteps = 0; blown = false;
+  }
+  function stepExplicit() {
+    if (blown) return;
+    const nu = new Float64Array(N + 1);
+    let m = 0;
+    for (let i = 1; i < N; i++) {
+      nu[i] = ue[i] + r * (ue[i + 1] - 2 * ue[i] + ue[i - 1]);
+      m = Math.max(m, Math.abs(nu[i]));
+    }
+    ue = nu;
+    if (!(m < 1e4)) blown = true;   // also catches NaN
+  }
+  function stepImplicit() {
+    // tridiagonal system for interior nodes 1..N-1 : lo*u[i-1] + di*u[i] + lo*u[i+1] = d[i]
+    const cn = schSel.value === "cn";
+    const lo = cn ? -r / 2 : -r, di = cn ? 1 + r : 1 + 2 * r;
+    const m = N - 1, d = new Float64Array(m), cp = new Float64Array(m), dp = new Float64Array(m);
+    for (let k = 0; k < m; k++) {
+      const i = k + 1;
+      d[k] = cn ? (1 - r) * ui[i] + 0.5 * r * (ui[i - 1] + ui[i + 1]) : ui[i];
+    }
+    // Thomas algorithm (forward sweep, back substitution)
+    cp[0] = lo / di; dp[0] = d[0] / di;
+    for (let k = 1; k < m; k++) {
+      const den = di - lo * cp[k - 1];
+      cp[k] = lo / den; dp[k] = (d[k] - lo * dp[k - 1]) / den;
+    }
+    const nu = new Float64Array(N + 1);
+    nu[m] = dp[m - 1];
+    for (let k = m - 2; k >= 0; k--) nu[k + 1] = dp[k] - cp[k] * nu[k + 2];
+    ui = nu;
+  }
+  function step() { stepExplicit(); stepImplicit(); t += r * h * h; nsteps++; }
+
+  function exact(x) {
+    let s = 0;
+    for (let k = 1; k <= 200; k++) {
+      const decay = Math.exp(-k * k * Math.PI * Math.PI * t);
+      if (decay < 1e-12) break;
+      const bk = 2 / (k * Math.PI) * (Math.cos(k * Math.PI * XL) - Math.cos(k * Math.PI * XR));
+      s += bk * decay * Math.sin(k * Math.PI * x);
+    }
+    return s;
+  }
+
+  function panel(c, u, title, col, bad) {
+    const X = function (v) { return P.l + v * PW; }, Y = function (v) { return P.t + (YB - v) / (YB - YA) * PH; };
+    c.clearRect(0, 0, W, H);
+    c.lineWidth = 1; c.strokeStyle = "#ebe8e0"; c.fillStyle = "#8a92a3"; c.font = "11px system-ui, sans-serif";
+    c.textAlign = "right"; c.textBaseline = "middle";
+    for (let v = -0.5; v <= 1.41; v += 0.5) {
+      c.beginPath(); c.moveTo(P.l, Y(v)); c.lineTo(P.l + PW, Y(v)); c.stroke(); c.fillText(v.toFixed(1), P.l - 5, Y(v));
+    }
+    c.textAlign = "center"; c.textBaseline = "top";
+    for (let v = 0; v <= 1.001; v += 0.25) c.fillText(v.toFixed(2), X(v), P.t + PH + 5);
+    c.strokeStyle = "#b9b4a8"; c.strokeRect(P.l, P.t, PW, PH);
+    c.fillStyle = col; c.font = "bold 13px system-ui, sans-serif"; c.textAlign = "left"; c.textBaseline = "top";
+    c.fillText(title, P.l, 8);
+    c.save(); c.beginPath(); c.rect(P.l, P.t, PW, PH); c.clip();
+    c.strokeStyle = "#1d2330"; c.lineWidth = 1.2; c.setLineDash([5, 4]); c.beginPath();
+    for (let i = 0; i <= 240; i++) { const x = i / 240, y = exact(x); if (i) c.lineTo(X(x), Y(y)); else c.moveTo(X(x), Y(y)); }
+    c.stroke(); c.setLineDash([]);
+    c.strokeStyle = col; c.lineWidth = 2.2; c.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const y = Math.max(YA - 1, Math.min(YB + 1, u[i]));
+      if (i) c.lineTo(X(i * h), Y(y)); else c.moveTo(X(i * h), Y(y));
+    }
+    c.stroke();
+    c.fillStyle = col;
+    for (let i = 0; i <= N; i++) {
+      const y = Math.max(YA - 1, Math.min(YB + 1, u[i]));
+      c.beginPath(); c.arc(X(i * h), Y(y), 2, 0, 2 * Math.PI); c.fill();
+    }
+    c.restore();
+    if (bad) {
+      c.fillStyle = "rgba(196,83,47,0.12)"; c.fillRect(P.l, P.t, PW, PH);
+      c.fillStyle = "#c4532f"; c.font = "bold 18px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillText("BLOWN UP  (|u| > 10⁴)", P.l + PW / 2, P.t + PH / 2);
+    }
+  }
+  function maxAbs(u) { let m = 0; for (let i = 0; i <= N; i++) m = Math.max(m, Math.abs(u[i])); return m; }
+  function draw() {
+    const cn = schSel.value === "cn";
+    panel(gE, ue, "Explicit (FTCS)", "#c4532f", blown);
+    panel(gI, ui, cn ? "Implicit: Crank–Nicolson" : "Implicit: Backward Euler", "#138a8a", false);
+    const s = Math.pow(Math.sin(Math.PI * (N - 1) / (2 * N)), 2);
+    const Gx = 1 - 4 * r * s, Gi = cn ? (1 - 2 * r * s) / (1 + 2 * r * s) : 1 / (1 + 4 * r * s);
+    ro.textContent =
+      "r = " + r.toFixed(2) + "   Δt = r·h² = " + (r * h * h).toExponential(2) + "   steps = " + nsteps + "   t = " + t.toFixed(4) + "\n" +
+      "explicit: max|u| = " + (blown ? "> 1e4 (unstable)" : maxAbs(ue).toFixed(4)) +
+      "   amplification of shortest wave G = 1 − 4r = " + Gx.toFixed(3) + (Math.abs(Gx) > 1 ? "  (|G| > 1 → grows!)" : "  (|G| ≤ 1, stable)") + "\n" +
+      "implicit: max|u| = " + maxAbs(ui).toFixed(4) + "   G = " + Gi.toFixed(3) + "  (always |G| ≤ 1)";
+  }
+
+  function loop() {
+    raf = 0;
+    if (!playing || !visible) return;
+    step(); step();
+    if (t > 0.25) { playing = false; bPlay.textContent = "Play"; }
+    draw();
+    raf = requestAnimationFrame(loop);
+  }
+  function kick() { if (playing && visible && !raf) raf = requestAnimationFrame(loop); }
+  bPlay.addEventListener("click", function () { playing = !playing; bPlay.textContent = playing ? "Pause" : "Play"; kick(); });
+  bStep.addEventListener("click", function () { step(); draw(); });
+  bReset.addEventListener("click", function () { init(); draw(); });
+  schSel.addEventListener("change", function () { init(); draw(); });
+  Site.bindRange(rIn, rOut, function (v) { return v.toFixed(2); }, function (v) { r = v; init(); draw(); });
+  Site.whenVisible(document.getElementById("ht"), function () { visible = true; kick(); }, function () { visible = false; });
+  init(); draw();
+})();
+</script>
+</body>
+</html>

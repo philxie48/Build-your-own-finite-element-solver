@@ -1,0 +1,130 @@
+/* Simulation Encyclopedia — shared page chrome.
+   Each page sets <body data-root="./" or "../" data-page="<id>">,
+   puts <div id="site-nav"></div> at the top and <div id="site-footer"></div> at the bottom,
+   and loads this script. It builds the navigation, renders KaTeX math ($...$, $$...$$),
+   and builds the prev/next pager.                                                         */
+(function () {
+  const PAGES = [
+    { id: "home", href: "index.html", title: "Home", group: null },
+    { id: "electronic", href: "levels/electronic.html", title: "Electronic (DFT)", group: "Levels", color: "var(--c-elec)" },
+    { id: "atomistic", href: "levels/atomistic.html", title: "Atomistic (MD/MC)", group: "Levels", color: "var(--c-atom)" },
+    { id: "mesoscale", href: "levels/mesoscale.html", title: "Mesoscale", group: "Levels", color: "var(--c-meso)" },
+    { id: "continuum", href: "levels/continuum.html", title: "Continuum", group: "Levels", color: "var(--c-cont)" },
+    { id: "fdm", href: "methods/fdm.html", title: "FDM", group: "Solvers", color: "var(--c-fdm)" },
+    { id: "fvm", href: "methods/fvm.html", title: "FVM", group: "Solvers", color: "var(--c-fvm)" },
+    { id: "fem", href: "methods/fem.html", title: "FEM", group: "Solvers", color: "var(--c-fem)" },
+    { id: "compare", href: "methods/compare.html", title: "Compare", group: "Solvers", color: "var(--ink)" },
+    { id: "nonlinear", href: "methods/solving-methods.html", title: "Nonlinear & coupling", group: "Solvers", color: "var(--ink-soft)" },
+  ];
+
+  const body = document.body;
+  const root = body.dataset.root || "./";
+  const current = body.dataset.page || "";
+
+  // ---- navigation ----
+  const nav = document.getElementById("site-nav");
+  if (nav) {
+    const groups = {};
+    PAGES.filter(p => p.group).forEach(p => (groups[p.group] = groups[p.group] || []).push(p));
+    let html = `<nav class="topnav"><div class="topnav-inner">
+      <a class="brand" href="${root}index.html">Simulation <span>Encyclopedia</span></a>`;
+    for (const [g, list] of Object.entries(groups)) {
+      html += `<div class="navgroup"><span class="navgroup-label">${g}</span>`;
+      for (const p of list) {
+        html += `<a class="navlink${p.id === current ? " active" : ""}" href="${root}${p.href}">` +
+                `<span class="dot" style="background:${p.color}"></span>${p.title}</a>`;
+      }
+      html += `</div>`;
+    }
+    html += `</div></nav>`;
+    nav.outerHTML = html;
+  }
+
+  // ---- footer ----
+  const foot = document.getElementById("site-footer");
+  if (foot) {
+    foot.outerHTML = `<footer class="site-footer"><div class="inner">
+      Simulation Encyclopedia — from electrons to engineering parts. Interactive demos run in your browser;
+      the reference solvers are in the <code>solvers/</code> folder of the repository.
+    </div></footer>`;
+  }
+
+  // ---- prev / next pager ----
+  const pager = document.getElementById("site-pager");
+  if (pager) {
+    const i = PAGES.findIndex(p => p.id === current);
+    const prev = i > 0 ? PAGES[i - 1] : null;
+    const next = i >= 0 && i < PAGES.length - 1 ? PAGES[i + 1] : null;
+    pager.outerHTML = `<div class="pager">
+      ${prev ? `<a href="${root}${prev.href}">← ${prev.title}</a>` : "<span></span>"}
+      ${next ? `<a href="${root}${next.href}">${next.title} →</a>` : "<span></span>"}
+    </div>`;
+  }
+
+  // ---- KaTeX (loaded from CDN) ----
+  function loadCSS(href) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = href; document.head.appendChild(l); }
+  function loadJS(src) { return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+  const K = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/";
+  window.SiteMath = {
+    ready: (async () => {
+      loadCSS(K + "katex.min.css");
+      await loadJS(K + "katex.min.js");
+      await loadJS(K + "contrib/auto-render.min.js");
+    })(),
+    render(el) {
+      return this.ready.then(() => window.renderMathInElement(el || document.body, {
+        delimiters: [
+          { left: "$$", right: "$$", display: true },
+          { left: "\\[", right: "\\]", display: true },
+          { left: "$", right: "$", display: false },
+          { left: "\\(", right: "\\)", display: false },
+        ],
+        ignoredTags: ["script", "noscript", "style", "textarea", "pre", "code"],
+        throwOnError: false,
+      }));
+    },
+  };
+  if (!body.hasAttribute("data-no-auto-math")) {
+    document.addEventListener("DOMContentLoaded", () => window.SiteMath.render(document.body));
+    if (document.readyState !== "loading") window.SiteMath.render(document.body);
+  }
+
+  // ---- helpers shared by widgets ----
+  window.Site = {
+    /** Size a canvas for crisp drawing on HiDPI screens; returns the 2D context in CSS pixels. */
+    setupCanvas(canvas, cssW, cssH) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
+      canvas.style.aspectRatio = `${cssW} / ${cssH}`;
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return ctx;
+    },
+    /** Bind a range input to an <output> and a callback. */
+    bindRange(input, output, fmt, onChange) {
+      const f = fmt || (v => v);
+      const upd = () => { if (output) output.textContent = f(+input.value); if (onChange) onChange(+input.value); };
+      input.addEventListener("input", upd); upd();
+    },
+    /** Pause an animation loop when its element is off-screen. */
+    whenVisible(el, onShow, onHide) {
+      const io = new IntersectionObserver(es => es.forEach(e => (e.isIntersecting ? onShow() : onHide && onHide())));
+      io.observe(el);
+    },
+    /** Map a value in [0,1] to an RGB colour on a perceptual-ish ramp (dark blue → teal → yellow). */
+    colormap(t) {
+      t = Math.max(0, Math.min(1, t));
+      const stops = [[13, 8, 135], [84, 2, 163], [139, 10, 165], [185, 50, 137], [219, 92, 104], [244, 136, 73], [254, 188, 43], [240, 249, 33]];
+      const x = t * (stops.length - 1), i = Math.min(Math.floor(x), stops.length - 2), f = x - i;
+      const a = stops[i], b = stops[i + 1];
+      return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+    },
+    /** Diverging colormap for values in [-1,1] (blue → white → red). */
+    diverging(t) {
+      t = Math.max(-1, Math.min(1, t));
+      if (t < 0) { const f = -t; return [255 - 196 * f, 255 - 146 * f, 255 - 75 * f]; }
+      return [255 - 39 * t, 255 - 184 * t, 255 - 196 * t];
+    },
+  };
+})();

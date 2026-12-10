@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nonlinear solvers &amp; multiphysics coupling — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .controls select { font: inherit; font-size: .86rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .readout.pre { white-space: pre-wrap; }
+  #nr-table { font-family: var(--mono); font-size: .8rem; margin: 10px 0 0; }
+  #nr-table td, #nr-table th { padding: 4px 8px; }
+  .md-body h1, .md-body h2, .md-body h3, .md-body h4 { scroll-margin-top: 70px; }
+  .md-body table { display: block; overflow-x: auto; }
+  .couple svg { width: 100%; height: auto; display: block; }
+  .couple svg text { font-family: var(--font); }
+  .couple svg .mono { font-family: var(--mono); }
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; }
+</style>
+</head>
+<body data-root="../" data-page="nonlinear" data-no-auto-math>
+<div id="site-nav"></div>
+
+<main class="page">
+ <div id="intro">
+  <div class="kicker" style="color:var(--ink-soft)">Solvers · Beyond $K\mathbf u=\mathbf F$</div>
+  <h1>Nonlinear solvers &amp; multiphysics coupling</h1>
+  <p class="lede">Real problems are rarely linear: stiffness changes with deformation, conductivity with temperature,
+    contact opens and closes. Then $K\mathbf u=\mathbf F$ becomes a residual equation $\mathbf R(\mathbf u)=\mathbf 0$
+    solved by iteration — and when several physics interact, you must also decide whether to solve them one after another
+    or all at once. This page gives the picture first, then the full reference of 27 methods.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#newton">Newton–Raphson in one picture</a></li>
+    <li><a href="#coupling">Staggered vs monolithic coupling</a></li>
+    <li><a href="#reference">Full reference: linear &amp; nonlinear solvers, coupling, convergence</a></li>
+  </ol></div>
+
+  <h2 id="newton">1. Newton–Raphson in one picture</h2>
+  <p>Linearise the residual at the current guess and solve the linear problem for the correction:</p>
+  <div class="eqbox">$$\mathbf R(\mathbf u_k+\Delta\mathbf u)\approx\mathbf R(\mathbf u_k)-K_T(\mathbf u_k)\,\Delta\mathbf u=\mathbf 0
+    \ \Rightarrow\ K_T\,\Delta\mathbf u=\mathbf R(\mathbf u_k),\qquad\mathbf u_{k+1}=\mathbf u_k+\Delta\mathbf u,$$</div>
+  <p>with $\mathbf R=\mathbf F_{\text{ext}}-\mathbf F_{\text{int}}(\mathbf u)$ and tangent $K_T=\partial\mathbf F_{\text{int}}/\partial\mathbf u$.
+    In one dimension this is "follow the tangent line down to zero". Near the root the error is squared every step,
+    $|e_{k+1}|\approx C|e_k|^2$ with $C=\left|f''/(2f')\right|$ — the number of correct digits doubles. Far from the root,
+    there is no guarantee at all.</p>
+
+  <div class="widget" id="nr">
+    <p class="widget-title">Newton–Raphson, step by step</p>
+    <p class="widget-sub"><b>Click on the plot</b> to choose the starting point $x_0$, then press Step. Each step draws the
+      tangent at $x_k$ and follows it to the axis. In the table, the ratio $|e_k|/|e_{k-1}|^2$ settling to a constant is
+      quadratic convergence. Try the softening spring from $u_0=2.5$ (overshoot!), arctan from $|x_0|&gt;1.39$ (divergence),
+      and tick "modified Newton" to see linear convergence with a frozen tangent.</p>
+    <canvas id="nr-canvas" class="light"></canvas>
+    <div class="controls">
+      <label>Function
+        <select id="nr-func">
+          <option value="cubic">x³ − 2x − 5 (Newton's own example)</option>
+          <option value="spring">softening spring: 2 tanh(u) − 1.5</option>
+          <option value="atan">arctan(x)</option>
+          <option value="cos">cos(x) − x</option>
+        </select></label>
+      <label><input type="checkbox" id="nr-mod"> modified Newton (tangent frozen at x₀)</label>
+      <button class="btn primary" id="nr-step">Step</button>
+      <button class="btn" id="nr-run">Run to convergence</button>
+      <button class="btn" id="nr-reset">Reset</button>
+    </div>
+    <div class="readout pre" id="nr-readout"></div>
+    <div style="overflow-x:auto"><table id="nr-table"></table></div>
+  </div>
+  <div class="callout warn"><b>When Newton fails</b> — the softening spring shows the typical case: near a limit point the
+    tangent is almost flat, so the step is huge and overshoots. Remedies in the reference below: <b>load stepping</b>
+    (apply the load in increments), <b>line search</b> (shorten the step until the residual drops), <b>trust region</b>,
+    and the <b>arc-length method</b> to pass limit points.</div>
+
+  <h2 id="coupling">2. Staggered vs monolithic coupling</h2>
+  <p>Two fields, e.g. temperature $T$ and displacement $\mathbf u$ in thermo-mechanics, with residuals $R_T(T,\mathbf u)$
+    and $R_u(T,\mathbf u)$.</p>
+  <div class="grid grid-2 couple">
+    <div class="card">
+      <h3>Staggered (partitioned)</h3>
+      <svg viewBox="0 0 380 230" role="img" aria-label="Staggered coupling: two solvers exchange data in a loop">
+        <defs>
+          <marker id="cpl-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#4b5468"/>
+          </marker>
+        </defs>
+        <rect x="14" y="60" width="140" height="70" rx="10" fill="#fbefe9" stroke="#c4532f" stroke-width="2"/>
+        <text x="84" y="88" text-anchor="middle" font-size="14" font-weight="700" fill="#1d2330">Thermal solver</text>
+        <text x="84" y="110" text-anchor="middle" font-size="12" fill="#4b5468">R_T(T, u fixed) = 0</text>
+        <rect x="226" y="60" width="140" height="70" rx="10" fill="#e9ecfb" stroke="#4652c9" stroke-width="2"/>
+        <text x="296" y="88" text-anchor="middle" font-size="14" font-weight="700" fill="#1d2330">Mechanical solver</text>
+        <text x="296" y="110" text-anchor="middle" font-size="12" fill="#4b5468">R_u(T fixed, u) = 0</text>
+        <path d="M120,58 C150,14 230,14 260,58" fill="none" stroke="#4b5468" stroke-width="2" marker-end="url(#cpl-ah)"/>
+        <text x="190" y="22" text-anchor="middle" font-size="11.5" fill="#1d2330">T → thermal strain α(T − T₀)</text>
+        <path d="M260,132 C230,176 150,176 120,132" fill="none" stroke="#4b5468" stroke-width="2" marker-end="url(#cpl-ah)"/>
+        <text x="190" y="176" text-anchor="middle" font-size="11.5" fill="#1d2330">u → heat source, contact gap</text>
+        <text x="190" y="212" text-anchor="middle" font-size="12" fill="#4b5468">repeat until ‖ΔT‖ and ‖Δu‖ &lt; tol</text>
+      </svg>
+      <p>Reuse two existing solvers; small systems; easy. But the off-diagonal coupling is only seen with a lag, so
+        strongly coupled problems need many sub-iterations (or diverge).</p>
+    </div>
+    <div class="card">
+      <h3>Monolithic (fully coupled)</h3>
+      <svg viewBox="0 0 380 230" role="img" aria-label="Monolithic coupling: one block system with coupling blocks">
+        <rect x="14" y="40" width="352" height="130" rx="10" fill="#f3eefb" stroke="#7b4bc4" stroke-width="2"/>
+        <text x="190" y="66" text-anchor="middle" font-size="14" font-weight="700" fill="#1d2330">One Newton step for both fields</text>
+        <rect x="40" y="82" width="60" height="30" fill="#fbefe9" stroke="#c4532f"/>
+        <rect x="100" y="82" width="60" height="30" fill="#fff8e1" stroke="#d9822b"/>
+        <rect x="40" y="112" width="60" height="30" fill="#fff8e1" stroke="#d9822b"/>
+        <rect x="100" y="112" width="60" height="30" fill="#e9ecfb" stroke="#4652c9"/>
+        <text class="mono" x="70" y="102" text-anchor="middle" font-size="12">K_TT</text>
+        <text class="mono" x="130" y="102" text-anchor="middle" font-size="12">K_Tu</text>
+        <text class="mono" x="70" y="132" text-anchor="middle" font-size="12">K_uT</text>
+        <text class="mono" x="130" y="132" text-anchor="middle" font-size="12">K_uu</text>
+        <rect x="176" y="82" width="44" height="60" fill="#fff" stroke="#8a92a3"/>
+        <text class="mono" x="198" y="102" text-anchor="middle" font-size="12">ΔT</text>
+        <text class="mono" x="198" y="132" text-anchor="middle" font-size="12">Δu</text>
+        <text x="236" y="117" text-anchor="middle" font-size="18">=</text>
+        <rect x="254" y="82" width="44" height="60" fill="#fff" stroke="#8a92a3"/>
+        <text class="mono" x="276" y="102" text-anchor="middle" font-size="12">R_T</text>
+        <text class="mono" x="276" y="132" text-anchor="middle" font-size="12">R_u</text>
+        <text x="320" y="102" font-size="11" fill="#d9822b">coupling</text>
+        <text x="320" y="116" font-size="11" fill="#d9822b">blocks</text>
+        <text x="190" y="196" text-anchor="middle" font-size="12" fill="#4b5468">K_Tu = −∂R_T/∂u,  K_uT = −∂R_u/∂T</text>
+        <text x="190" y="214" text-anchor="middle" font-size="12" fill="#4b5468">quadratic convergence of the coupled system</text>
+      </svg>
+      <p>Sees all interactions at once, so Newton converges quadratically even for tight coupling. Costs: deriving the
+        coupling derivatives, a larger (often non-symmetric) system, more memory. For non-convex energies (e.g. phase-field
+        fracture) it needs line search or other safeguards.</p>
+    </div>
+  </div>
+  <p>The same choice appears in the <a href="fem.html#checklist">FEM procedure flowchart</a>.</p>
+
+  <h2 id="reference">3. Full reference</h2>
+  <p class="meta">Rendered live from the repository's <code>solving_methods.md</code> (27 nonlinear methods, coupling strategies, convergence criteria).</p>
+ </div>
+
+  <div class="md-body" id="md"><p class="meta">Loading solving_methods.md…</p></div>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+
+<script>
+/* ---------- math for the hand-written intro (auto-render is disabled on this page) ---------- */
+(function () {
+  const intro = document.getElementById("intro");
+  if (intro && window.SiteMath) window.SiteMath.render(intro);
+})();
+</script>
+
+<script>
+/* ---------- render solving_methods.md ---------- */
+(function () {
+  const out = document.getElementById("md");
+  if (!out) return;
+  const GH = "https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solving_methods.md";
+  function fail(msg) {
+    out.innerHTML = "";
+    const d = document.createElement("div");
+    d.className = "callout warn";
+    const b = document.createElement("b"); b.textContent = "Could not render solving_methods.md here. ";
+    d.appendChild(b);
+    d.appendChild(document.createTextNode(msg + " (Pages opened directly from disk via file:// cannot fetch files; serve the docs folder, e.g. "));
+    const code = document.createElement("code"); code.textContent = "python -m http.server --directory docs"; d.appendChild(code);
+    d.appendChild(document.createTextNode(".) Read it on GitHub instead: "));
+    const a = document.createElement("a"); a.href = GH; a.textContent = "solving_methods.md"; d.appendChild(a);
+    out.appendChild(d);
+  }
+  function slugify(text, used) {
+    let s = text.trim().toLowerCase();
+    try { s = s.replace(/[^\p{L}\p{N}\s_-]/gu, ""); } catch (e) { s = s.replace(/[^a-z0-9\s_-]/g, ""); }
+    s = s.replace(/\s/g, "-");
+    if (used[s] === undefined) { used[s] = 0; return s; }
+    used[s] += 1;
+    return s + "-" + used[s];
+  }
+  if (!window.fetch) { fail("This browser has no fetch()."); return; }
+  fetch("../content/solving_methods.md", { cache: "no-cache" })
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+    .then(function (text) {
+      if (!window.marked || typeof window.marked.parse !== "function") { fail("The markdown library (marked) did not load."); return; }
+      out.innerHTML = window.marked.parse(text);
+      const used = {};
+      out.querySelectorAll("h1, h2, h3, h4, h5, h6").forEach(function (h) { if (!h.id) h.id = slugify(h.textContent, used); });
+      if (window.SiteMath) window.SiteMath.render(out);
+    })
+    .catch(function (e) { fail("Fetch failed: " + (e && e.message ? e.message : e) + "."); });
+})();
+</script>
+
+<script>
+/* ---------- Newton–Raphson widget ---------- */
+(function () {
+  const cv = document.getElementById("nr-canvas");
+  if (!cv) return;
+  const W = 760, H = 360, P = { l: 52, r: 14, t: 16, b: 30 };
+  const PW = W - P.l - P.r, PH = H - P.t - P.b;
+  const g = Site.setupCanvas(cv, W, H);
+  const sel = document.getElementById("nr-func"), modChk = document.getElementById("nr-mod");
+  const ro = document.getElementById("nr-readout"), tbl = document.getElementById("nr-table");
+  const bStep = document.getElementById("nr-step"), bRun = document.getElementById("nr-run"), bReset = document.getElementById("nr-reset");
+  const FUN = {
+    cubic:  { f: function (x) { return x * x * x - 2 * x - 5; }, d: function (x) { return 3 * x * x - 2; },
+              dd: function (x) { return 6 * x; }, xr: [-1, 4], x0: 3.5, br: [2, 3] },
+    spring: { f: function (u) { return 2 * Math.tanh(u) - 1.5; },
+              d: function (u) { const c = Math.cosh(u); return 2 / (c * c); },
+              dd: function (u) { const c = Math.cosh(u); return -4 * Math.tanh(u) / (c * c); }, xr: [-2.5, 3.5], x0: 0.3, br: [0, 2] },
+    atan:   { f: Math.atan, d: function (x) { return 1 / (1 + x * x); },
+              dd: function (x) { return -2 * x / ((1 + x * x) * (1 + x * x)); }, xr: [-4, 4], x0: 1.2, br: [-1, 1] },
+    cos:    { f: function (x) { return Math.cos(x) - x; }, d: function (x) { return -Math.sin(x) - 1; },
+              dd: function (x) { return -Math.cos(x); }, xr: [-1, 3], x0: 2.5, br: [0, 1] }
+  };
+  let F, root, xs, status;
+
+  function findRoot(fn) {
+    let a = fn.br[0], b = fn.br[1], fa = fn.f(a);
+    for (let k = 0; k < 200; k++) {
+      const m = 0.5 * (a + b), fm = fn.f(m);
+      if (fm === 0) return m;
+      if ((fm < 0) === (fa < 0)) { a = m; fa = fm; } else b = m;
+    }
+    return 0.5 * (a + b);
+  }
+  function select() { F = FUN[sel.value]; root = findRoot(F); reset(F.x0); }
+  function reset(x0) { xs = [x0]; status = ""; render(); }
+  function step() {
+    if (status) return false;
+    if (xs.length > 60) { status = "stopped after 60 iterations"; return false; }
+    const x = xs[xs.length - 1], fx = F.f(x);
+    if (Math.abs(fx) < 1e-15) { status = "converged: |f| < 1e-15"; return false; }
+    const slope = modChk.checked ? F.d(xs[0]) : F.d(x);
+    if (!isFinite(slope) || Math.abs(slope) < 1e-300) { status = "zero slope — Newton step undefined"; return false; }
+    const xn = x - fx / slope;
+    if (!isFinite(xn) || Math.abs(xn) > 1e8) { status = "diverged (|x| > 1e8)"; return false; }
+    xs.push(xn);
+    if (Math.abs(xn - x) <= 4e-16 * Math.max(1, Math.abs(x))) { status = "converged: step below machine precision"; return false; }
+    return true;
+  }
+  function yRange() {
+    let ya = Infinity, yb = -Infinity;
+    for (let i = 0; i <= 300; i++) {
+      const y = F.f(F.xr[0] + (F.xr[1] - F.xr[0]) * i / 300);
+      if (y < ya) ya = y; if (y > yb) yb = y;
+    }
+    const p = 0.12 * ((yb - ya) || 1);
+    return [Math.min(ya - p, -p), Math.max(yb + p, p)];
+  }
+  function niceStep(r) {
+    const raw = r / 6, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p;
+    return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
+  }
+  function draw() {
+    const c = g, xa = F.xr[0], xb = F.xr[1], yr = yRange(), ya = yr[0], yb = yr[1];
+    const X = function (v) { return P.l + (v - xa) / (xb - xa) * PW; };
+    const Y = function (v) { return P.t + (yb - v) / (yb - ya) * PH; };
+    c.clearRect(0, 0, W, H);
+    c.font = "11px system-ui, sans-serif"; c.lineWidth = 1; c.strokeStyle = "#ebe8e0"; c.fillStyle = "#8a92a3";
+    const xsn = niceStep(xb - xa), ysn = niceStep(yb - ya);
+    c.textAlign = "center"; c.textBaseline = "top";
+    for (let v = Math.ceil(xa / xsn) * xsn; v <= xb + 1e-9; v += xsn) {
+      c.beginPath(); c.moveTo(X(v), P.t); c.lineTo(X(v), P.t + PH); c.stroke(); c.fillText(String(+v.toFixed(6)), X(v), P.t + PH + 6);
+    }
+    c.textAlign = "right"; c.textBaseline = "middle";
+    for (let v = Math.ceil(ya / ysn) * ysn; v <= yb + 1e-9; v += ysn) {
+      c.beginPath(); c.moveTo(P.l, Y(v)); c.lineTo(P.l + PW, Y(v)); c.stroke(); c.fillText(String(+v.toFixed(6)), P.l - 6, Y(v));
+    }
+    c.strokeStyle = "#8a92a3"; c.beginPath(); c.moveTo(P.l, Y(0)); c.lineTo(P.l + PW, Y(0)); c.stroke();
+    c.strokeStyle = "#b9b4a8"; c.strokeRect(P.l, P.t, PW, PH);
+    c.save(); c.beginPath(); c.rect(P.l, P.t, PW, PH); c.clip();
+    c.strokeStyle = "#1d2330"; c.lineWidth = 2.4; c.beginPath();
+    for (let i = 0; i <= 400; i++) {
+      const x = xa + (xb - xa) * i / 400, y = F.f(x);
+      if (i) c.lineTo(X(x), Y(y)); else c.moveTo(X(x), Y(y));
+    }
+    c.stroke();
+    // root
+    c.fillStyle = "#2e9a4f"; c.beginPath();
+    c.moveTo(X(root), Y(0) - 7); c.lineTo(X(root) + 7, Y(0)); c.lineTo(X(root), Y(0) + 7); c.lineTo(X(root) - 7, Y(0)); c.closePath(); c.fill();
+    // iterations
+    const n = xs.length;
+    for (let k = 0; k < n - 1; k++) {
+      const x = xs[k], fx = F.f(x), xn = xs[k + 1], alpha = Math.max(0.25, 1 - 0.18 * (n - 2 - k));
+      c.globalAlpha = alpha;
+      c.strokeStyle = "#8a92a3"; c.lineWidth = 1; c.setLineDash([4, 3]);
+      c.beginPath(); c.moveTo(X(x), Y(0)); c.lineTo(X(x), Y(fx)); c.stroke(); c.setLineDash([]);
+      c.strokeStyle = "#2f5bd3"; c.lineWidth = 2;
+      // tangent (or frozen-slope) line through (x, f(x)), extended slightly beyond the axis crossing
+      if (x !== xn) {
+        const s = fx / (x - xn), ext = 0.15 * (xn - x);
+        c.beginPath(); c.moveTo(X(x - ext), Y(fx - s * ext)); c.lineTo(X(xn + ext), Y(s * ext)); c.stroke();
+      }
+      c.globalAlpha = 1;
+    }
+    for (let k = 0; k < n; k++) {
+      c.fillStyle = k === 0 ? "#c4532f" : "#2f5bd3";
+      c.beginPath(); c.arc(X(xs[k]), Y(0), k === n - 1 ? 5.5 : 4, 0, 2 * Math.PI); c.fill();
+      if (k < 6) {
+        c.font = "11px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "top";
+        c.fillText("x" + String.fromCharCode(0x2080 + k), X(xs[k]), Y(0) + 8);
+      }
+      const fx = F.f(xs[k]);
+      c.fillStyle = k === 0 ? "#c4532f" : "#2f5bd3";
+      c.beginPath(); c.arc(X(xs[k]), Y(fx), 3, 0, 2 * Math.PI); c.fill();
+    }
+    c.restore();
+    c.fillStyle = "#4b5468"; c.font = "12px system-ui, sans-serif"; c.textAlign = "left"; c.textBaseline = "top";
+    c.fillText("click to set x₀      ◆ = root " + root.toPrecision(10), P.l + 8, P.t + 6);
+  }
+  function fmt(v) { return isFinite(v) ? v.toExponential(2) : "—"; }
+  function table() {
+    let html = "<thead><tr><th>k</th><th>xₖ</th><th>f(xₖ)</th><th>|eₖ| = |xₖ − x*|</th>" +
+      "<th>|eₖ| / |eₖ₋₁|²</th><th>|eₖ| / |eₖ₋₁|</th></tr></thead><tbody>";
+    const start = Math.max(0, xs.length - 14);
+    for (let k = start; k < xs.length; k++) {
+      const e = Math.abs(xs[k] - root), ep = k > 0 ? Math.abs(xs[k - 1] - root) : NaN;
+      const ok = k > 0 && ep > 1e-300 && e > 1e-13;
+      html += "<tr><td>" + k + "</td><td>" + xs[k].toPrecision(15) + "</td><td>" + fmt(F.f(xs[k])) + "</td><td>" + fmt(e) +
+        "</td><td>" + (ok ? fmt(e / (ep * ep)) : "—") + "</td><td>" + (ok ? fmt(e / ep) : "—") + "</td></tr>";
+    }
+    tbl.innerHTML = html + "</tbody>";
+  }
+  function render() {
+    draw(); table();
+    const C = Math.abs(F.dd(root) / (2 * F.d(root)));
+    let txt = "iterations: " + (xs.length - 1) + (status ? "   — " + status : "");
+    txt += modChk.checked
+      ? "\nmodified Newton: slope frozen at Kₜ(x₀), so convergence is only linear (ratio |eₖ|/|eₖ₋₁| → |1 − f'(x*)/f'(x₀)|)"
+      : "\nNewton: expected |eₖ|/|eₖ₋₁|² → |f''/(2f')| at the root = " + C.toPrecision(4) +
+        (C < 1e-10 ? "  (f'' = 0 there → even faster, cubic convergence)" : "");
+    ro.textContent = txt;
+  }
+
+  function pos(e) { const b = cv.getBoundingClientRect(); return (e.clientX - b.left) * W / b.width; }
+  cv.style.cursor = "crosshair";
+  cv.addEventListener("click", function (e) {
+    const p = pos(e), xa = F.xr[0], xb = F.xr[1];
+    const x = xa + (p - P.l) / PW * (xb - xa);
+    reset(Math.max(xa, Math.min(xb, x)));
+  });
+  bStep.addEventListener("click", function () { step(); render(); });
+  bRun.addEventListener("click", function () { for (let k = 0; k < 60 && step(); k++) { /* iterate */ } render(); });
+  bReset.addEventListener("click", function () { reset(xs[0]); });
+  sel.addEventListener("change", select);
+  modChk.addEventListener("change", function () { reset(xs[0]); });
+  select();
+})();
+</script>
+</body>
+</html>

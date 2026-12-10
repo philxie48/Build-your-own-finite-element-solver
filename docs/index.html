@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulation Encyclopedia — from electrons to engineering parts</title>
+<link rel="stylesheet" href="assets/css/site.css">
+<style>
+  #scale-map { width: 100%; height: auto; display: block; }
+  #scale-map .box { cursor: pointer; transition: opacity .15s; }
+  #scale-map .box rect { stroke-width: 2; }
+  #scale-map .box:hover rect, #scale-map .box.sel rect { stroke-width: 4; }
+  #scale-map text { font-family: var(--font); }
+  .scale-wrap { display: grid; grid-template-columns: 1.6fr 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 860px) { .scale-wrap { grid-template-columns: 1fr; } }
+  #scale-info h3 { margin-top: 0; }
+  .bridge { display: grid; grid-template-columns: repeat(7, auto); align-items: center; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
+  .bridge .lvl { border-radius: 10px; padding: 10px 12px; color: #fff; font-weight: 600; text-align: center; min-width: 120px; }
+  .bridge .lvl small { display: block; font-weight: 400; opacity: .9; font-size: .78rem; }
+  .bridge .pass { font-size: .8rem; color: var(--ink-soft); text-align: center; max-width: 150px; }
+  .bridge .pass b { display: block; color: var(--ink); font-size: 1.1rem; }
+  @media (max-width: 860px) { .bridge { grid-template-columns: 1fr; } .bridge .pass { max-width: none; } .bridge .pass b { transform: rotate(90deg); } }
+</style>
+</head>
+<body data-root="./" data-page="home">
+<div id="site-nav"></div>
+
+<header class="hero">
+  <div class="hero-inner">
+    <span class="pill">Interactive</span><span class="pill">Multiscale</span><span class="pill">Build-your-own solvers</span>
+    <h1>Simulation Encyclopedia</h1>
+    <p>How physics simulations are built — from electrons to engineering parts. Every level gets the governing equations, the
+      main algorithm, and a live demo you can play with. Then we build three solvers from scratch (FDM, FVM, FEM) and compare
+      them on the same problem.</p>
+  </div>
+</header>
+
+<main class="page">
+
+  <h2 style="border-top:none;padding-top:0">1. The multiscale map</h2>
+  <p class="lede">No single method covers everything. Each simulation level resolves a band of length and time scales,
+    and passes what it learned to the next level up. <b>Click a box</b> to see what that level solves.</p>
+
+  <div class="scale-wrap">
+    <div class="card" style="padding:10px">
+      <svg id="scale-map" viewBox="0 0 640 430" role="img" aria-label="Length and time scales of simulation methods"></svg>
+    </div>
+    <div class="card" id="scale-info">
+      <h3>Pick a level</h3>
+      <p class="meta">The horizontal axis is length (metres), the vertical axis is time (seconds), both logarithmic.
+        Each decade is a factor of 10.</p>
+    </div>
+  </div>
+
+  <h2>2. What passes between levels</h2>
+  <p>The levels are not separate worlds. The output of one level becomes the <em>input parameters</em> of the next.
+    This is called <b>hierarchical (sequential) multiscale modelling</b>.</p>
+  <div class="bridge">
+    <div class="lvl" style="background:var(--c-elec)">Electronic<small>DFT</small></div>
+    <div class="pass"><b>→</b>energies, forces, elastic constants → fit interatomic potentials</div>
+    <div class="lvl" style="background:var(--c-atom)">Atomistic<small>MD / MC</small></div>
+    <div class="pass"><b>→</b>diffusion coefficients, interface energies, mobilities</div>
+    <div class="lvl" style="background:var(--c-meso)">Mesoscale<small>phase-field</small></div>
+    <div class="pass"><b>→</b>microstructure, effective (homogenised) properties</div>
+    <div class="lvl" style="background:var(--c-cont)">Continuum<small>FEM / FVM / FDM</small></div>
+  </div>
+
+  <h2>3. The levels</h2>
+  <div class="grid grid-4">
+    <a class="card" href="levels/electronic.html"><span class="band" style="background:var(--c-elec)"></span>
+      <span class="tag elec">Å · fs</span><h3>Electronic</h3>
+      <p>Electrons and the Schrödinger / Kohn–Sham equation. Bonding, band structure, energies.</p>
+      <p class="meta">Live demo: quantum eigenstates in a 1D well</p></a>
+    <a class="card" href="levels/atomistic.html"><span class="band" style="background:var(--c-atom)"></span>
+      <span class="tag atom">nm · ns</span><h3>Atomistic</h3>
+      <p>Atoms as particles moving under interatomic forces. Molecular dynamics and Monte Carlo.</p>
+      <p class="meta">Live demo: Lennard-Jones gas → liquid → crystal</p></a>
+    <a class="card" href="levels/mesoscale.html"><span class="band" style="background:var(--c-meso)"></span>
+      <span class="tag meso">µm · s</span><h3>Mesoscale</h3>
+      <p>Microstructure: grains, phases, cracks as continuous fields. Phase-field models.</p>
+      <p class="meta">Live demo: spinodal decomposition &amp; grain growth</p></a>
+    <a class="card" href="levels/continuum.html"><span class="band" style="background:var(--c-cont)"></span>
+      <span class="tag cont">mm–m · s–h</span><h3>Continuum</h3>
+      <p>Solids, heat, fluids and fields as PDEs on real geometry. Where engineering design happens.</p>
+      <p class="meta">Live demo: a heated plate</p></a>
+  </div>
+
+  <h2>4. Build your own solver</h2>
+  <p>At the continuum (and mesoscale) level the physics is a <b>partial differential equation</b>. There are three
+    classic ways to turn a PDE into numbers a computer can solve. We build each one from scratch, step by step.</p>
+  <div class="grid grid-3">
+    <a class="card" href="methods/fdm.html"><span class="band" style="background:var(--c-fdm)"></span>
+      <span class="tag fdm">FDM</span><h3>Finite Difference</h3>
+      <p>Replace derivatives by differences between neighbouring grid points. Simplest; needs a regular grid.</p></a>
+    <a class="card" href="methods/fvm.html"><span class="band" style="background:var(--c-fvm)"></span>
+      <span class="tag fvm">FVM</span><h3>Finite Volume</h3>
+      <p>Balance fluxes in and out of each cell. Conserves exactly; the workhorse of fluid dynamics.</p></a>
+    <a class="card" href="methods/fem.html"><span class="band" style="background:var(--c-fem)"></span>
+      <span class="tag fem">FEM</span><h3>Finite Element</h3>
+      <p>Approximate the solution with shape functions on a mesh and satisfy the weak form. Any geometry; solids.</p></a>
+  </div>
+  <div class="grid grid-2" style="margin-top:16px">
+    <a class="card" href="methods/compare.html"><h3>⚖️ Head-to-head comparison</h3>
+      <p>The same heat problem solved by all three methods: matrices, accuracy, convergence rates.</p></a>
+    <a class="card" href="methods/solving-methods.html"><h3>🔁 Nonlinear solvers &amp; multiphysics coupling</h3>
+      <p>Newton–Raphson, arc-length, line search, staggered vs monolithic coupling — the reference catalogue.</p></a>
+  </div>
+
+  <h2>5. The recipe every simulation follows</h2>
+  <ol class="steps">
+    <li><strong>Physics</strong>Decide what matters at your scale: which particles or fields, which forces, which conservation laws.</li>
+    <li><strong>Governing equations</strong>Write them down: Schrödinger, Newton, Cahn–Hilliard, Navier–Cauchy, heat equation…</li>
+    <li><strong>Discretise</strong>Turn continuous unknowns into a finite list of numbers: basis functions, particles, grid points, cells, elements.</li>
+    <li><strong>Solve</strong>Linear system, eigenvalue problem, time integration, or nonlinear iteration.</li>
+    <li><strong>Verify</strong>Compare against an exact solution and check convergence: <em>is the code solving the equations correctly?</em></li>
+    <li><strong>Validate</strong>Compare against experiment: <em>are these the right equations?</em></li>
+    <li><strong>Visualise &amp; pass up</strong>Extract the quantities the next level needs.</li>
+  </ol>
+  <div class="callout warn"><p><b>Verification before production.</b> A simulation that runs and produces smooth pictures is not evidence that it
+    is correct. Every solver on this site comes with a test against a known answer.</p></div>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="assets/js/site.js"></script>
+<script>
+(function () {
+  const svg = document.getElementById("scale-map");
+  const NS = "http://www.w3.org/2000/svg";
+  const W = 640, H = 430, L = 70, R = 620, T = 20, B = 370;
+  const xlo = -11, xhi = 1, ylo = -16, yhi = 4;            // log10 metres, log10 seconds
+  const X = v => L + (v - xlo) / (xhi - xlo) * (R - L);
+  const Y = v => B - (v - ylo) / (yhi - ylo) * (B - T);
+  const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); (parent || svg).appendChild(e); return e; };
+
+  // grid + axes
+  for (let v = xlo; v <= xhi; v++) {
+    el("line", { x1: X(v), x2: X(v), y1: T, y2: B, stroke: "#ece8de" });
+    if ((v - xlo) % 2 === 0) { const t = el("text", { x: X(v), y: B + 18, "text-anchor": "middle", "font-size": 11, fill: "#4b5468" }); t.textContent = "1e" + v; }
+  }
+  for (let v = ylo; v <= yhi; v++) {
+    el("line", { x1: L, x2: R, y1: Y(v), y2: Y(v), stroke: "#ece8de" });
+    if ((v - ylo) % 2 === 0) { const t = el("text", { x: L - 8, y: Y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "#4b5468" }); t.textContent = "1e" + v; }
+  }
+  el("rect", { x: L, y: T, width: R - L, height: B - T, fill: "none", stroke: "#b9b4a8" });
+  let t = el("text", { x: (L + R) / 2, y: B + 40, "text-anchor": "middle", "font-size": 13, fill: "#1d2330", "font-weight": 600 }); t.textContent = "length scale (m)";
+  t = el("text", { x: 16, y: (T + B) / 2, "text-anchor": "middle", "font-size": 13, fill: "#1d2330", "font-weight": 600, transform: `rotate(-90 16 ${(T + B) / 2})` }); t.textContent = "time scale (s)";
+  // reference marks
+  [[-10, "1 Å"], [-9, "1 nm"], [-6, "1 µm"], [-3, "1 mm"], [0, "1 m"]].forEach(([v, s]) => {
+    const tt = el("text", { x: X(v) + 3, y: T + 12, "font-size": 10, fill: "#8a92a3" }); tt.textContent = s;
+  });
+
+  const LEVELS = [
+    { id: "elec", name: "Electronic — DFT", x: [-11, -8.7], y: [-16, -12], color: "#7b4bc4", href: "levels/electronic.html",
+      eq: "Kohn–Sham equations (self-consistent eigenvalue problem)",
+      unknowns: "electron density n(r), orbitals ψᵢ(r)",
+      method: "plane-wave basis + SCF iteration (some codes: real-space FDM / FEM)",
+      size: "10–1000 atoms, picoseconds (with ab-initio MD)" },
+    { id: "atom", name: "Atomistic — MD", x: [-10, -6.7], y: [-15, -7.5], color: "#2f6db5", href: "levels/atomistic.html",
+      eq: "Newton's equations m·a = −∇U(r₁…r_N)",
+      unknowns: "positions and velocities of every atom",
+      method: "velocity-Verlet time integration (no mesh)",
+      size: "10³–10⁹ atoms, nanoseconds–microseconds" },
+    { id: "mc", name: "Atomistic — kinetic Monte Carlo", x: [-9.3, -5.7], y: [-10, 0], color: "#5b8fd0", href: "levels/atomistic.html",
+      eq: "master equation of rare events (hops, reactions)",
+      unknowns: "lattice occupation states",
+      method: "stochastic event selection with rates ∝ exp(−Eₐ/kT)",
+      size: "reaches seconds by skipping vibrations" },
+    { id: "meso", name: "Mesoscale — phase-field", x: [-8, -3.5], y: [-9, 2], color: "#2e9a4f", href: "levels/mesoscale.html",
+      eq: "Allen–Cahn / Cahn–Hilliard (gradient flows of free energy)",
+      unknowns: "order parameters φ(r,t): phase, grain, damage",
+      method: "FDM / spectral / FEM in space + time stepping",
+      size: "grains, precipitates, cracks: µm, seconds–hours" },
+    { id: "cont", name: "Continuum — FEM / FVM / FDM", x: [-6, 0.8], y: [-6, 3.8], color: "#d9822b", href: "levels/continuum.html",
+      eq: "conservation laws: ∇·σ = 0, ρc ∂T/∂t = ∇·(k∇T), Navier–Stokes, Maxwell",
+      unknowns: "displacement, temperature, velocity, potential fields",
+      method: "FEM (solids), FVM (fluids), FDM (regular grids)",
+      size: "real parts: mm–m, any time span" },
+  ];
+  const info = document.getElementById("scale-info");
+  function show(lv, g) {
+    svg.querySelectorAll(".box").forEach(b => b.classList.remove("sel"));
+    g.classList.add("sel");
+    info.innerHTML = `<span class="band" style="background:${lv.color}"></span>
+      <h3 style="color:${lv.color}">${lv.name}</h3>
+      <p><b>Solves:</b> ${lv.eq}</p><p><b>Unknowns:</b> ${lv.unknowns}</p>
+      <p><b>Numerical method:</b> ${lv.method}</p><p><b>Typical size:</b> ${lv.size}</p>
+      <p><a href="${lv.href}">Open the ${lv.name.split(" —")[0].toLowerCase()} page →</a></p>`;
+  }
+  LEVELS.forEach(lv => {
+    const g = el("g", { class: "box" });
+    const x0 = X(lv.x[0]), x1 = X(lv.x[1]), y0 = Y(lv.y[1]), y1 = Y(lv.y[0]);
+    el("rect", { x: x0, y: y0, width: x1 - x0, height: y1 - y0, rx: 10, fill: lv.color, "fill-opacity": 0.18, stroke: lv.color }, g);
+    lv._label = { x: x0 + 8, y: y0 + 17, g };
+    g.addEventListener("click", () => show(lv, g));
+    g.addEventListener("mouseenter", () => show(lv, g));
+  });
+  // labels in a second pass so no box covers another box's label
+  LEVELS.forEach(lv => {
+    const tx = el("text", { x: lv._label.x, y: lv._label.y, "font-size": 12, "font-weight": 700, fill: lv.color,
+      stroke: "#fff", "stroke-width": 3, "paint-order": "stroke", style: "cursor:pointer" });
+    tx.textContent = lv.name.split(" — ")[1];
+    tx.addEventListener("click", () => show(lv, lv._label.g));
+  });
+  // multiscale arrow
+  el("path", { d: `M ${X(-10.2)} ${Y(-15.2)} C ${X(-7)} ${Y(-11)}, ${X(-4)} ${Y(-4)}, ${X(0.3)} ${Y(3)}`, fill: "none", stroke: "#1d2330", "stroke-dasharray": "5 5", "stroke-width": 1.5, "marker-end": "url(#arr)" });
+  const defs = el("defs", {}); const m = el("marker", { id: "arr", viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto" }, defs);
+  el("path", { d: "M0,0 L10,5 L0,10 z", fill: "#1d2330" }, m);
+  svg.insertBefore(defs, svg.firstChild);
+})();
+</script>
+</body>
+</html>

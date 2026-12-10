@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finite Element Method — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .readout.pre { white-space: pre-wrap; }
+  .controls select { font: inherit; font-size: .86rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .fig-missing { padding: 26px; border: 1px dashed var(--line); border-radius: 8px; color: var(--ink-faint); font-size: .88rem; text-align: center; background: var(--bg-alt); }
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; }
+  ul.check { list-style: none; padding-left: 4px; margin: .3em 0 .8em; }
+  ul.check li::before { content: "\2610"; margin-right: 8px; color: var(--c-fem); }
+  ul.check ul { list-style: disc; margin: 2px 0 2px 28px; }
+  ul.check ul li::before { content: none; }
+  details.box { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 16px; margin: 1.2em 0; }
+  details.box > summary { cursor: pointer; font-weight: 600; }
+  #flow-out { overflow-x: auto; margin-top: 10px; }
+  #flow-out svg { max-width: 100%; height: auto; }
+  .steps > li .eqbox { margin: 6px 0; }
+  .twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 800px) { .twocol { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body data-root="../" data-page="fem">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-fem)">Solver · Finite Element Method</div>
+  <h1>Finite Element Method (FEM)</h1>
+  <p class="lede">Approximate the solution by simple polynomial pieces glued together on a mesh of triangles (or
+    quads, tetrahedra…), and instead of forcing the PDE to hold at points, require it to hold <em>on average</em>
+    against a set of test functions. The result is a symmetric, sparse system $K\mathbf u=\mathbf F$ that works on any
+    geometry, handles material jumps and flux boundary conditions naturally, and comes with a mathematical error
+    theory. It is the workhorse of structural mechanics and multiphysics.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#idea">The idea</a></li>
+    <li><a href="#process">The whole process (13 steps)</a></li>
+    <li><a href="#weak">Strong form → weak form</a></li>
+    <li><a href="#shape">Shape functions in 1-D</a></li>
+    <li><a href="#triangle">Reference triangle, Jacobian, gradients</a></li>
+    <li><a href="#ke">Element stiffness: Poisson &amp; elasticity</a></li>
+    <li><a href="#gauss">Gauss quadrature</a></li>
+    <li><a href="#assembly">Assembly</a></li>
+    <li><a href="#solve">BCs, solve, post-process, verify</a></li>
+    <li><a href="#geometry">Geometry flexibility</a></li>
+    <li><a href="#checklist">Recipe: checklist &amp; flowchart</a></li>
+    <li><a href="#multiphysics">Nonlinear &amp; multiphysics</a></li>
+  </ol></div>
+
+  <h2 id="idea">1. The idea</h2>
+  <div class="flow">
+    <span class="node">strong form (PDE)</span><span class="arrow">→</span>
+    <span class="node">weak form</span><span class="arrow">→</span>
+    <span class="node">mesh + shape functions</span><span class="arrow">→</span>
+    <span class="node">element matrices $K_e$</span><span class="arrow">→</span>
+    <span class="node">assembly $K=\sum K_e$</span><span class="arrow">→</span>
+    <span class="node">BCs</span><span class="arrow">→</span>
+    <span class="node">solve $K\mathbf u=\mathbf F$</span><span class="arrow">→</span>
+    <span class="node">post-process &amp; verify</span>
+  </div>
+  <p>Three ideas make FEM work:</p>
+  <div class="grid grid-3">
+    <div class="card"><h3>Weak form</h3><p>Multiply the PDE by a test function and integrate by parts. Only first
+      derivatives remain, so continuous piecewise-linear functions are good enough.</p></div>
+    <div class="card"><h3>Local basis</h3><p>Each node owns a "hat" shape function that is 1 at the node and 0 at all others.
+      The unknowns are simply the nodal values.</p></div>
+    <div class="card"><h3>Element by element</h3><p>All integrals are computed on one small element at a time, on a
+      fixed reference shape, then added into the global matrix.</p></div>
+  </div>
+
+  <h2 id="process">2. The whole process</h2>
+  <p>Benchmark (shared with FDM and FVM): $-\nabla^2u=f$ on the unit square, $u=0$ on the boundary,
+    $f=2\pi^2\sin\pi x\sin\pi y$, exact $u=\sin\pi x\sin\pi y$, linear triangles. We write the slightly more general
+    $-\nabla\cdot(k\nabla u)=f$.</p>
+  <ol class="steps">
+    <li><strong>Strong form</strong>
+      $$-\nabla\cdot(k\nabla u)=f\ \text{ in }\Omega,\qquad u=g\ \text{ on }\Gamma_D,\qquad k\,\frac{\partial u}{\partial n}=q\ \text{ on }\Gamma_N .$$</li>
+    <li><strong>Weak form</strong> (multiply by a test function $v$ with $v=0$ on $\Gamma_D$, integrate, integrate by parts)
+      $$\text{find }u\ (u=g\text{ on }\Gamma_D):\quad\int_\Omega k\,\nabla v\cdot\nabla u\,d\Omega=\int_\Omega v\,f\,d\Omega+\int_{\Gamma_N}v\,q\,d\Gamma\quad\forall v .$$</li>
+    <li><strong>Mesh</strong> — node coordinates <code>nodes[n_nodes, 2]</code> and connectivity <code>elems[n_elems, 3]</code>
+      (three node numbers per triangle, counter-clockwise).</li>
+    <li><strong>Shape functions &amp; Galerkin</strong> — $u_h=\sum_b N_b\,u_b$ and $v=N_a$ for every free node $a$:
+      $$\sum_b K_{ab}u_b=F_a,\qquad K_{ab}=\int_\Omega k\,\nabla N_a\cdot\nabla N_b\,d\Omega,\qquad F_a=\int_\Omega N_a f\,d\Omega+\int_{\Gamma_N}N_a q\,d\Gamma .$$</li>
+    <li><strong>Reference element &amp; isoparametric map</strong> — on the reference triangle
+      $\hat N_1=1-\xi-\eta,\ \hat N_2=\xi,\ \hat N_3=\eta$, and the <em>same</em> functions map it onto each physical element:
+      $\mathbf x(\xi,\eta)=\sum_a\hat N_a(\xi,\eta)\,\mathbf x_a$.</li>
+    <li><strong>Jacobian</strong> — $J_{ij}=\partial x_i/\partial\xi_j$:
+      $$J=\begin{bmatrix}x_2-x_1 & x_3-x_1\\ y_2-y_1 & y_3-y_1\end{bmatrix},\qquad \det J=2A\ (>0\text{ for counter-clockwise nodes}),\qquad d\Omega=\det J\,d\xi\,d\eta .$$</li>
+    <li><strong>Physical gradients</strong> — by the chain rule
+      $$\nabla_{\!x}N_a=J^{-T}\,\nabla_{\!\xi}\hat N_a .$$
+      (Transpose, not inverse — see <a href="#why-transpose">why</a>.)</li>
+    <li><strong>B-matrix and element stiffness</strong> — collect gradients in $B$; for Poisson $B=G=[\nabla N_1\ \nabla N_2\ \nabla N_3]$ ($2\times3$) and $D=k\,I$:
+      $$K_e=\int_{\Omega_e}B^TDB\,d\Omega=A\,k\,G^TG\quad(3\times3,\ \text{constant gradients}).$$</li>
+    <li><strong>Gauss quadrature</strong> — integrate on the reference element:
+      $\int_{\Omega_e}g\,d\Omega\approx\sum_q w_q\,g(\mathbf x(\boldsymbol\xi_q))\det J$. One point is exact for $K_e$ of linear
+      triangles; use 3 points for the load vector $F_e$.</li>
+    <li><strong>Assembly</strong> — scatter-add each $K_e$ into the global matrix using the connectivity:
+      <code>K[conn[a], conn[b]] += Ke[a, b]</code>, and the same for $F$.</li>
+    <li><strong>Dirichlet boundary conditions</strong> — split nodes into free (f) and prescribed (d):
+      $K_{ff}\,\mathbf u_f=\mathbf F_f-K_{fd}\,\mathbf g_d$. ($K$ is singular before this step.)</li>
+    <li><strong>Solve</strong> — $K_{ff}$ is sparse and symmetric positive definite: sparse Cholesky, or conjugate
+      gradients with a preconditioner (AMG) for large meshes.</li>
+    <li><strong>Post-process &amp; verify</strong> — element gradients $\nabla u_h=\sum_a u_a\nabla N_a$, fluxes
+      $\mathbf q=-k\nabla u_h$ (or strains/stresses); patch test; error vs exact solution falls like $O(h^2)$ in $L^2$ and
+      $O(h)$ in the energy norm.</li>
+  </ol>
+
+  <h2 id="weak">3. Strong form → weak form</h2>
+  <p>Multiply $-\nabla\cdot(k\nabla u)=f$ by an arbitrary test function $v$ and integrate over $\Omega$. Green's identity
+    (integration by parts in several dimensions) moves one derivative from $u$ onto $v$:</p>
+  <div class="eqbox">$$\int_\Omega-\nabla\cdot(k\nabla u)\,v\,d\Omega=\int_\Omega k\nabla u\cdot\nabla v\,d\Omega-\oint_{\partial\Omega}k\frac{\partial u}{\partial n}\,v\,d\Gamma .$$</div>
+  <p>Split the boundary integral into $\Gamma_D\cup\Gamma_N$. On $\Gamma_D$ we choose $v=0$ (we already know $u$ there, so
+    we don't test there); on $\Gamma_N$ the flux $k\,\partial u/\partial n=q$ is given. What remains is the weak form of
+    step 2.</p>
+  <div class="grid grid-2">
+    <div class="card"><h3>Essential BC (Dirichlet, $u=g$)</h3><p>Not visible in the weak form — it must be <b>imposed</b>
+      on the solution space (and $v=0$ there). Forget it and $K$ stays singular.</p></div>
+    <div class="card"><h3>Natural BC (Neumann, $k\,\partial_n u=q$)</h3><p>Appears <b>automatically</b> as the boundary term
+      $\int_{\Gamma_N}v\,q\,d\Gamma$. An insulated wall ($q=0$) needs no code at all.</p></div>
+  </div>
+  <div class="callout idea"><b>Why "weak"?</b> The strong form needs $u''$ to exist everywhere. The weak form needs only
+    $\nabla u$ to be square-integrable — so a kinked, piecewise-linear $u_h$ is a legitimate candidate. For symmetric
+    problems the weak form is also the condition for the minimum of the energy
+    $\Pi(u)=\int\tfrac12k|\nabla u|^2-fu\,d\Omega$ (Ritz), which is why $K$ is symmetric positive definite.</div>
+
+  <h2 id="shape">4. Shape functions in 1-D: hat functions</h2>
+  <p>On $[0,1]$ with nodes $x_0<x_1<\dots<x_n$, the hat function $N_i$ is 1 at $x_i$, 0 at every other node, and linear
+    on each element. Any continuous piecewise-linear function is a weighted sum of hats, and the weights are just the
+    nodal values: $u_h(x)=\sum_i N_i(x)\,u_i$. Two hats overlap only if their nodes share an element — this is why $K$
+    is sparse (tridiagonal in 1-D).</p>
+
+  <div class="widget" id="hat">
+    <p class="widget-title">1-D hat functions and the interpolant</p>
+    <p class="widget-sub"><b>Drag the nodes</b> up and down. Top: each coloured triangle is one hat $N_i$ scaled by its nodal value $u_i$;
+      the thick line is their sum $u_h$. Bottom strip: the unscaled basis. Press "Interpolate sin(πx)" and add elements:
+      the maximum error drops ~4× each time the element count doubles ($O(h^2)$).</p>
+    <canvas id="hat-canvas" class="light"></canvas>
+    <div class="controls">
+      <label>Elements <input type="range" id="hat-ne" min="1" max="16" step="1" value="4"><output id="hat-ne-out"></output></label>
+      <label><input type="checkbox" id="hat-exact" checked> show exact sin(πx)</label>
+      <button class="btn primary" id="hat-interp">Interpolate sin(πx)</button>
+    </div>
+    <div class="readout pre" id="hat-readout"></div>
+  </div>
+
+  <h2 id="triangle">5. Reference triangle, isoparametric map, Jacobian, gradients</h2>
+  <p>Every physical triangle is the image of one <b>reference triangle</b> with corners $(0,0),(1,0),(0,1)$ under the map
+    $\mathbf x(\xi,\eta)=\sum_a\hat N_a(\xi,\eta)\mathbf x_a$. Inside the triangle the linear shape functions equal the
+    <b>barycentric coordinates</b>: $N_a(\mathbf p)$ = (area of the sub-triangle opposite vertex $a$) / (total area).
+    They are non-negative inside, sum to 1 everywhere, and $(\xi,\eta)=(N_2,N_3)$.</p>
+  <figure>
+    <img src="../assets/img/solvers/fem_mesh.png" alt="Irregular triangle mesh and the isoparametric map from the reference triangle to one element" style="max-width:760px;width:100%">
+    <figcaption>An irregular triangle mesh (left) and the isoparametric map: every element $e$ is the image of the same
+      reference triangle (right) under $\mathbf x(\xi,\eta)=\sum_a N_a\,\mathbf x_a$, with Jacobian $J_{ij}=\partial x_i/\partial\xi_j$.</figcaption>
+  </figure>
+  <div class="eqbox">$$J=\frac{\partial\mathbf x}{\partial\boldsymbol\xi}=\begin{bmatrix}\dfrac{\partial x}{\partial\xi}&\dfrac{\partial x}{\partial\eta}\\[2mm]\dfrac{\partial y}{\partial\xi}&\dfrac{\partial y}{\partial\eta}\end{bmatrix}
+    =\begin{bmatrix}x_2-x_1&x_3-x_1\\y_2-y_1&y_3-y_1\end{bmatrix},\qquad
+    \nabla_{\!\xi}\hat N_1=\begin{bmatrix}-1\\-1\end{bmatrix},\ \nabla_{\!\xi}\hat N_2=\begin{bmatrix}1\\0\end{bmatrix},\ \nabla_{\!\xi}\hat N_3=\begin{bmatrix}0\\1\end{bmatrix}.$$</div>
+
+  <h3 id="why-transpose">Why $J^{-T}$ and not $J^{-1}$</h3>
+  <p>Shape functions are defined in $\boldsymbol\xi$, but the weak form needs derivatives in $\mathbf x$. The chain rule for
+    one component reads</p>
+  <div class="eqbox">$$\frac{\partial N}{\partial\xi_j}=\sum_i\frac{\partial N}{\partial x_i}\,\frac{\partial x_i}{\partial\xi_j}=\sum_i J_{ij}\,\frac{\partial N}{\partial x_i}
+    \quad\Longrightarrow\quad\nabla_{\!\xi}N=J^{T}\,\nabla_{\!x}N\quad\Longrightarrow\quad\nabla_{\!x}N=J^{-T}\,\nabla_{\!\xi}N .$$</div>
+  <p>The sum runs over the <em>first</em> index $i$ of $J_{ij}$ — down a <b>column</b> of $J$ — which is multiplication by
+    $J^T$. Writing $J^{-1}\nabla_\xi N$ instead is a classic bug: it is right only when $J$ happens to be symmetric (e.g. a
+    right isosceles reference-shaped element), so it can survive simple tests. The <b>patch test</b> exposes it: interpolate
+    the linear field $u=x$ (nodal values $u_a=x_a$); the computed gradient $\sum_a x_a\nabla N_a$ must be exactly $(1,0)$.</p>
+  <p>Geometrically, $\nabla N_a$ is constant on the triangle, <b>perpendicular to the edge opposite vertex $a$</b>, points towards
+    $a$, and has length $1/h_a$ where $h_a$ is the height from $a$. Also $\sum_a\nabla N_a=\mathbf 0$ (since $\sum_a N_a=1$).</p>
+
+  <div class="widget" id="tri">
+    <p class="widget-title">Shape functions on a triangle</p>
+    <p class="widget-sub"><b>Drag the coloured vertices</b> to reshape the element; <b>move the mouse inside</b> to probe a point.
+      The coloured sub-triangle areas are $N_1,N_2,N_3$ (bars on the right) and the point's position on the reference
+      triangle is $(\xi,\eta)=(N_2,N_3)$. Arrows are $\nabla N_a$, each perpendicular to the opposite edge. Tick the box to
+      draw the <span style="color:#d0312d">wrong $J^{-1}$ gradients</span> and watch the patch test fail.</p>
+    <canvas id="tri-canvas" class="light"></canvas>
+    <div class="controls">
+      <label><input type="checkbox" id="tri-bug"> show the $J^{-1}$ bug</label>
+      <button class="btn" id="tri-reset">Reset triangle</button>
+    </div>
+    <div class="readout pre" id="tri-readout"></div>
+  </div>
+
+  <h2 id="ke">6. Element stiffness: Poisson and elasticity</h2>
+  <div class="twocol">
+    <div class="card">
+      <h3>Poisson / heat conduction (1 DOF per node)</h3>
+      <p>The "strain" is the gradient: $\nabla u_h=G\,\mathbf u_e$ with $G=[\nabla N_1\ \nabla N_2\ \nabla N_3]$ ($2\times3$,
+        constant), $D=k\,I_2$:</p>
+      $$K_e=\int_{\Omega_e}G^TkG\,d\Omega=A\,k\,G^TG,\qquad (K_e)_{ab}=A\,k\,\nabla N_a\cdot\nabla N_b .$$
+      <p>Rows of $K_e$ sum to zero (a constant field stores no energy). Explicitly
+        $\nabla N_1=\frac1{2A}(y_2-y_3,\ x_3-x_2)$ and cyclic.</p>
+    </div>
+    <div class="card">
+      <h3>Linear elasticity, plane strain (2 DOF per node)</h3>
+      <p>$\mathbf u_e=[u_{1x},u_{1y},u_{2x},u_{2y},u_{3x},u_{3y}]^T$, strain in Voigt form $\boldsymbol\varepsilon=[\varepsilon_{xx},\varepsilon_{yy},\gamma_{xy}]^T=B\,\mathbf u_e$:</p>
+      $$B=\begin{bmatrix}N_{1,x}&0&N_{2,x}&0&N_{3,x}&0\\0&N_{1,y}&0&N_{2,y}&0&N_{3,y}\\N_{1,y}&N_{1,x}&N_{2,y}&N_{2,x}&N_{3,y}&N_{3,x}\end{bmatrix}$$
+      $$\boldsymbol\sigma=D\boldsymbol\varepsilon,\quad D=\frac{E}{(1+\nu)(1-2\nu)}\begin{bmatrix}1-\nu&\nu&0\\\nu&1-\nu&0\\0&0&\frac{1-2\nu}{2}\end{bmatrix}$$
+      $$K_e=t\,A\,B^TDB\quad(6\times6,\ \text{"constant-strain triangle"}).$$
+      <p>Weak form: $\int_\Omega\boldsymbol\varepsilon(\mathbf v)^T\boldsymbol\sigma(\mathbf u)\,d\Omega=\int_\Omega\mathbf v\cdot\mathbf b\,d\Omega+\int_{\Gamma_N}\mathbf v\cdot\bar{\mathbf t}\,d\Gamma$
+        (virtual work). Global DOF of node $a$, component $c$: $2a+c$.</p>
+    </div>
+  </div>
+  <div class="callout warn"><b>Classic mistakes:</b> forgetting the factor $A$ (or $\det J$ with the quadrature weight);
+    using $|J|$ where the signed value is needed for orientation checks; mixing engineering shear strain $\gamma_{xy}=2\varepsilon_{xy}$
+    with tensor shear in $D$; plane-stress $D$ for a plane-strain problem.</div>
+
+  <h2 id="gauss">7. Gauss quadrature</h2>
+  <p>Integrals are evaluated on the reference element as weighted sums of the integrand at special points:
+    $\int_{\Omega_e}g\,d\Omega=\int_{\hat T}g(\mathbf x(\boldsymbol\xi))\det J\,d\boldsymbol\xi\approx\sum_q w_q\,g(\mathbf x(\boldsymbol\xi_q))\det J(\boldsymbol\xi_q)$.
+    An $n$-point Gauss–Legendre rule in 1-D integrates polynomials of degree $2n-1$ exactly.</p>
+  <div class="twocol">
+    <table>
+      <tr><th colspan="3">1-D, interval $[-1,1]$</th></tr>
+      <tr><th>points</th><th>$\xi_q$</th><th>$w_q$ (exact to degree)</th></tr>
+      <tr><td>1</td><td>$0$</td><td>$2$ (1)</td></tr>
+      <tr><td>2</td><td>$\pm1/\sqrt3$</td><td>$1,\ 1$ (3)</td></tr>
+      <tr><td>3</td><td>$0,\ \pm\sqrt{3/5}$</td><td>$\tfrac89,\ \tfrac59,\ \tfrac59$ (5)</td></tr>
+    </table>
+    <table>
+      <tr><th colspan="3">Reference triangle (area ½)</th></tr>
+      <tr><th>points</th><th>$(\xi_q,\eta_q)$</th><th>$w_q$ (exact to degree)</th></tr>
+      <tr><td>1</td><td>$(\tfrac13,\tfrac13)$</td><td>$\tfrac12$ (1)</td></tr>
+      <tr><td>3</td><td>$(\tfrac16,\tfrac16),(\tfrac23,\tfrac16),(\tfrac16,\tfrac23)$</td><td>$\tfrac16$ each (2)</td></tr>
+    </table>
+  </div>
+  <p>For linear triangles the stiffness integrand is constant, so one point is exact; mass matrices and loads with
+    varying $f$ need more. Quadratic elements and curved (isoparametric) elements need higher-order rules, because
+    $\det J$ and $J^{-1}$ vary over the element.</p>
+
+  <h2 id="assembly">8. Assembly</h2>
+  <p>Each element only knows its three nodes. Its $3\times3$ matrix is added into the rows and columns of the global
+    matrix given by the connectivity. A node shared by several elements collects one contribution from each — that is how
+    the elements are "glued" together. In code it is three lines:</p>
+  <pre><code>for e, conn in enumerate(elems):          # conn = [n1, n2, n3]
+    Ke = element_stiffness(nodes[conn])   # 3x3
+    K[np.ix_(conn, conn)] += Ke           # scatter-add (use COO triplets for sparse K)</code></pre>
+
+  <div class="widget" id="asm">
+    <p class="widget-title">Assembly animation</p>
+    <p class="widget-sub">8 nodes, 7 triangles, Poisson $K_e=A\,G^TG$. Each Step takes the next element, computes its $K_e$ (middle) and
+      adds it into the global $K$ (right) at rows/columns = its node numbers. Watch node 4 — shared by six elements —
+      accumulate six contributions on the diagonal. The final step applies $u=0$ on the boundary nodes.</p>
+    <canvas id="asm-canvas" class="light"></canvas>
+    <div class="controls">
+      <button class="btn primary" id="asm-play">Play</button>
+      <button class="btn" id="asm-step">Step</button>
+      <button class="btn" id="asm-reset">Reset</button>
+    </div>
+    <div class="readout pre" id="asm-readout"></div>
+  </div>
+
+  <h2 id="solve">9. Boundary conditions, solve, post-process, verify</h2>
+  <div class="grid grid-3">
+    <div class="card"><h3>Dirichlet BCs</h3>
+      <p><b>Elimination</b> (clean, keeps symmetry): solve $K_{ff}\mathbf u_f=\mathbf F_f-K_{fd}\mathbf g_d$.
+        <b>Row replacement</b>: set row $i$ to the identity and $F_i=g_i$ (simple; zero the column too, moving it to the
+        RHS, to keep symmetry). <b>Penalty</b>: add a huge number to $K_{ii}$ (approximate, hurts conditioning).</p></div>
+    <div class="card"><h3>Solve</h3>
+      <p>$K_{ff}$ is sparse SPD. Up to ~10⁶ DOFs a sparse direct solver (Cholesky/LU, e.g. <code>scipy.sparse.linalg.spsolve</code>)
+        is simplest. Beyond that, preconditioned conjugate gradients (AMG, incomplete Cholesky). Condition number grows like
+        $h^{-2}$.</p></div>
+    <div class="card"><h3>Post-process</h3>
+      <p>Gradients are constant per linear triangle and jump between elements. Flux $\mathbf q=-k\nabla u_h$,
+        stresses $\boldsymbol\sigma=DB\mathbf u_e$. Smooth nodal values via averaging or superconvergent patch recovery
+        (which also gives an error estimator for adaptive refinement).</p></div>
+  </div>
+  <div class="callout ok"><b>Verification ladder.</b>
+    (1) <b>Patch test</b>: impose a linear field on the boundary of an irregular patch — interior nodes and all element
+    gradients must be exact to round-off. It catches $J^{-1}$ vs $J^{-T}$, wrong signs, missing $\det J$.
+    (2) $K$ symmetric, rows sum to 0 before BCs, positive eigenvalues after.
+    (3) <b>Convergence</b> against the exact solution: slope 2 in $L^2$, slope 1 in the energy ($H^1$) norm for linear
+    elements. (4) Method of manufactured solutions for anything without a known answer.</div>
+  <p>Reference implementation: <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/fem.py"><code>solvers/fem.py</code></a>
+    (mesh, $K_e$, assembly, Dirichlet elimination, error norms), tested in
+    <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/tests/test_solvers.py"><code>tests/test_solvers.py</code></a>
+    and driven by <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/run_all.py"><code>solvers/run_all.py</code></a>.
+    Convergence plots for all three methods: <a href="compare.html">Compare</a>.</p>
+
+  <h2 id="geometry">10. Geometry flexibility</h2>
+  <p>The method never assumed a regular grid: any triangulation works, elements can be graded towards features, and
+    the boundary is followed by the mesh rather than staircased. This is FEM's decisive advantage for engineering parts.</p>
+  <figure>
+    <img src="../assets/img/solvers/fem_plate_hole.png" alt="Heat conduction through a plate with an insulated hole, solved with linear triangles" style="max-width:720px;width:100%">
+    <figcaption>Heat conduction through a plate with an insulated circular hole ($T=1$ left, $T=0$ right), solved by the
+      reference P1 code. The unstructured mesh follows the curved hole; the arrows (flux $\mathbf q=-\nabla T$ per element)
+      bend around it and crowd at its top and bottom. A finite-difference grid would have to staircase this boundary.</figcaption>
+  </figure>
+
+  <h2 id="checklist">11. Recipe: essential-components checklist &amp; flowchart</h2>
+  <p>The repository's original FEM procedure, preserved here. The user supplies the problem; every remaining step follows
+    the checklist.</p>
+  <div class="grid grid-2">
+    <div class="card">
+      <h3>1. Problem setup</h3>
+      <ul class="check"><li>Domain geometry</li><li>Boundary conditions (Dirichlet/Neumann)</li><li>Initial conditions (if time-dependent)</li><li>Material properties</li><li>Loading conditions</li></ul>
+      <h3>2. Mathematical formulation</h3>
+      <ul class="check"><li>Weak form derivation from PDE</li><li>Coordinate transformation (physical ↔ reference)</li><li>Shape functions selection</li><li>Integration scheme (Gauss quadrature)</li></ul>
+      <h3>3. Discretization</h3>
+      <ul class="check"><li>Element type selection (1D/2D/3D, linear/quadratic)</li><li>Mesh generation</li><li>Element size determination</li><li>Node numbering</li></ul>
+    </div>
+    <div class="card">
+      <h3>4. Physics coupling &amp; analysis type</h3>
+      <ul class="check">
+        <li><b>Single physics</b>: one governing equation</li>
+        <li><b>Multiphysics</b>: multiple coupled physics fields
+          <ul><li><b>Staggered</b>: solve physics sequentially</li><li><b>Monolithic</b>: solve all physics simultaneously</li></ul></li>
+        <li><b>Linear analysis</b>: $[K]\{u\}=\{F\}$</li>
+        <li><b>Nonlinear analysis</b>: choose solution method
+          <ul><li>Newton–Raphson</li><li>Modified Newton</li><li>Arc-length (for instability)</li><li>Load/displacement control</li></ul></li>
+      </ul>
+      <h3>5. Solution process</h3>
+      <ul class="check"><li>Element matrix assembly</li><li>Global system formation</li><li>Boundary condition application</li><li>System solving</li><li>Convergence check (nonlinear only)</li></ul>
+      <h3>6. Post-processing</h3>
+      <ul class="check"><li>Result extraction (displacement, stress, strain)</li><li>Error estimation</li><li>Visualization</li></ul>
+    </div>
+  </div>
+
+  <details class="box">
+    <summary>User input template (YAML)</summary>
+    <pre><code># Minimal User Input Required
+problem_type: "static/dynamic/thermal"
+analysis_type: "linear/nonlinear"
+dimension: "1D/2D/3D"
+
+# Physics coupling
+physics_type: "single/multiphysics"
+# For multiphysics only
+coupling_method: "staggered/monolithic"
+
+geometry: "user_function()"
+boundary_conditions: "user_function()"
+material_properties: "user_function()"
+loading: "user_function()"
+
+# For nonlinear only
+nonlinear_method: "newton_raphson/modified_newton/arc_length"  # or any other method from solving_methods.md
+convergence_tolerance: 1e-6
+max_iterations: 50
+
+# For multiphysics
+physics_fields: ["thermal", "mechanical", "fluid", "electromagnetic"]
+coupling_terms: "user_function()"  # Define coupling between fields</code></pre>
+  </details>
+
+  <details class="box" id="flow-details">
+    <summary>Full procedure flowchart</summary>
+    <p class="meta">The complete FEM solving process from user input to final results (rendered with mermaid).</p>
+    <div id="flow-out"></div>
+  </details>
+<script type="text/plain" id="flow-src">
+flowchart TD
+    A["🚀 START: User Problem Input"] --> B["📝 Problem Definition"]
+    B --> C["📐 Geometry & Domain"]
+    C --> D["🧮 Mathematical Formulation"]
+
+    D --> MP{"🔬 Physics Type?"}
+    MP -->|Single Physics| E{"🔀 Analysis Type?"}
+    MP -->|Multiphysics| CP{"🔗 Coupling Method?"}
+
+    CP -->|Staggered| ST["📈 Staggered Coupling"]
+    CP -->|Monolithic| MT["🔄 Monolithic Coupling"]
+
+    E -->|Linear| F["⚡ Linear Solver"]
+    E -->|Nonlinear| G{"🎯 Nonlinear Method?"}
+
+    G -->|Newton-Raphson| H["🔄 Newton-Raphson"]
+    G -->|Modified Newton| I["🔄 Modified Newton"]
+    G -->|Arc-Length| J["📈 Arc-Length Method"]
+
+    ST --> ST1["Solve Physics 1"]
+    ST1 --> ST2["Update Coupling Terms"]
+    ST2 --> ST3["Solve Physics 2"]
+    ST3 --> STC{"Coupling Converged?"}
+    STC -->|No| ST1
+    STC -->|Yes| CONV1["✅ Staggered Complete"]
+
+    MT --> MTJ["🧮 Form Coupled Jacobian"]
+    MTJ --> MTS["💻 Solve Monolithic System"]
+    MTS --> MTC{"✅ Converged?"}
+    MTC -->|No| MTO["🔄 Update All Fields"]
+    MTO --> MTJ
+    MTC -->|Yes| CONV2["✅ Monolithic Complete"]
+
+    F --> K["🏗️ System Assembly"]
+    H --> K
+    I --> K
+    J --> K
+
+    K --> L["🔧 Apply Boundary Conditions"]
+    L --> M["💻 Solve System"]
+
+    M --> N{"✅ Converged?"}
+    N -->|No| O["🔄 Update Solution"]
+    O --> K
+    N -->|Yes| CONV3["✅ Single Physics Complete"]
+
+    CONV1 --> P["📊 Post-Processing"]
+    CONV2 --> P
+    CONV3 --> P
+
+    P --> Q["📈 Results & Visualization"]
+    Q --> R["🏁 END"]
+
+    %% Detailed substeps
+    B --> B1["Problem Type<br/>Static/Dynamic/Thermal"]
+    B --> B2["Analysis Type<br/>Linear/Nonlinear"]
+    B --> B3["Dimension<br/>1D/2D/3D"]
+    B --> B4["Physics Type<br/>Single/Multiphysics"]
+
+    C --> C1["Domain Geometry"]
+    C --> C2["Boundary Conditions"]
+    C --> C3["Material Properties"]
+    C --> C4["Loading Conditions"]
+
+    CP --> CP1["Define Coupling Terms"]
+    CP1 --> ST
+    CP1 --> MT
+
+    D --> D1["Weak Form Derivation"]
+    D --> D2["Coordinate Transform"]
+    D --> D3["Shape Functions"]
+    D --> D4["Gauss Integration"]
+    D --> D5["Element Selection"]
+    D --> D6["Mesh Generation"]
+
+    MTJ --> MTJ1["∂R1/∂u1, ∂R1/∂u2"]
+    MTJ --> MTJ2["∂R2/∂u1, ∂R2/∂u2"]
+    MTJ --> MTJ3["Assemble Coupled Matrix"]
+
+    K --> K1["Element Matrices"]
+    K --> K2["Global Assembly"]
+
+    P --> P1["All Field Variables"]
+    P --> P2["Stress/Strain/Temperature"]
+    P --> P3["Reaction Forces"]
+    P --> P4["Error Estimation"]
+
+    %% Styling
+    classDef startEnd fill:#e1f5fe,stroke:#01579b,stroke-width:3px
+    classDef process fill:#f3e5f5,stroke:#4a148c,stroke-width:2px
+    classDef decision fill:#fff3e0,stroke:#e65100,stroke-width:2px
+    classDef solver fill:#e8f5e8,stroke:#1b5e20,stroke-width:2px
+    classDef multiphysics fill:#fff8e1,stroke:#f57f17,stroke-width:2px
+    classDef substep fill:#fafafa,stroke:#616161,stroke-width:1px
+
+    class A,R startEnd
+    class B,C,D,K,L,M,O,P,Q process
+    class MP,CP,E,G,N,STC,MTC decision
+    class F,H,I,J solver
+    class ST,ST1,ST2,ST3,MT,MTJ,MTS,MTO multiphysics
+    class CONV1,CONV2,CONV3 process
+    class B1,B2,B3,B4,C1,C2,C3,C4,CP1,D1,D2,D3,D4,D5,D6,K1,K2,P1,P2,P3,P4,MTJ1,MTJ2,MTJ3 substep
+</script>
+
+  <h3>Key decision points in the flow</h3>
+  <ol>
+    <li><b>Physics type selection</b>: single physics vs multiphysics simulation.</li>
+    <li><b>Coupling method choice</b>: for multiphysics, choose between the staggered or monolithic approach.</li>
+    <li><b>Analysis type selection</b>: determines whether to use a linear or nonlinear solution approach.</li>
+    <li><b>Nonlinear method choice</b>: for nonlinear problems select an appropriate strategy — more in
+      <a href="solving-methods.html">Nonlinear &amp; coupling</a>.</li>
+    <li><b>Convergence check</b>: the feedback loop for nonlinear analysis and multiphysics coupling. For Newton-type
+      methods the loop returns to <b>assembly</b>: the tangent $K_T$ and residual $R$ are recomputed at every iteration,
+      and the increments $\Delta u$ satisfy homogeneous Dirichlet conditions ($\Delta u=0$ on $\Gamma_D$) after the first
+      iteration. Linear problems need no loop.</li>
+  </ol>
+  <div class="callout"><b>Key formula — shape-function gradients.</b> With the isoparametric map $\mathbf x(\boldsymbol\xi)=\sum_i N_i(\boldsymbol\xi)\,\mathbf x_i$
+    and $J=\partial\mathbf x/\partial\boldsymbol\xi$ ($J_{ij}=\partial x_i/\partial\xi_j$):
+    $$\frac{\partial N}{\partial\mathbf x}=J^{-T}\frac{\partial N}{\partial\boldsymbol\xi},\qquad d\Omega=\det(J)\,d\boldsymbol\xi .$$
+    Using $J^{-1}$ instead of $J^{-T}$ is a common bug; a <b>patch test</b> (a linear field must be reproduced exactly on
+    every element) detects it immediately.</div>
+
+  <h2 id="multiphysics">12. Nonlinear problems &amp; multiphysics coupling</h2>
+  <p>If $K$ depends on $\mathbf u$ (large deformation, plasticity, temperature-dependent conductivity, contact), the system
+    is solved iteratively: residual $\mathbf R(\mathbf u)=\mathbf F_{\text{ext}}-\mathbf F_{\text{int}}(\mathbf u)$, tangent
+    $K_T=\partial\mathbf F_{\text{int}}/\partial\mathbf u$, Newton step $K_T\Delta\mathbf u=\mathbf R$, repeat until
+    $\|\mathbf R\|$ is small. When several fields interact (thermal ↔ mechanical, fluid ↔ structure), there are two
+    strategies:</p>
+  <div class="grid grid-2">
+    <div class="card"><h3>Staggered (weak coupling)</h3>
+      <p><b>Process:</b> solve each physics field sequentially, e.g. thermal field → update material properties → mechanical field;
+        sub-iterate until both stop changing.</p>
+      <p><b>+</b> reuses existing single-physics solvers; memory efficient; easy to implement.<br>
+        <b>−</b> may need many sub-iterations for strong coupling; potentially slower convergence.</p></div>
+    <div class="card"><h3>Monolithic (strong coupling)</h3>
+      <p><b>Process:</b> solve all fields simultaneously with the coupled Jacobian
+        $$J=\begin{bmatrix}\partial R_1/\partial u_1&\partial R_1/\partial u_2\\\partial R_2/\partial u_1&\partial R_2/\partial u_2\end{bmatrix}$$
+        (diagonal blocks: primary Jacobians; off-diagonal: coupling derivatives — how one physics affects the other).</p>
+      <p><b>+</b> quadratic (Newton) convergence of the coupled system near the solution; faster for tight coupling.<br>
+        <b>−</b> needs the coupled Jacobian; more memory; more complex implementation.<br>
+        <b>Caveat:</b> for non-convex energies (e.g. phase-field fracture) monolithic Newton can fail without line search or
+        other safeguards; staggered alternate minimisation is often the more robust choice there.</p></div>
+  </div>
+  <p><b>Monolithic implementation steps:</b> (1) compute the individual physics Jacobians; (2) compute the cross-coupling
+    derivatives; (3) assemble them into the block matrix; (4) apply coupled boundary conditions; (5) solve the coupled system.</p>
+  <p>All 27 nonlinear methods (Newton variants, arc-length, line search, trust region, …), coupling strategies and
+    convergence criteria are on the <a href="solving-methods.html">Nonlinear solvers &amp; multiphysics coupling</a> page.</p>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+
+<script>
+/* ---------- missing-figure placeholders ---------- */
+(function () {
+  function mark(img) {
+    if (img.dataset.missing) return;
+    img.dataset.missing = "1";
+    const d = document.createElement("div");
+    d.className = "fig-missing";
+    d.textContent = "Figure not generated yet (" + img.getAttribute("src").split("/").pop() + ") — run  python -m solvers.run_all";
+    img.replaceWith(d);
+  }
+  document.querySelectorAll("figure img").forEach(function (img) {
+    if (img.complete && img.naturalWidth === 0) mark(img);
+    else img.addEventListener("error", function () { mark(img); });
+  });
+})();
+</script>
+
+<script>
+/* ---------- mermaid flowchart (loaded lazily when the <details> is first opened) ---------- */
+(function () {
+  const det = document.getElementById("flow-details"), out = document.getElementById("flow-out"), src = document.getElementById("flow-src");
+  if (!det || !out || !src) return;
+  let started = false;
+  function fail() {
+    out.innerHTML = "";
+    const p = document.createElement("p");
+    p.className = "meta";
+    p.textContent = "Could not load mermaid from the CDN (offline?). Flowchart source:";
+    const pre = document.createElement("pre");
+    pre.textContent = src.textContent.trim();
+    out.appendChild(p); out.appendChild(pre);
+  }
+  function render() {
+    try {
+      window.mermaid.initialize({ startOnLoad: false, theme: "neutral", flowchart: { useMaxWidth: true } });
+      window.mermaid.render("fem-flow-svg", src.textContent.trim())
+        .then(function (res) { out.innerHTML = res.svg; })
+        .catch(fail);
+    } catch (e) { fail(); }
+  }
+  det.addEventListener("toggle", function () {
+    if (!det.open || started) return;
+    started = true;
+    if (window.mermaid) { render(); return; }
+    out.textContent = "Loading diagram…";
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js";
+    s.onload = render;
+    s.onerror = fail;
+    document.head.appendChild(s);
+  });
+})();
+</script>
+
+<script>
+/* ---------- Widget A: 1-D hat functions ---------- */
+(function () {
+  const cv = document.getElementById("hat-canvas");
+  if (!cv) return;
+  const W = 760, H = 400, PL = 44, PR = 16, T1 = 18, B1 = 262, T2 = 300, B2 = 380, YA = -1.0, YB = 1.5;
+  const PW = W - PL - PR;
+  const g = Site.setupCanvas(cv, W, H);
+  const neIn = document.getElementById("hat-ne"), neOut = document.getElementById("hat-ne-out");
+  const exChk = document.getElementById("hat-exact"), bInt = document.getElementById("hat-interp"), ro = document.getElementById("hat-readout");
+  const PAL = ["#4652c9", "#c4532f", "#138a8a", "#7b4bc4", "#d9822b", "#2e9a4f", "#b5367a", "#2f6db5"];
+  let ne = 4, vals = [], interp = true, hover = -1, drag = -1;
+
+  function X(x) { return PL + x * PW; }
+  function Y(v) { return T1 + (YB - v) / (YB - YA) * (B1 - T1); }
+  function Y2(v) { return B2 - v * (B2 - T2); }
+  function exact(x) { return Math.sin(Math.PI * x); }
+  function setInterp() { vals = []; for (let i = 0; i <= ne; i++) vals.push(exact(i / ne)); interp = true; }
+  function uh(x, v, m) {
+    const e = Math.min(m - 1, Math.max(0, Math.floor(x * m))), s = (x - e / m) * m;
+    return v[e] * (1 - s) + v[e + 1] * s;
+  }
+  function rgba(hex, a) {
+    const n = parseInt(hex.slice(1), 16);
+    return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
+  }
+  function hatPts(i) {
+    const xi = i / ne, l = i > 0 ? (i - 1) / ne : xi, r = i < ne ? (i + 1) / ne : xi;
+    return [l, xi, r];
+  }
+
+  function draw() {
+    const c = g;
+    c.clearRect(0, 0, W, H);
+    c.font = "11px system-ui, sans-serif";
+    // grid
+    c.strokeStyle = "#ebe8e0"; c.lineWidth = 1; c.fillStyle = "#8a92a3"; c.textAlign = "right"; c.textBaseline = "middle";
+    [-1, -0.5, 0, 0.5, 1, 1.5].forEach(function (v) {
+      c.beginPath(); c.moveTo(PL, Y(v)); c.lineTo(PL + PW, Y(v)); c.stroke(); c.fillText(String(v), PL - 6, Y(v));
+    });
+    c.strokeStyle = "#b9b4a8"; c.beginPath(); c.moveTo(PL, Y(0)); c.lineTo(PL + PW, Y(0)); c.stroke();
+    // element boundaries
+    c.strokeStyle = "#ebe8e0";
+    for (let i = 0; i <= ne; i++) { c.beginPath(); c.moveTo(X(i / ne), T1); c.lineTo(X(i / ne), B2); c.stroke(); }
+    if (ne <= 10) {
+      c.fillStyle = "#8a92a3"; c.textAlign = "center"; c.textBaseline = "top";
+      for (let e = 0; e < ne; e++) c.fillText("e" + e, X((e + 0.5) / ne), B1 + 4);
+    }
+    // scaled hats
+    for (let i = 0; i <= ne; i++) {
+      const p = hatPts(i), col = PAL[i % PAL.length];
+      c.fillStyle = rgba(col, i === hover ? 0.38 : 0.16);
+      c.strokeStyle = rgba(col, 0.8); c.lineWidth = i === hover ? 2 : 1;
+      c.beginPath(); c.moveTo(X(p[0]), Y(0)); c.lineTo(X(p[1]), Y(vals[i])); c.lineTo(X(p[2]), Y(0)); c.closePath();
+      c.fill(); c.stroke();
+    }
+    // exact
+    if (exChk.checked) {
+      c.strokeStyle = "#1d2330"; c.lineWidth = 1.4; c.setLineDash([6, 4]); c.beginPath();
+      for (let k = 0; k <= 300; k++) { const x = k / 300; if (k) c.lineTo(X(x), Y(exact(x))); else c.moveTo(X(x), Y(exact(x))); }
+      c.stroke(); c.setLineDash([]);
+    }
+    // interpolant
+    c.strokeStyle = "#1d2330"; c.lineWidth = 3; c.beginPath();
+    for (let i = 0; i <= ne; i++) { if (i) c.lineTo(X(i / ne), Y(vals[i])); else c.moveTo(X(0), Y(vals[0])); }
+    c.stroke();
+    // nodes
+    for (let i = 0; i <= ne; i++) {
+      c.fillStyle = PAL[i % PAL.length]; c.strokeStyle = "#fff"; c.lineWidth = 2;
+      c.beginPath(); c.arc(X(i / ne), Y(vals[i]), i === hover || i === drag ? 8 : 6, 0, 2 * Math.PI); c.fill(); c.stroke();
+    }
+    c.fillStyle = "#4b5468"; c.textAlign = "left"; c.textBaseline = "top";
+    c.fillText("uₕ(x) = Σ Nᵢ(x) uᵢ   (thick)     coloured: Nᵢ(x)·uᵢ", PL + 6, T1 + 2);
+    // basis strip
+    c.strokeStyle = "#b9b4a8"; c.lineWidth = 1; c.beginPath(); c.moveTo(PL, Y2(0)); c.lineTo(PL + PW, Y2(0)); c.stroke();
+    for (let i = 0; i <= ne; i++) {
+      const p = hatPts(i), col = PAL[i % PAL.length];
+      c.beginPath(); c.moveTo(X(p[0]), Y2(0)); c.lineTo(X(p[1]), Y2(1)); c.lineTo(X(p[2]), Y2(0));
+      if (i === hover) { c.fillStyle = rgba(col, 0.35); c.closePath(); c.fill(); }
+      c.strokeStyle = col; c.lineWidth = i === hover ? 2.5 : 1.5; c.stroke();
+    }
+    c.fillStyle = "#4b5468"; c.textAlign = "left"; c.textBaseline = "bottom";
+    c.fillText("basis Nᵢ(x): 1 at node i, 0 at every other node", PL + 6, T2 - 3);
+    c.textAlign = "right"; c.fillStyle = "#8a92a3"; c.textBaseline = "middle";
+    c.fillText("1", PL - 6, Y2(1)); c.fillText("0", PL - 6, Y2(0));
+    // readout
+    const h = 1 / ne;
+    let txt = "elements = " + ne + "   nodes = " + (ne + 1) + "   h = " + h.toFixed(4);
+    if (hover >= 0) txt += "   |   node " + hover + ": x = " + (hover / ne).toFixed(3) + ", u = " + vals[hover].toFixed(3);
+    if (exChk.checked) {
+      let m = 0;
+      for (let k = 0; k <= 2000; k++) { const x = k / 2000; m = Math.max(m, Math.abs(exact(x) - uh(x, vals, ne))); }
+      txt += "\nmax |sin(πx) − uₕ(x)| = " + m.toExponential(3);
+      if (interp) txt += "     estimate h²/8·max|u''| = π²h²/8 = " + (Math.PI * Math.PI * h * h / 8).toExponential(3);
+      else txt += "     (nodes were dragged: this is not the interpolant any more — press “Interpolate”)";
+    }
+    ro.textContent = txt;
+  }
+
+  function pos(e) { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) * W / b.width, (e.clientY - b.top) * H / b.height]; }
+  function nearest(p) {
+    if (p[1] > B1 + 10) return -1;
+    const i = Math.round((p[0] - PL) / PW * ne);
+    if (i < 0 || i > ne) return -1;
+    return Math.abs(p[0] - X(i / ne)) < Math.max(10, 0.3 * PW / ne) ? i : -1;
+  }
+  cv.style.touchAction = "none";
+  cv.addEventListener("pointerdown", function (e) {
+    const i = nearest(pos(e));
+    if (i >= 0) { drag = i; try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } }
+  });
+  cv.addEventListener("pointermove", function (e) {
+    const p = pos(e);
+    if (drag >= 0) {
+      vals[drag] = Math.max(YA + 0.02, Math.min(YB - 0.02, YB - (p[1] - T1) / (B1 - T1) * (YB - YA)));
+      interp = false; hover = drag;
+    } else hover = nearest(p);
+    cv.style.cursor = hover >= 0 ? "ns-resize" : "default";
+    draw();
+  });
+  function endDrag() { drag = -1; draw(); }
+  cv.addEventListener("pointerup", endDrag);
+  cv.addEventListener("pointercancel", endDrag);
+  cv.addEventListener("pointerleave", function () { if (drag < 0) { hover = -1; draw(); } });
+  exChk.addEventListener("change", draw);
+  bInt.addEventListener("click", function () { setInterp(); draw(); });
+
+  setInterp();
+  Site.bindRange(neIn, neOut, function (v) { return String(v); }, function (v) {
+    if (v !== ne) {
+      if (interp) { ne = v; setInterp(); }
+      else { const old = vals.slice(), m = ne; vals = []; for (let i = 0; i <= v; i++) vals.push(uh(i / v, old, m)); ne = v; }
+    }
+    hover = -1; draw();
+  });
+})();
+</script>
+
+<script>
+/* ---------- Widget B: shape functions on a triangle ---------- */
+(function () {
+  const cv = document.getElementById("tri-canvas");
+  if (!cv) return;
+  const W = 760, H = 440, S = 75, OX = 20, OY = 420, SPLIT = 490;
+  const XMAX = (SPLIT - OX - 10) / S, YMAX = (OY - 10) / S;
+  const g = Site.setupCanvas(cv, W, H);
+  const bugChk = document.getElementById("tri-bug"), ro = document.getElementById("tri-readout"), bReset = document.getElementById("tri-reset");
+  const VC = ["#c4532f", "#138a8a", "#7b4bc4"], BUG = "#d0312d";
+  const V0 = [[0.6, 0.6], [5.2, 1.3], [2.0, 4.9]];
+  let V = V0.map(function (p) { return p.slice(); }), Pm = null, drag = -1;
+
+  function px(p) { return [OX + S * p[0], OY - S * p[1]]; }
+  function world(q) { return [(q[0] - OX) / S, (OY - q[1]) / S]; }
+  function cross(a, b, c) { return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); }
+  function geom() {
+    const x1 = V[0][0], y1 = V[0][1], x2 = V[1][0], y2 = V[1][1], x3 = V[2][0], y3 = V[2][1];
+    const J = [[x2 - x1, x3 - x1], [y2 - y1, y3 - y1]];
+    const det = J[0][0] * J[1][1] - J[0][1] * J[1][0];
+    const dN = [[-1, -1], [1, 0], [0, 1]];
+    let G = null, Gb = null;
+    if (Math.abs(det) > 1e-9) {
+      const iT = [[J[1][1] / det, -J[1][0] / det], [-J[0][1] / det, J[0][0] / det]];   // J^{-T}
+      const iJ = [[J[1][1] / det, -J[0][1] / det], [-J[1][0] / det, J[0][0] / det]];   // J^{-1}  (the bug)
+      G = dN.map(function (d) { return [iT[0][0] * d[0] + iT[0][1] * d[1], iT[1][0] * d[0] + iT[1][1] * d[1]]; });
+      Gb = dN.map(function (d) { return [iJ[0][0] * d[0] + iJ[0][1] * d[1], iJ[1][0] * d[0] + iJ[1][1] * d[1]]; });
+    }
+    return { J: J, det: det, G: G, Gb: Gb };
+  }
+  function bary(p, det) {
+    return [cross(p, V[1], V[2]) / det, cross(V[0], p, V[2]) / det, cross(V[0], V[1], p) / det];
+  }
+  function rgba(hex, a) {
+    const n = parseInt(hex.slice(1), 16);
+    return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
+  }
+  function arrow(c, x0, y0, x1, y1, col, dashed) {
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy);
+    if (L < 1) return;
+    const ux = dx / L, uy = dy / L, hs = Math.min(11, L * 0.4);
+    c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 2.5;
+    if (dashed) c.setLineDash([5, 4]);
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1 - ux * hs * 0.8, y1 - uy * hs * 0.8); c.stroke(); c.setLineDash([]);
+    c.beginPath(); c.moveTo(x1, y1); c.lineTo(x1 - ux * hs - uy * hs * 0.45, y1 - uy * hs + ux * hs * 0.45);
+    c.lineTo(x1 - ux * hs + uy * hs * 0.45, y1 - uy * hs - ux * hs * 0.45); c.closePath(); c.fill();
+  }
+  function f3(v) { return (v >= 0 ? " " : "") + v.toFixed(3); }
+
+  function draw() {
+    const c = g, G = geom(), det = G.det;
+    c.clearRect(0, 0, W, H);
+    c.font = "11px system-ui, sans-serif";
+    // physical-space grid
+    c.strokeStyle = "#f0ede6"; c.lineWidth = 1;
+    for (let x = 0; x <= XMAX; x++) { const q = px([x, 0]); c.beginPath(); c.moveTo(q[0], 10); c.lineTo(q[0], OY); c.stroke(); }
+    for (let y = 0; y <= YMAX; y++) { const q = px([0, y]); c.beginPath(); c.moveTo(OX, q[1]); c.lineTo(SPLIT - 10, q[1]); c.stroke(); }
+    c.fillStyle = "#8a92a3"; c.textAlign = "left"; c.textBaseline = "top"; c.fillText("physical element (x, y)", OX + 4, 12);
+    c.strokeStyle = "#e2ded4"; c.beginPath(); c.moveTo(SPLIT, 10); c.lineTo(SPLIT, H - 10); c.stroke();
+
+    const P = Pm || [(V[0][0] + V[1][0] + V[2][0]) / 3, (V[0][1] + V[1][1] + V[2][1]) / 3];
+    const ok = Math.abs(det) > 1e-9;
+    const lam = ok ? bary(P, det) : [NaN, NaN, NaN];
+    const inside = ok && lam[0] >= -1e-12 && lam[1] >= -1e-12 && lam[2] >= -1e-12;
+    const Vp = V.map(px), Pp = px(P);
+    // triangle fill / sub-triangles
+    c.fillStyle = "rgba(70,82,201,0.06)";
+    c.beginPath(); c.moveTo(Vp[0][0], Vp[0][1]); c.lineTo(Vp[1][0], Vp[1][1]); c.lineTo(Vp[2][0], Vp[2][1]); c.closePath(); c.fill();
+    if (inside) {
+      for (let a = 0; a < 3; a++) {
+        const b = Vp[(a + 1) % 3], d = Vp[(a + 2) % 3];
+        c.fillStyle = rgba(VC[a], 0.3);
+        c.beginPath(); c.moveTo(Pp[0], Pp[1]); c.lineTo(b[0], b[1]); c.lineTo(d[0], d[1]); c.closePath(); c.fill();
+        c.strokeStyle = rgba(VC[a], 0.7); c.lineWidth = 1; c.stroke();
+      }
+    }
+    c.strokeStyle = "#1d2330"; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(Vp[0][0], Vp[0][1]); c.lineTo(Vp[1][0], Vp[1][1]); c.lineTo(Vp[2][0], Vp[2][1]); c.closePath(); c.stroke();
+    // gradient arrows (constant on the element), drawn from the midpoint of the opposite edge
+    if (ok) {
+      let Lbar = 0;
+      for (let a = 0; a < 3; a++) Lbar += Math.hypot(V[(a + 1) % 3][0] - V[a][0], V[(a + 1) % 3][1] - V[a][1]) / 3;
+      const s = 0.35 * Lbar * Lbar;
+      for (let a = 0; a < 3; a++) {
+        const m = [(V[(a + 1) % 3][0] + V[(a + 2) % 3][0]) / 2, (V[(a + 1) % 3][1] + V[(a + 2) % 3][1]) / 2], mp = px(m);
+        const tip = function (gv) {
+          let dx = S * gv[0] * s, dy = -S * gv[1] * s;
+          const L = Math.hypot(dx, dy);
+          if (L > 260) { dx *= 260 / L; dy *= 260 / L; }
+          return [mp[0] + dx, mp[1] + dy];
+        };
+        if (bugChk.checked) { const tb = tip(G.Gb[a]); arrow(c, mp[0], mp[1], tb[0], tb[1], BUG, true); }
+        const t = tip(G.G[a]);
+        arrow(c, mp[0], mp[1], t[0], t[1], VC[a], false);
+        c.fillStyle = VC[a]; c.font = "bold 12px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+        c.fillText("∇N" + (a + 1), t[0] + (t[0] - mp[0]) * 0.12, t[1] + (t[1] - mp[1]) * 0.12 - 8);
+      }
+    }
+    // probe point
+    c.fillStyle = "#1d2330"; c.beginPath(); c.arc(Pp[0], Pp[1], 4, 0, 2 * Math.PI); c.fill();
+    c.font = "11px system-ui, sans-serif"; c.textAlign = "left"; c.textBaseline = "bottom";
+    c.fillText("p", Pp[0] + 6, Pp[1] - 2);
+    // vertices
+    for (let a = 0; a < 3; a++) {
+      c.fillStyle = VC[a]; c.strokeStyle = "#fff"; c.lineWidth = 2;
+      c.beginPath(); c.arc(Vp[a][0], Vp[a][1], drag === a ? 12 : 10, 0, 2 * Math.PI); c.fill(); c.stroke();
+      c.fillStyle = "#fff"; c.font = "bold 12px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillText(String(a + 1), Vp[a][0], Vp[a][1] + 0.5);
+    }
+    if (!ok || det < 0) {
+      c.fillStyle = "#c4532f"; c.font = "bold 13px system-ui, sans-serif"; c.textAlign = "left"; c.textBaseline = "top";
+      c.fillText(!ok ? "det J ≈ 0: degenerate element (zero area)!" : "det J < 0: nodes are clockwise (inverted element)", OX + 4, 30);
+    }
+
+    // ---- right panel: bars ----
+    const RX = SPLIT + 50, BW = 150;
+    c.font = "12px system-ui, sans-serif"; c.fillStyle = "#4b5468"; c.textAlign = "left"; c.textBaseline = "top";
+    c.fillText("shape functions at p", SPLIT + 16, 14);
+    for (let a = 0; a < 3; a++) {
+      const y = 42 + a * 38, v = lam[a];
+      c.fillStyle = "#f0ede6"; c.fillRect(RX, y, BW, 22);
+      if (isFinite(v)) {
+        const w = Math.max(-0.3, Math.min(1.3, v)) * BW;
+        c.fillStyle = VC[a];
+        if (w >= 0) c.fillRect(RX, y, w, 22); else c.fillRect(RX + w, y, -w, 22);
+      }
+      c.fillStyle = VC[a]; c.font = "bold 12px system-ui, sans-serif"; c.textAlign = "right"; c.textBaseline = "middle";
+      c.fillText("N" + (a + 1), RX - 8, y + 11);
+      c.fillStyle = "#1d2330"; c.font = "12px system-ui, sans-serif"; c.textAlign = "left";
+      c.fillText(isFinite(v) ? v.toFixed(3) : "—", RX + BW + 8, y + 11);
+    }
+    c.strokeStyle = "#8a92a3"; c.beginPath(); c.moveTo(RX, 36); c.lineTo(RX, 42 + 2 * 38 + 28); c.stroke();
+    c.fillStyle = "#4b5468"; c.textAlign = "left"; c.textBaseline = "top"; c.font = "11px system-ui, sans-serif";
+    c.fillText("sum = " + (ok ? (lam[0] + lam[1] + lam[2]).toFixed(3) : "—") + (inside ? "   inside: all ≥ 0" : "   outside: some N < 0"), RX - 20, 160);
+
+    // ---- right panel: reference triangle ----
+    const R0 = [SPLIT + 45, 405], RS = 150;
+    function rp(xi, eta) { return [R0[0] + RS * xi, R0[1] - RS * eta]; }
+    c.fillStyle = "#4b5468"; c.font = "12px system-ui, sans-serif"; c.textAlign = "left"; c.textBaseline = "top";
+    c.fillText("reference element (ξ, η) = (N2, N3)", SPLIT + 16, 196);
+    const r1 = rp(0, 0), r2 = rp(1, 0), r3 = rp(0, 1);
+    c.fillStyle = "rgba(70,82,201,0.06)"; c.strokeStyle = "#1d2330"; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(r1[0], r1[1]); c.lineTo(r2[0], r2[1]); c.lineTo(r3[0], r3[1]); c.closePath(); c.fill(); c.stroke();
+    [r1, r2, r3].forEach(function (q, a) {
+      c.fillStyle = VC[a]; c.beginPath(); c.arc(q[0], q[1], 7, 0, 2 * Math.PI); c.fill();
+      c.fillStyle = "#fff"; c.font = "bold 10px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillText(String(a + 1), q[0], q[1] + 0.5);
+    });
+    c.fillStyle = "#8a92a3"; c.font = "11px system-ui, sans-serif"; c.textAlign = "left"; c.textBaseline = "middle";
+    c.fillText("(1,0)  ξ", r2[0] + 10, r2[1]); c.fillText("(0,1)  η", r3[0] + 10, r3[1]);
+    if (ok) {
+      const q = rp(Math.max(-0.25, Math.min(1.25, lam[1])), Math.max(-0.12, Math.min(1.2, lam[2])));
+      c.fillStyle = "#1d2330"; c.beginPath(); c.arc(q[0], q[1], 4, 0, 2 * Math.PI); c.fill();
+    }
+
+    // ---- text readout ----
+    const J = G.J;
+    let txt = "J = [ " + f3(J[0][0]) + "  " + f3(J[0][1]) + " ]     det J = " + det.toFixed(3) + "  = 2A,  area A = " + (Math.abs(det) / 2).toFixed(3) + "\n" +
+              "    [ " + f3(J[1][0]) + "  " + f3(J[1][1]) + " ]     (J_ij = ∂x_i/∂ξ_j: columns are the edge vectors 1→2 and 1→3)\n";
+    if (ok) {
+      const gr = G.G, gb = G.Gb;
+      txt += "∇N1 = (" + f3(gr[0][0]) + ", " + f3(gr[0][1]) + ")   ∇N2 = (" + f3(gr[1][0]) + ", " + f3(gr[1][1]) + ")   ∇N3 = (" + f3(gr[2][0]) + ", " + f3(gr[2][1]) + ")   sum = (0, 0)\n";
+      const xs = V.map(function (v) { return v[0]; }), ys = V.map(function (v) { return v[1]; });
+      function gsum(gg, w) { return [w[0] * gg[0][0] + w[1] * gg[1][0] + w[2] * gg[2][0], w[0] * gg[0][1] + w[1] * gg[1][1] + w[2] * gg[2][1]]; }
+      function chk(v, e) { return Math.abs(v[0] - e[0]) < 1e-9 && Math.abs(v[1] - e[1]) < 1e-9 ? "✓" : "✗"; }
+      const ax = gsum(gr, xs), ay = gsum(gr, ys), bx = gsum(gb, xs), by = gsum(gb, ys);
+      txt += "patch test, u = x:  Σ x_a ∇N_a = (" + f3(ax[0]) + ", " + f3(ax[1]) + ") " + chk(ax, [1, 0]) +
+             "     with J⁻¹ bug: (" + f3(bx[0]) + ", " + f3(bx[1]) + ") " + chk(bx, [1, 0]) + "\n";
+      txt += "patch test, u = y:  Σ y_a ∇N_a = (" + f3(ay[0]) + ", " + f3(ay[1]) + ") " + chk(ay, [0, 1]) +
+             "     with J⁻¹ bug: (" + f3(by[0]) + ", " + f3(by[1]) + ") " + chk(by, [0, 1]);
+      if (Math.abs(J[0][1] - J[1][0]) < 1e-9) txt += "\n(J is symmetric right now, so the bug is invisible — drag a vertex!)";
+    } else txt += "degenerate element: J is singular, gradients undefined";
+    ro.textContent = txt;
+  }
+
+  function pos(e) { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) * W / b.width, (e.clientY - b.top) * H / b.height]; }
+  function clampW(w) { return [Math.max(0, Math.min(XMAX, w[0])), Math.max(0, Math.min(YMAX, w[1]))]; }
+  cv.style.touchAction = "none";
+  cv.addEventListener("pointerdown", function (e) {
+    const p = pos(e);
+    for (let a = 0; a < 3; a++) {
+      const q = px(V[a]);
+      if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 15) { drag = a; try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } draw(); return; }
+    }
+    if (p[0] < SPLIT) { Pm = clampW(world(p)); draw(); }
+  });
+  cv.addEventListener("pointermove", function (e) {
+    const p = pos(e);
+    if (drag >= 0) { V[drag] = clampW(world(p)); Pm = null; draw(); return; }
+    let near = false;
+    for (let a = 0; a < 3; a++) { const q = px(V[a]); if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 15) near = true; }
+    cv.style.cursor = near ? "grab" : (p[0] < SPLIT ? "crosshair" : "default");
+    if (p[0] < SPLIT) { Pm = clampW(world(p)); draw(); }
+  });
+  function endDrag() { if (drag >= 0) { drag = -1; draw(); } }
+  cv.addEventListener("pointerup", endDrag);
+  cv.addEventListener("pointercancel", endDrag);
+  bugChk.addEventListener("change", draw);
+  bReset.addEventListener("click", function () { V = V0.map(function (p) { return p.slice(); }); Pm = null; drag = -1; draw(); });
+  draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget C: assembly animation ---------- */
+(function () {
+  const cv = document.getElementById("asm-canvas");
+  if (!cv) return;
+  const W = 960, H = 420;
+  const g = Site.setupCanvas(cv, W, H);
+  const ro = document.getElementById("asm-readout");
+  const bPlay = document.getElementById("asm-play"), bStep = document.getElementById("asm-step"), bReset = document.getElementById("asm-reset");
+  const NODES = [[0, 0], [1.2, 0], [2.4, 0.1], [0.1, 1.1], [1.3, 1.0], [2.5, 1.2], [0.6, 2.0], [1.9, 2.1]];
+  const ELEMS = [[0, 1, 4], [0, 4, 3], [1, 2, 5], [1, 5, 4], [3, 4, 6], [4, 7, 6], [4, 5, 7]];
+  const NN = NODES.length, NE = ELEMS.length, FREE = 4;
+  const ECOL = "#4652c9";
+
+  // element stiffness for -lap(u) = f, k = 1:  Ke = A * G^T G,  G = J^{-T} grad_xi N
+  function elementK(el) {
+    const a = NODES[el[0]], b = NODES[el[1]], c = NODES[el[2]];
+    const J00 = b[0] - a[0], J01 = c[0] - a[0], J10 = b[1] - a[1], J11 = c[1] - a[1];
+    const det = J00 * J11 - J01 * J10, A = 0.5 * Math.abs(det);
+    const Gr = [[(-J11 + J10) / det, (J01 - J00) / det], [J11 / det, -J01 / det], [-J10 / det, J00 / det]];
+    const K = [];
+    for (let i = 0; i < 3; i++) { K.push([]); for (let j = 0; j < 3; j++) K[i].push(A * (Gr[i][0] * Gr[j][0] + Gr[i][1] * Gr[j][1])); }
+    return K;
+  }
+  const KE = ELEMS.map(elementK);
+  // final K, for the colour scale
+  let VMAX = 0;
+  (function () {
+    const Kf = []; for (let i = 0; i < NN; i++) Kf.push(new Array(NN).fill(0));
+    ELEMS.forEach(function (el, e) { for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) Kf[el[i]][el[j]] += KE[e][i][j]; });
+    for (let i = 0; i < NN; i++) for (let j = 0; j < NN; j++) VMAX = Math.max(VMAX, Math.abs(Kf[i][j]));
+  })();
+
+  let K, CNT, flash, ne, bc, playing = false, visible = false, raf = 0, last = 0, tprev = 0;
+  function init() {
+    K = []; CNT = []; flash = [];
+    for (let i = 0; i < NN; i++) { K.push(new Array(NN).fill(0)); CNT.push(new Array(NN).fill(0)); flash.push(new Array(NN).fill(0)); }
+    ne = 0; bc = false;
+  }
+  function step() {
+    if (ne < NE) {
+      const el = ELEMS[ne], Ke = KE[ne];
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+        K[el[i]][el[j]] += Ke[i][j]; CNT[el[i]][el[j]]++; flash[el[i]][el[j]] = 1;
+      }
+      ne++;
+    } else if (!bc) {
+      bc = true;
+    } else {
+      playing = false; bPlay.textContent = "Play";
+    }
+    kick();
+  }
+
+  // layout
+  const MS = 120, MX = 40, MY = 372;
+  function mp(p) { return [MX + MS * p[0], MY - MS * p[1]]; }
+  const KX0 = 590, KY0 = 48, KC = 40;
+  const EX0 = 384, EY0 = 160, EC = 50;
+  function colour(v) {
+    const t = VMAX > 0 ? v / VMAX : 0, c = Site.diverging(t);
+    return "rgb(" + Math.round(c[0]) + "," + Math.round(c[1]) + "," + Math.round(c[2]) + ")";
+  }
+  function draw() {
+    const c = g, cur = ne > 0 && !bc ? ne - 1 : -1;
+    c.clearRect(0, 0, W, H);
+    // ---- mesh ----
+    c.font = "bold 13px system-ui, sans-serif"; c.fillStyle = "#1d2330"; c.textAlign = "left"; c.textBaseline = "top";
+    c.fillText("Mesh  (" + ne + " / " + NE + " elements assembled)", 16, 12);
+    ELEMS.forEach(function (el, e) {
+      const p = el.map(function (i) { return mp(NODES[i]); });
+      c.beginPath(); c.moveTo(p[0][0], p[0][1]); c.lineTo(p[1][0], p[1][1]); c.lineTo(p[2][0], p[2][1]); c.closePath();
+      c.fillStyle = e === cur ? "rgba(70,82,201,0.45)" : e < ne ? "rgba(70,82,201,0.13)" : "rgba(0,0,0,0)";
+      c.fill(); c.strokeStyle = "#4b5468"; c.lineWidth = 1.4; c.stroke();
+      const cx = (p[0][0] + p[1][0] + p[2][0]) / 3, cy = (p[0][1] + p[1][1] + p[2][1]) / 3;
+      c.fillStyle = e === cur ? "#fff" : "#8a92a3"; c.font = "11px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillText("e" + e, cx, cy);
+      if (e === cur) {
+        c.fillStyle = "#1d2330"; c.font = "bold 11px system-ui, sans-serif";
+        for (let a = 0; a < 3; a++) {
+          const lx = p[a][0] + (cx - p[a][0]) * 0.33, ly = p[a][1] + (cy - p[a][1]) * 0.33;
+          c.fillText(String(a + 1), lx, ly);
+        }
+      }
+    });
+    NODES.forEach(function (q, i) {
+      const p = mp(q), fixed = bc && i !== FREE;
+      c.beginPath(); c.arc(p[0], p[1], 12, 0, 2 * Math.PI);
+      c.fillStyle = fixed ? "#c9ced8" : (i === FREE ? "#dfe2f7" : "#fff"); c.fill();
+      c.strokeStyle = cur >= 0 && ELEMS[cur].indexOf(i) >= 0 ? ECOL : "#1d2330"; c.lineWidth = cur >= 0 && ELEMS[cur].indexOf(i) >= 0 ? 3 : 1.5; c.stroke();
+      c.fillStyle = "#1d2330"; c.font = "bold 12px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillText(String(i), p[0], p[1] + 0.5);
+      if (fixed) { c.fillStyle = "#4b5468"; c.font = "10px system-ui, sans-serif"; c.fillText("u=0", p[0], p[1] + 21); }
+    });
+    c.fillStyle = "#8a92a3"; c.font = "11px system-ui, sans-serif"; c.textAlign = "left"; c.textBaseline = "top";
+    c.fillText("small numbers = local node order 1,2,3", 16, 30);
+
+    // ---- element matrix ----
+    c.font = "bold 13px system-ui, sans-serif"; c.fillStyle = "#1d2330"; c.textAlign = "center"; c.textBaseline = "bottom";
+    c.fillText(cur >= 0 ? "Kₑ of element e" + cur : "Kₑ", EX0 + 1.5 * EC, EY0 - 34);
+    if (cur >= 0) {
+      const el = ELEMS[cur], Ke = KE[cur];
+      c.font = "11px system-ui, sans-serif"; c.fillStyle = ECOL;
+      for (let a = 0; a < 3; a++) {
+        c.textAlign = "center"; c.textBaseline = "bottom"; c.fillText(String(el[a]), EX0 + (a + 0.5) * EC, EY0 - 4);
+        c.textAlign = "right"; c.textBaseline = "middle"; c.fillText(String(el[a]), EX0 - 6, EY0 + (a + 0.5) * EC);
+      }
+      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+        const x = EX0 + b * EC, y = EY0 + a * EC;
+        c.fillStyle = colour(Ke[a][b]); c.fillRect(x + 1, y + 1, EC - 2, EC - 2);
+        c.fillStyle = "#1d2330"; c.font = "12px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+        c.fillText(Ke[a][b].toFixed(2), x + EC / 2, y + EC / 2);
+      }
+      c.strokeStyle = ECOL; c.lineWidth = 2; c.strokeRect(EX0, EY0, 3 * EC, 3 * EC);
+      c.fillStyle = "#4b5468"; c.font = "11px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "top";
+      c.fillText("global node numbers label", EX0 + 1.5 * EC, EY0 + 3 * EC + 8);
+      c.fillText("the rows/columns it goes to", EX0 + 1.5 * EC, EY0 + 3 * EC + 22);
+      // arrow towards K
+      c.strokeStyle = ECOL; c.fillStyle = ECOL; c.lineWidth = 2.5;
+      const ax0 = EX0 + 3 * EC + 10, ax1 = KX0 - 34, ay = EY0 + 1.5 * EC;
+      c.beginPath(); c.moveTo(ax0, ay); c.lineTo(ax1 - 10, ay); c.stroke();
+      c.beginPath(); c.moveTo(ax1, ay); c.lineTo(ax1 - 12, ay - 7); c.lineTo(ax1 - 12, ay + 7); c.closePath(); c.fill();
+      c.font = "11px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "bottom"; c.fillText("+=", (ax0 + ax1) / 2, ay - 6);
+    } else {
+      c.fillStyle = "#8a92a3"; c.font = "12px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillText(bc ? "assembly finished" : "press Step", EX0 + 1.5 * EC, EY0 + 1.5 * EC);
+    }
+
+    // ---- global matrix ----
+    c.font = "bold 13px system-ui, sans-serif"; c.fillStyle = "#1d2330"; c.textAlign = "center"; c.textBaseline = "bottom";
+    c.fillText("global K (" + NN + " × " + NN + ")", KX0 + NN * KC / 2, KY0 - 18);
+    c.font = "11px system-ui, sans-serif"; c.fillStyle = "#4b5468";
+    for (let i = 0; i < NN; i++) {
+      c.textAlign = "center"; c.textBaseline = "bottom"; c.fillText(String(i), KX0 + (i + 0.5) * KC, KY0 - 3);
+      c.textAlign = "right"; c.textBaseline = "middle"; c.fillText(String(i), KX0 - 6, KY0 + (i + 0.5) * KC);
+    }
+    for (let i = 0; i < NN; i++) for (let j = 0; j < NN; j++) {
+      const x = KX0 + j * KC, y = KY0 + i * KC;
+      c.fillStyle = CNT[i][j] ? colour(K[i][j]) : "#fff";
+      c.fillRect(x, y, KC, KC);
+      c.strokeStyle = "#ebe8e0"; c.lineWidth = 1; c.strokeRect(x + 0.5, y + 0.5, KC - 1, KC - 1);
+      if (CNT[i][j]) {
+        c.fillStyle = "#1d2330"; c.font = "11px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+        c.fillText(K[i][j].toFixed(2), x + KC / 2, y + KC / 2 + 2);
+        if (CNT[i][j] > 1) {
+          c.fillStyle = "#4b5468"; c.font = "9px system-ui, sans-serif"; c.textAlign = "right"; c.textBaseline = "top";
+          c.fillText("×" + CNT[i][j], x + KC - 3, y + 2);
+        }
+      }
+      if (flash[i][j] > 0.01) {
+        c.strokeStyle = "rgba(70,82,201," + flash[i][j].toFixed(3) + ")"; c.lineWidth = 3;
+        c.strokeRect(x + 1.5, y + 1.5, KC - 3, KC - 3);
+      }
+      if (bc && (i !== FREE || j !== FREE)) { c.fillStyle = "rgba(200,204,214,0.72)"; c.fillRect(x, y, KC, KC); }
+    }
+    if (bc) { c.strokeStyle = "#2e9a4f"; c.lineWidth = 3; c.strokeRect(KX0 + FREE * KC, KY0 + FREE * KC, KC, KC); }
+    c.strokeStyle = "#8a92a3"; c.lineWidth = 1; c.strokeRect(KX0, KY0, NN * KC, NN * KC);
+    c.fillStyle = "#8a92a3"; c.font = "10px system-ui, sans-serif"; c.textAlign = "left"; c.textBaseline = "top";
+    c.fillText("×n = number of element contributions summed in that entry", KX0, KY0 + NN * KC + 8);
+
+    // ---- readout ----
+    let txt;
+    if (ne === 0) txt = "K starts as all zeros. Each element adds a 3×3 block at rows/columns = its three node numbers.";
+    else if (!bc) {
+      const el = ELEMS[ne - 1];
+      txt = "element e" + (ne - 1) + " has nodes (" + el.join(", ") + "): its 9 entries were added to K at rows/cols {" + el.join(", ") + "}.\n" +
+        "K[4][4] now holds " + CNT[FREE][FREE] + " contribution(s) — node 4 belongs to 6 elements.";
+      if (ne === NE) {
+        let sym = 0, rs = 0;
+        for (let i = 0; i < NN; i++) { let s = 0; for (let j = 0; j < NN; j++) { s += K[i][j]; sym = Math.max(sym, Math.abs(K[i][j] - K[j][i])); } rs = Math.max(rs, Math.abs(s)); }
+        txt += "\nAssembly complete. max|K − Kᵀ| = " + sym.toExponential(1) + " (symmetric),  max |row sum| = " + rs.toExponential(1) +
+          " → K is singular (a constant u stores no energy). Next step: Dirichlet BCs.";
+      }
+    } else {
+      txt = "Dirichlet BC u = 0 on boundary nodes 0,1,2,3,5,6,7: their rows and columns are removed (grey).\n" +
+        "What remains is the 1×1 system  K₄₄ u₄ = F₄  with K₄₄ = " + K[FREE][FREE].toFixed(4) + " > 0 → solvable.";
+    }
+    ro.textContent = txt;
+  }
+
+  function loop(ts) {
+    raf = 0;
+    const dt = tprev ? Math.min(0.1, (ts - tprev) / 1000) : 0;
+    tprev = ts;
+    let any = false;
+    for (let i = 0; i < NN; i++) for (let j = 0; j < NN; j++) if (flash[i][j] > 0) { flash[i][j] = Math.max(0, flash[i][j] - dt * 1.4); any = true; }
+    if (playing && ts - last > 1100) { last = ts; step(); any = true; }
+    draw();
+    if ((playing || any) && visible) { if (!raf) raf = requestAnimationFrame(loop); }
+    else if (!raf) tprev = 0;
+  }
+  function kick() { if (visible && !raf) raf = requestAnimationFrame(loop); }
+  bPlay.addEventListener("click", function () {
+    if (!playing && bc) init();
+    playing = !playing; bPlay.textContent = playing ? "Pause" : "Play"; last = 0; kick();
+  });
+  bStep.addEventListener("click", function () { step(); draw(); });
+  bReset.addEventListener("click", function () { init(); playing = false; bPlay.textContent = "Play"; draw(); });
+  Site.whenVisible(document.getElementById("asm"), function () { visible = true; kick(); }, function () { visible = false; });
+  init(); draw();
+})();
+</script>
+</body>
+</html>

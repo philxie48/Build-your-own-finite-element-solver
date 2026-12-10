@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atomistic simulation (MD &amp; Monte Carlo) — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  #pbc-svg { width: 100%; height: auto; display: block; }
+  .md-row { display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 820px) { .md-row { grid-template-columns: 1fr; } }
+  .ising-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 820px) { .ising-row { grid-template-columns: 1fr; } }
+  #ising-canvas { image-rendering: pixelated; }
+  .btn.on { background: var(--c-atom); border-color: var(--c-atom); color: #fff; }
+  details { margin: .5em 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .key { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin: 0 4px 0 10px; border-radius: 2px; }
+</style>
+</head>
+<body data-root="../" data-page="atomistic">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-atom)">Level 2 · Atomistic</div>
+  <h1>Atoms as particles: molecular dynamics and Monte Carlo</h1>
+  <p class="lede">Forget the electrons: treat every atom as a classical particle that feels a force from its neighbours. Then
+    simply integrate Newton's laws — that is <b>molecular dynamics (MD)</b>. Or skip the dynamics and sample likely configurations
+    with random moves — that is <b>Monte Carlo (MC)</b>. Both turn a recipe for interatomic forces (fitted to
+    <a href="electronic.html">DFT</a>) into temperatures, pressures, diffusion and phase transitions.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#newton">Newton's equations and the potential</a></li>
+    <li><a href="#pbc">Cut-offs and periodic boundaries</a></li>
+    <li><a href="#verlet">Velocity-Verlet integration</a></li>
+    <li><a href="#thermo">Time step, thermostats, ensembles</a></li>
+    <li><a href="#md-demo">Live MD: gas → liquid → crystal</a></li>
+    <li><a href="#mc">Metropolis Monte Carlo: the Ising model</a></li>
+    <li><a href="#kmc">Kinetic Monte Carlo</a></li>
+    <li><a href="#passes">What this level passes up</a></li>
+    <li><a href="#software">Software</a></li>
+    <li><a href="#limits">Limitations</a></li>
+    <li><a href="#check">Check yourself</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="newton">1. Newton's equations and the interatomic potential</h2>
+  <p>For $N$ atoms with positions $\mathbf r_i$ and masses $m_i$, everything follows from one scalar function, the potential energy
+    $U(\mathbf r_1,\dots,\mathbf r_N)$:</p>
+  $$m_i\,\ddot{\mathbf r}_i = \mathbf F_i = -\nabla_{\mathbf r_i} U(\mathbf r_1,\dots,\mathbf r_N), \qquad i = 1,\dots,N.$$
+  <p>The simplest realistic $U$ is a sum over pairs. The classic <b>Lennard-Jones</b> potential describes noble gases (argon:
+    $\varepsilon \approx 10.3$ meV, $\sigma \approx 3.4$ Å) and is the “hydrogen atom” of MD:</p>
+  $$U_{\text{LJ}}(r) = 4\varepsilon\left[\left(\frac{\sigma}{r}\right)^{12} - \left(\frac{\sigma}{r}\right)^{6}\right],\qquad
+    F(r) = -\frac{dU}{dr} = \frac{24\varepsilon}{r}\left[2\left(\frac{\sigma}{r}\right)^{12} - \left(\frac{\sigma}{r}\right)^{6}\right].$$
+  <p>The $r^{-12}$ term is Pauli repulsion when electron clouds overlap; the $r^{-6}$ term is the van der Waals attraction.
+    The minimum sits at $r_{\min} = 2^{1/6}\sigma \approx 1.12\,\sigma$ with depth $-\varepsilon$.</p>
+
+  <div class="widget" id="lj">
+    <p class="widget-title">The Lennard-Jones potential and its force</p>
+    <p class="widget-sub">Move the mouse over the plot to read off U and F. Change ε (well depth), σ (atom size) and the cut-off.
+      Positive force = repulsion.</p>
+    <canvas id="lj-canvas" class="light"></canvas>
+    <div class="controls">
+      <label>ε (meV) <input type="range" id="lj-eps" min="3" max="20" step="0.1" value="10.3"><output id="lj-eps-out"></output></label>
+      <label>σ (Å) <input type="range" id="lj-sig" min="2.5" max="4.2" step="0.01" value="3.4"><output id="lj-sig-out"></output></label>
+      <label><span>cut-off r<sub>c</sub>/σ</span> <input type="range" id="lj-rc" min="1.5" max="3.5" step="0.05" value="2.5"><output id="lj-rc-out"></output></label>
+    </div>
+    <div class="readout" id="lj-readout"></div>
+  </div>
+
+  <p>Real materials need richer potentials: <b>EAM</b> and MEAM for metals (the energy of an atom depends on the local electron
+    density from its neighbours), <b>Tersoff</b>/Stillinger–Weber for covalent bonds (angle-dependent), CHARMM/AMBER force fields
+    for molecules, ReaxFF for chemistry, and increasingly <b>machine-learned potentials</b> trained on DFT data.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="pbc">2. Cut-offs, neighbour lists and periodic boundaries</h2>
+  <p>Two tricks make MD affordable:</p>
+  <div class="grid grid-2">
+    <div class="card"><h3>Cut-off radius</h3>
+      <p>Interactions beyond $r_c$ (typically $2.5\sigma$ for LJ) are ignored. Shifting the potential, $U(r) - U(r_c)$, removes
+        the jump at $r_c$ so energy is conserved. Combined with <b>cell lists</b> or <b>Verlet neighbour lists</b>, the cost drops
+        from $O(N^2)$ to $O(N)$.</p></div>
+    <div class="card"><h3>Periodic boundary conditions</h3>
+      <p>A few thousand atoms would be mostly surface. Instead the box is surrounded by copies of itself: an atom leaving
+        on the right re-enters on the left, and each pair interacts through its <b>nearest image</b>
+        ($\Delta x \leftarrow \Delta x - L\,\mathrm{round}(\Delta x/L)$). The box must be larger than $2r_c$.</p></div>
+  </div>
+  <figure>
+    <div class="card" style="padding:8px;max-width:620px;margin:0 auto"><svg id="pbc-svg" viewBox="0 0 600 330" role="img" aria-label="Periodic boundary conditions"></svg></div>
+    <figcaption>Periodic boundary conditions: the simulation box (centre, bold) and its images. The dashed circle is the cut-off
+      around one atom; it reaches into the neighbouring images. The arrow shows an atom leaving through the right face and its
+      image entering from the left.</figcaption>
+  </figure>
+
+  <!-- ===================================================================== -->
+  <h2 id="verlet">3. Integrating in time: velocity-Verlet</h2>
+  <p>Newton's equations are a huge system of ODEs. MD codes almost always use the <b>velocity-Verlet</b> scheme: second-order
+    accurate, time-reversible and <em>symplectic</em> — it does not conserve energy exactly, but the energy error stays bounded
+    instead of drifting, even over millions of steps.</p>
+  <ol class="steps">
+    <li><strong>Half kick</strong>$\mathbf v_i \leftarrow \mathbf v_i + \tfrac{\Delta t}{2m_i}\mathbf F_i(t)$</li>
+    <li><strong>Drift</strong>$\mathbf r_i \leftarrow \mathbf r_i + \Delta t\,\mathbf v_i$, then wrap positions back into the periodic box.</li>
+    <li><strong>New forces</strong>Compute $\mathbf F_i(t+\Delta t) = -\nabla_i U$ from the new positions — this is >90% of the cost.</li>
+    <li><strong>Half kick</strong>$\mathbf v_i \leftarrow \mathbf v_i + \tfrac{\Delta t}{2m_i}\mathbf F_i(t+\Delta t)$</li>
+    <li><strong>Thermostat &amp; measure</strong>Optionally rescale velocities; record energy, temperature, positions. Repeat.</li>
+  </ol>
+<pre><code>for step in range(n_steps):
+    v += 0.5 * dt * F / m          # half kick
+    x += dt * v                     # drift
+    x -= L * floor(x / L)           # periodic wrap
+    F = compute_forces(x)           # pair loop with minimum image + cut-off
+    v += 0.5 * dt * F / m          # half kick
+    T = sum(m * v**2) / (dof * kB)  # instantaneous temperature</code></pre>
+
+  <!-- ===================================================================== -->
+  <h2 id="thermo">4. Time step, thermostats and ensembles</h2>
+  <p>The time step must resolve the fastest motion: roughly 1/20 of the shortest vibration period. Bonds to hydrogen vibrate with a
+    ~10 fs period, so <b>$\Delta t \approx 1$ fs</b> is standard (metals tolerate 2–5 fs). One nanosecond is therefore a
+    million steps — the main reason MD rarely reaches beyond microseconds.</p>
+  <p>Temperature is measured from the kinetic energy through equipartition: $\tfrac12 N_f k_B T = \sum_i \tfrac12 m_i v_i^2$, with $N_f$
+    the number of degrees of freedom. Which quantities are held fixed defines the <b>ensemble</b>:</p>
+  <table>
+    <tr><th>Ensemble</th><th>Fixed</th><th>How</th><th>Use</th></tr>
+    <tr><td><b>NVE</b> (microcanonical)</td><td>atoms, volume, energy</td><td>plain velocity-Verlet</td><td>checking energy conservation; dynamics without artefacts</td></tr>
+    <tr><td><b>NVT</b> (canonical)</td><td>atoms, volume, temperature</td><td>thermostat: velocity rescaling, Berendsen, Nosé–Hoover, Langevin, Bussi</td><td>most simulations at a given temperature</td></tr>
+    <tr><td><b>NPT</b> (isothermal–isobaric)</td><td>atoms, pressure, temperature</td><td>thermostat + barostat (box size changes)</td><td>thermal expansion, phase transitions, densities</td></tr>
+  </table>
+  <p>The <b>Berendsen</b> thermostat used in the demo scales all velocities each step by
+    $\lambda = \sqrt{1 + \tfrac{\Delta t}{\tau}\big(\tfrac{T_0}{T}-1\big)}$, pulling $T$ toward $T_0$ with relaxation time $\tau$.</p>
+  <div class="callout warn"><p><b>Careful:</b> Berendsen relaxes the temperature quickly and robustly, which is why it is popular for
+    equilibration, but it does <em>not</em> produce the correct canonical fluctuations. For production NVT runs use Nosé–Hoover,
+    Langevin or the Bussi (stochastic velocity rescaling) thermostat.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="md-demo">5. Live molecular dynamics: gas → liquid → crystal</h2>
+  <div class="widget" id="md">
+    <p class="widget-title">2D Lennard-Jones molecular dynamics (160 atoms, periodic box)</p>
+    <p class="widget-sub">Reduced units (σ = ε = m = k<sub>B</sub> = 1). Lower the temperature slowly: above T ≈ 0.6 a gas, around
+      0.45 liquid droplets condense, below ≈ 0.35 the droplets freeze into hexagonal crystals. Colour = speed. Switch to NVE to see
+      how well velocity-Verlet conserves energy.</p>
+    <div class="md-row">
+      <canvas id="md-canvas" class="light"></canvas>
+      <canvas id="md-plot" class="light"></canvas>
+    </div>
+    <div class="controls">
+      <label>target T <input type="range" id="md-T" min="0.05" max="2" step="0.01" value="1.0"><output id="md-T-out"></output></label>
+      <label>steps / frame <input type="range" id="md-speed" min="1" max="20" step="1" value="10"><output id="md-speed-out"></output></label>
+      <button class="btn primary" id="md-run">Pause</button>
+      <button class="btn" id="md-quench">Quench (T → 0.05)</button>
+      <button class="btn" id="md-ens">Ensemble: NVT (Berendsen)</button>
+      <button class="btn" id="md-msd">Restart MSD</button>
+      <button class="btn" id="md-reset">Reset</button>
+    </div>
+    <div class="readout" id="md-readout"></div>
+  </div>
+  <div class="callout idea"><p><b>Try this.</b> (1) Heat to T = 2, switch to NVE and watch the total energy: it fluctuates by a tiny
+    fraction but does not drift. (2) Quench from T = 1: many small crystallites with defects and grain boundaries appear — a
+    polycrystal. Cooling slowly (step the slider down) gives fewer, larger crystals. (3) Compare the MSD slope in the gas and
+    in the crystal: diffusion almost stops when the solid forms.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="mc">6. Metropolis Monte Carlo: sampling instead of dynamics</h2>
+  <p>If we only need equilibrium averages, we don't have to follow real trajectories. Statistical mechanics says a configuration
+    $s$ appears with probability $\propto e^{-E(s)/k_BT}$. The <b>Metropolis algorithm</b> builds a random walk through
+    configurations that visits them with exactly these probabilities:</p>
+  <ol class="steps">
+    <li><strong>Propose</strong>a small random change (move one atom, flip one spin).</li>
+    <li><strong>Compute</strong>the energy change $\Delta E$ — usually local and cheap.</li>
+    <li><strong>Accept</strong>with probability $\min\!\big(1,\, e^{-\Delta E/k_BT}\big)$: downhill moves always, uphill moves sometimes.</li>
+    <li><strong>Repeat</strong>; one <em>sweep</em> = one attempted move per site. Average properties over many sweeps.</li>
+  </ol>
+  <p>The classic test case is the <b>2D Ising model</b> of a magnet: spins $s_i = \pm1$ on a square lattice with energy
+    $E = -J\sum_{\langle ij\rangle} s_i s_j$. Onsager solved it exactly in 1944: it orders spontaneously below
+    $T_c = 2/\ln(1+\sqrt2) \approx 2.269\,J/k_B$.</p>
+
+  <div class="widget" id="ising">
+    <p class="widget-title">Metropolis Monte Carlo: 2D Ising model (100 × 100 spins)</p>
+    <p class="widget-sub">Set T below 2.269 and watch domains of up (gold) and down (blue) spins grow; above T<sub>c</sub> they
+      dissolve into noise. Near T<sub>c</sub> the domains have all sizes (critical fluctuations).</p>
+    <div class="ising-row">
+      <canvas id="ising-canvas"></canvas>
+      <canvas id="ising-plot" class="light"></canvas>
+    </div>
+    <div class="controls">
+      <label><span>T (J/k<sub>B</sub>)</span> <input type="range" id="ising-T" min="0.5" max="4" step="0.01" value="2.0"><output id="ising-T-out"></output></label>
+      <label>sweeps / frame <input type="range" id="ising-speed" min="1" max="20" step="1" value="3"><output id="ising-speed-out"></output></label>
+      <button class="btn primary" id="ising-run">Pause</button>
+      <button class="btn" id="ising-rand">Random start (hot)</button>
+      <button class="btn" id="ising-up">All up (cold)</button>
+    </div>
+    <div class="readout" id="ising-readout"></div>
+  </div>
+  <p>Monte Carlo is not limited to spins: atomic MC with swap moves equilibrates alloy ordering, grand-canonical MC computes gas
+    adsorption, and the same Ising-type lattice models describe alloys (occupied/unoccupied, A/B atoms) with parameters from DFT
+    cluster expansions.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="kmc">7. Kinetic Monte Carlo: reaching seconds</h2>
+  <p>Atoms in a solid spend almost all their time vibrating in a lattice site; a diffusive hop happens perhaps once per
+    10⁹ vibrations. MD wastes its effort on the vibrations. <b>Kinetic Monte Carlo (KMC)</b> skips them and simulates only the rare
+    events, each with a rate from transition-state theory:</p>
+  $$r_i = \nu_0\,\exp\!\left(-\frac{E_{a,i}}{k_BT}\right), \qquad \nu_0 \sim 10^{12}\text{–}10^{13}\ \text{s}^{-1}.$$
+  <ol class="steps">
+    <li><strong>List events</strong>All possible hops/reactions $i$ from the current state, with rates $r_i$ (barriers $E_a$ from DFT nudged-elastic-band calculations).</li>
+    <li><strong>Pick one</strong>Choose event $j$ with probability $r_j/R$, where $R = \sum_i r_i$.</li>
+    <li><strong>Execute</strong>Move the atom; update the rates of events nearby.</li>
+    <li><strong>Advance the clock</strong>$\Delta t = -\ln(u)/R$ with $u$ uniform in $(0,1]$ — real physical time, which can reach seconds or hours.</li>
+  </ol>
+
+  <!-- ===================================================================== -->
+  <h2 id="passes">8. What this level passes to the next level</h2>
+  <div class="grid grid-3">
+    <div class="card"><h3>Diffusion coefficients</h3><p>From the mean-squared displacement (Einstein relation):
+      $\langle|\mathbf r(t)-\mathbf r(0)|^2\rangle \to 2d\,D\,t$ in $d$ dimensions. With $D(T)$ at several temperatures:
+      activation energy $Q$ and prefactor $D_0$ via Arrhenius.</p></div>
+    <div class="card"><h3>Interface energies &amp; mobilities</h3><p>Grain-boundary and solid–liquid interface energies $\gamma$,
+      and how fast boundaries move under a driving force (mobility $M$) — exactly the parameters of phase-field models.</p></div>
+    <div class="card"><h3>Finite-temperature properties</h3><p>Elastic constants and thermal expansion at temperature,
+      thermal conductivity (Green–Kubo), melting points, defect formation/migration energetics, dislocation mobility.</p></div>
+  </div>
+  <div class="flow">
+    <span class="node" style="border-color:var(--c-atom)">MD / MC / KMC</span><span class="arrow">→</span>
+    <span class="node">$D$, $\gamma$, $M$, $C_{ij}(T)$, defect energies</span><span class="arrow">→</span>
+    <span class="node" style="border-color:var(--c-meso)"><a href="mesoscale.html">phase-field parameters (mesoscale)</a></span>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="software">9. Typical software</h2>
+  <p><span class="tag atom">MD</span> LAMMPS · GROMACS · NAMD · AMBER · OpenMM · HOOMD-blue · DL_POLY<br>
+     <span class="tag atom">Monte Carlo / KMC</span> SPPARKS · RASPA · kmos · Zacros · CASM (cluster expansion)<br>
+     <span class="tag ghost">potentials &amp; analysis</span> OpenKIM · NIST Interatomic Potentials Repository · OVITO · MDAnalysis · ASE</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="limits">10. Limitations</h2>
+  <ul>
+    <li><b>The potential is everything:</b> MD is only as good as $U$. A potential fitted to bulk properties may fail for surfaces,
+      cracks or chemistry it never saw.</li>
+    <li><b>Time scale:</b> femtosecond steps limit plain MD to nanoseconds–microseconds; rare events (diffusion in solids,
+      creep, precipitation) need KMC, accelerated MD or enhanced sampling.</li>
+    <li><b>Length scale:</b> even billions of atoms are only a cube of ~0.3 µm.</li>
+    <li><b>Classical nuclei:</b> no zero-point motion or quantum tunnelling of light atoms (hydrogen) and no electrons — so no
+      electrical conduction or bond breaking unless the potential is reactive.</li>
+    <li><b>Extreme rates:</b> simulated quenches and strain rates (10⁸–10¹⁰ s⁻¹) are far faster than experiments.</li>
+  </ul>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">11. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>Why does velocity-Verlet conserve energy so well, while forward Euler does not?</summary>
+      <p>Velocity-Verlet is symplectic and time-reversible: it exactly conserves a “shadow” Hamiltonian close to the true one, so
+        the energy error oscillates but stays bounded. Forward Euler is neither and its energy grows steadily.</p></details>
+    <details><summary>What happens if you choose a time step that is too large?</summary>
+      <p>Atoms overlap deeply in one step, the $r^{-12}$ repulsion produces enormous forces, and the energy explodes. A drift of
+        total energy in NVE is the standard symptom.</p></details>
+    <details><summary>In Metropolis MC, why accept some uphill moves?</summary>
+      <p>Accepting uphill moves with probability $e^{-\Delta E/k_BT}$ is what makes the walk sample the Boltzmann distribution
+        (detailed balance). Rejecting all uphill moves would only find a local energy minimum (a quench).</p></details>
+    <details><summary>Your MSD in 3D grows as 6.0 × 10⁻³ nm²/ps at long times. What is D?</summary>
+      <p>$\langle r^2\rangle = 6Dt$ in 3D, so $D = 10^{-3}$ nm²/ps $= 10^{-9}$ m²/s (a typical liquid).</p></details>
+    <details><summary>Why can KMC reach seconds when MD cannot?</summary>
+      <p>KMC jumps directly from one rare event to the next, with the clock advanced by the expected waiting time $1/R$;
+        it never simulates the ~10⁹ vibrations between hops.</p></details>
+  </div>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* ===================== Lennard-Jones plot ===================== */
+(function () {
+  const canvas = document.getElementById("lj-canvas");
+  if (!canvas) return;
+  const CW = 760, CH = 340;
+  const ctx = Site.setupCanvas(canvas, CW, CH);
+  const epsIn = document.getElementById("lj-eps"), sigIn = document.getElementById("lj-sig"), rcIn = document.getElementById("lj-rc");
+  const readout = document.getElementById("lj-readout");
+  let eps = 10.3, sig = 3.4, rcf = 2.5, hoverR = null;
+  const RMIN = 2, RMAX = 11, ULO = -25, UHI = 30;     // plot window: r in Å; U in meV and F in meV/Å share the axis
+  const L = 56, R = 20, T = 16, B = 40;
+  const X = r => L + (r - RMIN) / (RMAX - RMIN) * (CW - L - R);
+  const Xinv = px => RMIN + (px - L) / (CW - L - R) * (RMAX - RMIN);
+  const Y = v => T + (UHI - v) / (UHI - ULO) * (CH - T - B);
+  const U = r => { const s6 = Math.pow(sig / r, 6); return 4 * eps * (s6 * s6 - s6); };
+  const F = r => { const s6 = Math.pow(sig / r, 6); return 24 * eps / r * (2 * s6 * s6 - s6); };
+
+  function curve(fn, color, width, dash, rEnd) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(L, T, CW - L - R, CH - T - B); ctx.clip();
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []);
+    ctx.beginPath();
+    let started = false;
+    const r1 = Math.min(rEnd || RMAX, RMAX);
+    for (let i = 0; i <= 600; i++) {
+      const r = RMIN + i / 600 * (r1 - RMIN);
+      const v = Math.max(ULO - 50, Math.min(UHI + 50, fn(r)));
+      if (!started) { ctx.moveTo(X(r), Y(v)); started = true; } else ctx.lineTo(X(r), Y(v));
+    }
+    ctx.stroke(); ctx.restore();
+  }
+  function draw() {
+    ctx.clearRect(0, 0, CW, CH);
+    const rc = rcf * sig;
+    // grid
+    ctx.font = "11px sans-serif"; ctx.lineWidth = 1;
+    for (let v = -20; v <= 30; v += 10) {
+      ctx.strokeStyle = v === 0 ? "#9aa1b0" : "#eeeae1"; ctx.beginPath(); ctx.moveTo(L, Y(v)); ctx.lineTo(CW - R, Y(v)); ctx.stroke();
+      ctx.fillStyle = "#4b5468"; ctx.textAlign = "right"; ctx.fillText(String(v), L - 6, Y(v) + 4);
+    }
+    for (let r = 2; r <= 11; r++) { ctx.fillStyle = "#4b5468"; ctx.textAlign = "center"; ctx.fillText(String(r), X(r), CH - B + 15); }
+    ctx.fillText("distance r (Å)", (L + CW - R) / 2, CH - 6);
+    ctx.save(); ctx.translate(13, (T + CH - B) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText("U (meV)  ·  F (meV/Å)", 0, 0); ctx.restore();
+    // cut-off region
+    if (rc < RMAX) {
+      ctx.fillStyle = "rgba(47,109,181,.07)"; ctx.fillRect(X(rc), T, CW - R - X(rc), CH - T - B);
+      ctx.strokeStyle = "#2f6db5"; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(X(rc), T); ctx.lineTo(X(rc), CH - B); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = "#2f6db5"; ctx.textAlign = "left"; ctx.fillText("r > r_c: ignored", X(rc) + 5, T + 14);
+    }
+    // curves
+    const Uc = U(rc);
+    curve(r => F(r), "#c4532f", 2);
+    curve(r => U(r), "#2f6db5", 2.6);
+    curve(r => U(r) - Uc, "#2e9a4f", 1.8, [6, 4], rc);
+    // markers: sigma, r_min, -eps
+    const rmin = Math.pow(2, 1 / 6) * sig;
+    ctx.fillStyle = "#1d2330"; ctx.strokeStyle = "#1d2330";
+    ctx.beginPath(); ctx.arc(X(sig), Y(0), 4, 0, 2 * Math.PI); ctx.fill();
+    ctx.textAlign = "left"; ctx.fillText("σ (U = 0)", X(sig) + 6, Y(0) - 6);
+    ctx.beginPath(); ctx.arc(X(rmin), Y(-eps), 4, 0, 2 * Math.PI); ctx.fill();
+    ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(X(rmin), Y(0)); ctx.lineTo(X(rmin), Y(-eps)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(L, Y(-eps)); ctx.lineTo(X(rmin), Y(-eps)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillText("r_min = 2^(1/6) σ, U = −ε (F = 0)", X(rmin) + 8, Y(-eps) + 14);
+    // legend
+    const lg = [["U(r)", "#2f6db5"], ["F(r) = −dU/dr", "#c4532f"], ["shifted U(r) − U(r_c)", "#2e9a4f"]];
+    lg.forEach((it, k) => { const y = CH - B - 52 + k * 16; ctx.fillStyle = it[1]; ctx.fillRect(CW - R - 175, y - 4, 18, 3); ctx.fillStyle = "#1d2330"; ctx.fillText(it[0], CW - R - 150, y); });
+    // hover
+    if (hoverR !== null && hoverR > RMIN && hoverR < RMAX) {
+      ctx.strokeStyle = "rgba(29,35,48,.4)"; ctx.beginPath(); ctx.moveTo(X(hoverR), T); ctx.lineTo(X(hoverR), CH - B); ctx.stroke();
+      [[U(hoverR), "#2f6db5"], [F(hoverR), "#c4532f"]].forEach(p => { if (p[0] > ULO && p[0] < UHI) { ctx.fillStyle = p[1]; ctx.beginPath(); ctx.arc(X(hoverR), Y(p[0]), 4, 0, 2 * Math.PI); ctx.fill(); } });
+    }
+    // readout
+    let s = `r_min = ${rmin.toFixed(2)} Å · U(r_c) = ${Uc.toFixed(3)} meV (${(Uc / eps).toFixed(4)} ε — the jump removed by shifting)`;
+    if (hoverR !== null) s = `r = ${hoverR.toFixed(2)} Å : U = ${U(hoverR).toFixed(2)} meV, F = ${F(hoverR).toFixed(2)} meV/Å (${F(hoverR) > 0 ? "repulsive" : "attractive"}) · ` + s;
+    readout.textContent = s;
+  }
+  Site.bindRange(epsIn, document.getElementById("lj-eps-out"), v => v.toFixed(1), v => { eps = v; draw(); });
+  Site.bindRange(sigIn, document.getElementById("lj-sig-out"), v => v.toFixed(2), v => { sig = v; draw(); });
+  Site.bindRange(rcIn, document.getElementById("lj-rc-out"), v => v.toFixed(2), v => { rcf = v; draw(); });
+  canvas.addEventListener("mousemove", e => { const r = canvas.getBoundingClientRect(); hoverR = Xinv((e.clientX - r.left) / r.width * CW); draw(); });
+  canvas.addEventListener("mouseleave", () => { hoverR = null; draw(); });
+  draw();
+})();
+
+/* ===================== Periodic boundary SVG ===================== */
+(function () {
+  const svg = document.getElementById("pbc-svg");
+  if (!svg) return;
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, a, parent) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); (parent || svg).appendChild(e); return e; };
+  const S = 100, OX = 150, OY = 15;           // box size and origin of the 3x3 tiling
+  const atoms = [[0.2, 0.25], [0.55, 0.15], [0.8, 0.45], [0.35, 0.6], [0.65, 0.78], [0.12, 0.85], [0.93, 0.7]];
+  const cols = ["#2f6db5", "#d9822b", "#2e9a4f", "#7b4bc4", "#c4532f", "#138a8a", "#b5179e"];
+  const defs = el("defs", {});
+  const m = el("marker", { id: "pbc-arr", viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto" }, defs);
+  el("path", { d: "M0,0 L10,5 L0,10 z", fill: "#1d2330" }, m);
+  for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+    const centre = a === 1 && b === 1;
+    const x0 = OX + a * S, y0 = OY + b * S;
+    el("rect", { x: x0, y: y0, width: S, height: S, fill: centre ? "#fff" : "#f6f4ef", stroke: centre ? "#1d2330" : "#cfcabe", "stroke-width": centre ? 2.5 : 1 });
+    atoms.forEach((p, k) => el("circle", { cx: x0 + p[0] * S, cy: y0 + p[1] * S, r: 7, fill: cols[k], "fill-opacity": centre ? 1 : 0.35 }));
+  }
+  // cut-off circle around atom 2 (near the right face) of the central box
+  const c = atoms[2];
+  el("circle", { cx: OX + S + c[0] * S, cy: OY + S + c[1] * S, r: 42, fill: "none", stroke: "#2e9a4f", "stroke-width": 1.8, "stroke-dasharray": "5 4" });
+  let t = el("text", { x: OX + S + c[0] * S + 30, y: OY + S + c[1] * S - 36, "font-size": 12, fill: "#2e9a4f" }); t.textContent = "r_c";
+  // atom 6 leaving to the right; image entering from the left
+  const p = atoms[6];
+  el("path", { d: `M ${OX + S + p[0] * S + 8} ${OY + S + p[1] * S} l 30 0`, stroke: "#1d2330", "stroke-width": 2, "marker-end": "url(#pbc-arr)" });
+  el("path", { d: `M ${OX + S - 30} ${OY + S + p[1] * S} l 30 0`, stroke: "#1d2330", "stroke-width": 2, "marker-end": "url(#pbc-arr)", "stroke-dasharray": "4 3" });
+  t = el("text", { x: OX + 3 * S + 10, y: OY + 1.5 * S, "font-size": 12, fill: "#4b5468" }); t.textContent = "images of";
+  t = el("text", { x: OX + 3 * S + 10, y: OY + 1.5 * S + 15, "font-size": 12, fill: "#4b5468" }); t.textContent = "the box";
+  t = el("text", { x: OX + 1.5 * S, y: OY + 3 * S + 14, "font-size": 12, fill: "#1d2330", "text-anchor": "middle", "font-weight": 600 }); t.textContent = "simulation box = centre tile";
+})();
+
+/* ===================== Lennard-Jones molecular dynamics ===================== */
+(function () {
+  const canvas = document.getElementById("md-canvas"), plot = document.getElementById("md-plot");
+  if (!canvas || !plot) return;
+  const BW = 440, PW = 400, PH = 440;
+  const ctx = Site.setupCanvas(canvas, BW, BW);
+  const pctx = Site.setupCanvas(plot, PW, PH);
+
+  const N = 160, RHO = 0.45, Lb = Math.sqrt(N / RHO);
+  const RC = 2.5, RC2 = RC * RC, ECUT = 4 * (Math.pow(RC, -12) - Math.pow(RC, -6));
+  const DT = 0.005, TAU = 0.1, NF = 2 * N - 2;
+  const x = new Float64Array(N), y = new Float64Array(N), vx = new Float64Array(N), vy = new Float64Array(N);
+  const fx = new Float64Array(N), fy = new Float64Array(N);
+  const ux = new Float64Array(N), uy = new Float64Array(N), ux0 = new Float64Array(N), uy0 = new Float64Array(N);
+  let pe = 0, time = 0, tMSD = 0, Ttarget = 1.0, nvt = true, E0 = null, steps = 10;
+  const HMAX = 400;
+  let hist = [], msdHist = [];          // {t, ke, pe, T} per frame; {t, msd}
+  let running = true, visible = false, raf = 0, note = "";
+
+  const Tin = document.getElementById("md-T"), Tout = document.getElementById("md-T-out");
+  const runBtn = document.getElementById("md-run"), ensBtn = document.getElementById("md-ens");
+  const readout = document.getElementById("md-readout");
+
+  function gauss() { let u = 0, v = 0; while (u === 0) u = Math.random(); while (v === 0) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+
+  function forces() {
+    fx.fill(0); fy.fill(0); pe = 0;
+    const half = 0.5 * Lb;
+    for (let i = 0; i < N - 1; i++) {
+      const xi = x[i], yi = y[i];
+      let fxi = 0, fyi = 0;
+      for (let j = i + 1; j < N; j++) {
+        let dx = xi - x[j], dy = yi - y[j];
+        if (dx > half) dx -= Lb; else if (dx < -half) dx += Lb;     // minimum image
+        if (dy > half) dy -= Lb; else if (dy < -half) dy += Lb;
+        let r2 = dx * dx + dy * dy;
+        if (r2 >= RC2) continue;
+        if (r2 < 0.4) r2 = 0.4;                                     // safety cap against overlaps
+        const ir2 = 1 / r2, ir6 = ir2 * ir2 * ir2;
+        const ff = 48 * ir2 * ir6 * (ir6 - 0.5);                    // F/r
+        fxi += ff * dx; fyi += ff * dy;
+        fx[j] -= ff * dx; fy[j] -= ff * dy;
+        pe += 4 * ir6 * (ir6 - 1) - ECUT;
+      }
+      fx[i] += fxi; fy[i] += fyi;
+    }
+  }
+  function kinetic() { let k = 0; for (let i = 0; i < N; i++) k += vx[i] * vx[i] + vy[i] * vy[i]; return 0.5 * k; }
+
+  function init() {
+    const nx = Math.ceil(Math.sqrt(N)), a = Lb / nx;
+    for (let i = 0; i < N; i++) {
+      x[i] = (i % nx + 0.5) * a; y[i] = (Math.floor(i / nx) + 0.5) * a;
+      vx[i] = gauss(); vy[i] = gauss();
+    }
+    let mx = 0, my = 0;
+    for (let i = 0; i < N; i++) { mx += vx[i]; my += vy[i]; }
+    mx /= N; my /= N;
+    for (let i = 0; i < N; i++) { vx[i] -= mx; vy[i] -= my; }
+    const s = Math.sqrt(Ttarget / (2 * kinetic() / NF));
+    for (let i = 0; i < N; i++) { vx[i] *= s; vy[i] *= s; ux[i] = x[i]; uy[i] = y[i]; }
+    forces();
+    time = 0; hist = []; E0 = nvt ? null : (kinetic() + pe) / N; note = "";
+    restartMSD();
+  }
+  function restartMSD() { ux0.set(ux); uy0.set(uy); tMSD = 0; msdHist = []; }
+
+  function step() {
+    const hdt = 0.5 * DT;
+    for (let i = 0; i < N; i++) {
+      vx[i] += hdt * fx[i]; vy[i] += hdt * fy[i];
+      const dx = DT * vx[i], dy = DT * vy[i];
+      x[i] += dx; y[i] += dy; ux[i] += dx; uy[i] += dy;
+      x[i] -= Lb * Math.floor(x[i] / Lb); y[i] -= Lb * Math.floor(y[i] / Lb);
+    }
+    forces();
+    for (let i = 0; i < N; i++) { vx[i] += hdt * fx[i]; vy[i] += hdt * fy[i]; }
+    if (nvt) {
+      const T = 2 * kinetic() / NF;
+      if (T > 0) {
+        let lam = Math.sqrt(Math.max(0, 1 + DT / TAU * (Ttarget / T - 1)));
+        lam = Math.min(1.1, Math.max(0.9, lam));
+        for (let i = 0; i < N; i++) { vx[i] *= lam; vy[i] *= lam; }
+      }
+    }
+    time += DT; tMSD += DT;
+  }
+
+  function healthy() {
+    for (let i = 0; i < N; i++) if (!isFinite(x[i]) || !isFinite(vx[i]) || !isFinite(vy[i])) return false;
+    return kinetic() / N < 1e3;
+  }
+
+  function frame() {
+    raf = 0;
+    if (!running || !visible) return;
+    for (let s = 0; s < steps; s++) step();
+    if (!healthy()) { init(); note = " · simulation blew up and was reset"; }
+    const ke = kinetic();
+    hist.push({ t: time, ke: ke / N, pe: pe / N, T: 2 * ke / NF });
+    if (hist.length > HMAX) hist.shift();
+    let msd = 0;
+    for (let i = 0; i < N; i++) { const dx = ux[i] - ux0[i], dy = uy[i] - uy0[i]; msd += dx * dx + dy * dy; }
+    msd /= N;
+    msdHist.push({ t: tMSD, msd });
+    if (msdHist.length > HMAX) msdHist = msdHist.filter((_, k) => k % 2 === 0);   // thin out, keep the origin
+    drawBox(); drawPlots(); report(msd);
+    raf = requestAnimationFrame(frame);
+  }
+  function play() { if (!raf && running && visible) raf = requestAnimationFrame(frame); }
+  function halt() { if (raf) cancelAnimationFrame(raf); raf = 0; }
+
+  function drawBox() {
+    const sc = BW / Lb;
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, BW, BW);
+    for (let i = 0; i < N; i++) {
+      const sp = Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i]);
+      const c = Site.colormap(Math.min(1, sp / 2.6));
+      ctx.fillStyle = `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+      const px = x[i] * sc, py = y[i] * sc, r = 0.5 * sc;
+      ctx.beginPath(); ctx.arc(px, py, r, 0, 2 * Math.PI); ctx.fill();
+      // draw periodic copies of atoms that straddle an edge
+      if (px < r) { ctx.beginPath(); ctx.arc(px + BW, py, r, 0, 2 * Math.PI); ctx.fill(); }
+      if (px > BW - r) { ctx.beginPath(); ctx.arc(px - BW, py, r, 0, 2 * Math.PI); ctx.fill(); }
+      if (py < r) { ctx.beginPath(); ctx.arc(px, py + BW, r, 0, 2 * Math.PI); ctx.fill(); }
+      if (py > BW - r) { ctx.beginPath(); ctx.arc(px, py - BW, r, 0, 2 * Math.PI); ctx.fill(); }
+    }
+    ctx.strokeStyle = "#cfcabe"; ctx.lineWidth = 1; ctx.strokeRect(0.5, 0.5, BW - 1, BW - 1);
+  }
+
+  function panel(y0, h, title, series, data, xkey, fixed) {
+    const L = 46, R = 10, T = y0 + 16, B = y0 + h - 18;
+    pctx.fillStyle = "#1d2330"; pctx.font = "bold 11px sans-serif"; pctx.textAlign = "left";
+    pctx.fillText(title, L, y0 + 11);
+    pctx.font = "10px sans-serif";
+    if (data.length < 2) { pctx.strokeStyle = "#e2ded4"; pctx.strokeRect(L, T, PW - L - R, B - T); return; }
+    let lo = Infinity, hi = -Infinity;
+    for (const d of data) for (const s of series) { const v = d[s.key]; if (isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+    if (fixed) { lo = Math.min(lo, fixed[0]); hi = Math.max(hi, fixed[1]); }
+    if (!(hi > lo)) { hi = lo + 1; }
+    const pad = 0.08 * (hi - lo); lo -= pad; hi += pad;
+    const t0 = data[0][xkey], t1 = Math.max(data[data.length - 1][xkey], t0 + 1e-9);
+    const X = t => L + (t - t0) / (t1 - t0) * (PW - L - R);
+    const Y = v => B - (v - lo) / (hi - lo) * (B - T);
+    pctx.strokeStyle = "#e2ded4"; pctx.lineWidth = 1; pctx.strokeRect(L, T, PW - L - R, B - T);
+    pctx.fillStyle = "#4b5468"; pctx.textAlign = "right";
+    pctx.fillText(hi.toFixed(2), L - 4, T + 8); pctx.fillText(lo.toFixed(2), L - 4, B);
+    pctx.textAlign = "center"; pctx.fillText("t = " + t0.toFixed(1) + " … " + t1.toFixed(1), (L + PW - R) / 2, B + 12);
+    for (const s of series) {
+      pctx.strokeStyle = s.color; pctx.lineWidth = s.width || 1.5; pctx.setLineDash(s.dash || []);
+      pctx.beginPath();
+      data.forEach((d, k) => { const px = X(d[xkey]), py = Y(d[s.key]); if (k === 0) pctx.moveTo(px, py); else pctx.lineTo(px, py); });
+      pctx.stroke(); pctx.setLineDash([]);
+    }
+    // legend
+    let lx = L + 4;
+    pctx.textAlign = "left";
+    for (const s of series) { pctx.fillStyle = s.color; pctx.fillRect(lx, T + 5, 12, 3); pctx.fillStyle = "#1d2330"; pctx.fillText(s.label, lx + 15, T + 10); lx += 22 + pctx.measureText(s.label).width; }
+  }
+  function drawPlots() {
+    pctx.clearRect(0, 0, PW, PH);
+    const tot = hist.map(d => ({ t: d.t, ke: d.ke, pe: d.pe, E: d.ke + d.pe, T: d.T, T0: Ttarget }));
+    panel(0, 170, "Energy per atom", [
+      { key: "ke", color: "#d9822b", label: "kinetic" },
+      { key: "pe", color: "#2f6db5", label: "potential" },
+      { key: "E", color: "#1d2330", label: "total", width: 2.2 }], tot, "t");
+    panel(170, 135, "Temperature", [
+      { key: "T", color: "#c4532f", label: "T(t)" },
+      { key: "T0", color: "#2e9a4f", label: "target", dash: [5, 4] }], tot, "t");
+    panel(305, 135, "Mean-squared displacement", [{ key: "msd", color: "#7b4bc4", label: "MSD (σ²)" }], msdHist, "t", [0, 0]);
+  }
+
+  function report(msd) {
+    const ke = kinetic(), E = (ke + pe) / N, T = 2 * ke / NF;
+    let s = `t = ${time.toFixed(2)} τ · T = ${T.toFixed(3)} (target ${Ttarget.toFixed(2)}) · E/N = ${E.toFixed(4)} · PE/N = ${(pe / N).toFixed(3)}`;
+    if (!nvt) {
+      if (E0 === null) E0 = E;
+      s += ` · NVE drift ΔE/|E₀| = ${(Math.abs(E0) > 1e-9 ? (E - E0) / Math.abs(E0) : E - E0).toExponential(2)}`;
+    } else s += " · NVT (Berendsen, τ = 0.1)";
+    if (tMSD > 0.5) s += ` · D ≈ MSD/(4t) = ${(msd / (4 * tMSD)).toFixed(4)} σ²/τ`;
+    readout.textContent = s + note;
+  }
+
+  Site.bindRange(Tin, Tout, v => v.toFixed(2), v => { Ttarget = v; });
+  Site.bindRange(document.getElementById("md-speed"), document.getElementById("md-speed-out"), v => String(v), v => { steps = v; });
+  runBtn.addEventListener("click", () => { running = !running; runBtn.textContent = running ? "Pause" : "Run"; if (running) play(); else halt(); });
+  document.getElementById("md-quench").addEventListener("click", () => {
+    Tin.value = 0.05; Tin.dispatchEvent(new Event("input"));
+    if (!nvt) ensBtn.click();
+  });
+  ensBtn.addEventListener("click", () => {
+    nvt = !nvt; E0 = null;
+    ensBtn.textContent = nvt ? "Ensemble: NVT (Berendsen)" : "Ensemble: NVE (no thermostat)";
+    ensBtn.classList.toggle("on", !nvt);
+  });
+  document.getElementById("md-msd").addEventListener("click", restartMSD);
+  document.getElementById("md-reset").addEventListener("click", () => { init(); drawBox(); drawPlots(); report(0); });
+
+  init(); drawBox(); drawPlots(); report(0);
+  Site.whenVisible(canvas, () => { visible = true; play(); }, () => { visible = false; halt(); });
+})();
+
+/* ===================== Ising model (Metropolis) ===================== */
+(function () {
+  const canvas = document.getElementById("ising-canvas"), plot = document.getElementById("ising-plot");
+  if (!canvas || !plot) return;
+  const S = 100, NN = S * S, CW = 400, PW = 400, PH = 400;
+  const ctx = Site.setupCanvas(canvas, CW, CW);
+  const pctx = Site.setupCanvas(plot, PW, PH);
+  const off = document.createElement("canvas"); off.width = S; off.height = S;
+  const octx = off.getContext("2d");
+  const img = octx.createImageData(S, S);
+  const spin = new Int8Array(NN);
+  const TC = 2 / Math.log(1 + Math.SQRT2);
+  let T = 2.0, sweeps = 3, w4 = 0, w8 = 0, nSweep = 0, running = true, visible = false, raf = 0;
+  let mHist = [];
+  const HMAX = 300;
+  const readout = document.getElementById("ising-readout"), runBtn = document.getElementById("ising-run");
+
+  function setT(v) { T = v; w4 = Math.exp(-4 / T); w8 = Math.exp(-8 / T); }
+  function randomize() { for (let i = 0; i < NN; i++) spin[i] = Math.random() < 0.5 ? 1 : -1; nSweep = 0; mHist = []; }
+  function allUp() { spin.fill(1); nSweep = 0; mHist = []; }
+
+  function sweep() {
+    for (let n = 0; n < NN; n++) {
+      const i = (Math.random() * NN) | 0;
+      const r = (i / S) | 0, c = i - r * S;
+      const up = (r === 0 ? NN - S : -S) + i, dn = (r === S - 1 ? S - NN : S) + i;
+      const lf = c === 0 ? i + S - 1 : i - 1, rt = c === S - 1 ? i - S + 1 : i + 1;
+      const sum = spin[up] + spin[dn] + spin[lf] + spin[rt];
+      const dE = 2 * spin[i] * sum;               // J = 1
+      if (dE <= 0 || (dE === 4 && Math.random() < w4) || (dE === 8 && Math.random() < w8)) spin[i] = -spin[i];
+    }
+    nSweep++;
+  }
+  function stats() {
+    let m = 0, e = 0;
+    for (let i = 0; i < NN; i++) {
+      const r = (i / S) | 0, c = i - r * S;
+      const rt = c === S - 1 ? i - S + 1 : i + 1, dn = r === S - 1 ? i + S - NN : i + S;
+      m += spin[i]; e -= spin[i] * (spin[rt] + spin[dn]);
+    }
+    return { m: m / NN, e: e / NN };
+  }
+  function onsager(t) { if (t >= TC) return 0; const sh = Math.sinh(2 / t); return Math.pow(1 - Math.pow(sh, -4), 0.125); }
+
+  function drawSpins() {
+    const d = img.data;
+    for (let i = 0; i < NN; i++) {
+      const k = 4 * i;
+      if (spin[i] > 0) { d[k] = 242; d[k + 1] = 177; d[k + 2] = 52; } else { d[k] = 31; d[k + 1] = 59; d[k + 2] = 115; }
+      d[k + 3] = 255;
+    }
+    octx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(off, 0, 0, CW, CW);
+  }
+  function drawPlot(st) {
+    pctx.clearRect(0, 0, PW, PH);
+    const L = 46, R = 12, T0 = 22, B = PH - 52;
+    const X = k => L + k / (HMAX - 1) * (PW - L - R);
+    const Y = v => T0 + (1 - v) / 2 * (B - T0);
+    pctx.font = "bold 11px sans-serif"; pctx.fillStyle = "#1d2330"; pctx.textAlign = "left";
+    pctx.fillText("Magnetisation m per spin (last " + HMAX + " frames)", L, 14);
+    pctx.font = "10px sans-serif";
+    pctx.strokeStyle = "#e2ded4"; pctx.lineWidth = 1; pctx.strokeRect(L, T0, PW - L - R, B - T0);
+    [-1, -0.5, 0, 0.5, 1].forEach(v => { pctx.fillStyle = "#4b5468"; pctx.textAlign = "right"; pctx.fillText(v.toFixed(1), L - 4, Y(v) + 4); pctx.strokeStyle = v === 0 ? "#b9b4a8" : "#f0ede6"; pctx.beginPath(); pctx.moveTo(L, Y(v)); pctx.lineTo(PW - R, Y(v)); pctx.stroke(); });
+    const mo = onsager(T);
+    pctx.strokeStyle = "#2e9a4f"; pctx.setLineDash([5, 4]);
+    [mo, -mo].forEach(v => { pctx.beginPath(); pctx.moveTo(L, Y(v)); pctx.lineTo(PW - R, Y(v)); pctx.stroke(); });
+    pctx.setLineDash([]);
+    pctx.fillStyle = "#2e9a4f"; pctx.textAlign = "left"; pctx.fillText("± Onsager exact |m|(T)", L + 4, Y(mo) - 4);
+    pctx.strokeStyle = "#2f6db5"; pctx.lineWidth = 2; pctx.beginPath();
+    mHist.forEach((v, k) => { if (k === 0) pctx.moveTo(X(k), Y(v)); else pctx.lineTo(X(k), Y(v)); });
+    pctx.stroke();
+    pctx.fillStyle = "#4b5468"; pctx.textAlign = "center"; pctx.fillText("time (frames) →", (L + PW - R) / 2, B + 13);
+    // tiny temperature scale (0.5 … 4) with T_c marked
+    const tx = v => L + (v - 0.5) / 3.5 * (PW - L - R);
+    pctx.fillStyle = "#f0ede6"; pctx.fillRect(L, PH - 12, PW - L - R, 6);
+    pctx.fillStyle = "#c4532f"; pctx.fillRect(tx(TC) - 1, PH - 15, 2, 12);
+    pctx.fillStyle = "#2f6db5"; pctx.beginPath(); pctx.arc(tx(T), PH - 9, 4, 0, 2 * Math.PI); pctx.fill();
+    pctx.fillStyle = "#c4532f"; pctx.textAlign = "left"; pctx.fillText("T_c", tx(TC) + 4, PH - 17);
+    pctx.fillStyle = "#4b5468"; pctx.textAlign = "right"; pctx.fillText("T:", L - 4, PH - 5);
+  }
+  function report(st) {
+    const phase = T < TC ? "ordered phase (T < T_c)" : "disordered phase (T > T_c)";
+    readout.textContent = `T = ${T.toFixed(2)} = ${(T / TC).toFixed(2)} T_c · sweeps = ${nSweep} · m = ${st.m.toFixed(3)} · |m| exact (Onsager) = ${onsager(T).toFixed(3)} · E/N = ${st.e.toFixed(3)} J · ${phase}`;
+  }
+  function frame() {
+    raf = 0;
+    if (!running || !visible) return;
+    for (let k = 0; k < sweeps; k++) sweep();
+    const st = stats();
+    mHist.push(st.m); if (mHist.length > HMAX) mHist.shift();
+    drawSpins(); drawPlot(st); report(st);
+    raf = requestAnimationFrame(frame);
+  }
+  function play() { if (!raf && running && visible) raf = requestAnimationFrame(frame); }
+  function halt() { if (raf) cancelAnimationFrame(raf); raf = 0; }
+  function redraw() { const st = stats(); drawSpins(); drawPlot(st); report(st); }
+
+  Site.bindRange(document.getElementById("ising-T"), document.getElementById("ising-T-out"), v => v.toFixed(2), v => { setT(v); });
+  Site.bindRange(document.getElementById("ising-speed"), document.getElementById("ising-speed-out"), v => String(v), v => { sweeps = v; });
+  runBtn.addEventListener("click", () => { running = !running; runBtn.textContent = running ? "Pause" : "Run"; if (running) play(); else halt(); });
+  document.getElementById("ising-rand").addEventListener("click", () => { randomize(); redraw(); });
+  document.getElementById("ising-up").addEventListener("click", () => { allUp(); redraw(); });
+
+  randomize(); redraw();
+  Site.whenVisible(canvas, () => { visible = true; play(); }, () => { visible = false; halt(); });
+})();
+</script>
+</body>
+</html>
