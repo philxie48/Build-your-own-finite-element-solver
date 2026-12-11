@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coupling &amp; Multiscale Methods — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .readout.pre { white-space: pre-wrap; }
+  .controls select { font: inherit; font-size: .86rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .used { margin: .4em 0 1em; font-size: .9rem; color: var(--ink-soft); }
+  .used b { margin-right: 6px; }
+  .pc { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 1em 0; }
+  .pc .card { padding: 12px 16px; }
+  .pc h4 { margin: 0 0 .3em; font-size: 1rem; }
+  .pc ul { margin: 0; padding-left: 18px; }
+  .pc .plus h4 { color: #2e9a4f; } .pc .minus h4 { color: #c4532f; }
+  @media (max-width: 700px) { .pc { grid-template-columns: 1fr; } }
+  .sw { font-size: .9rem; color: var(--ink-soft); }
+  .sw b { color: var(--ink); }
+  .links { font-size: .9rem; }
+  figure svg { width: 100%; height: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; margin: .8em 0; }
+  .steps > li .katex-display { margin: .4em 0; }
+  .ms-row canvas { max-width: 100%; }
+  details.q { margin: .5em 0; }
+  details.q > summary { cursor: pointer; font-weight: 600; }
+</style>
+</head>
+<body data-root="../" data-page="multiscale">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-meso)">Methods · Coupling &amp; multiscale</div>
+  <h1>Coupling fields and connecting scales</h1>
+  <p class="lede">Real problems rarely live on one level or in one field. Temperature changes stress, stress drives
+    diffusion, atoms decide what a crack does, grains decide what a part does. This page covers the four ways simulations
+    are glued together: coupling two fields (staggered or monolithic), passing parameters up the scales
+    (hierarchical multiscale), running two scales at once (concurrent multiscale), and averaging a microstructure into
+    an effective material (homogenisation). Each comes with a live experiment that shows where it breaks.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#staggered">Staggered vs monolithic coupling</a></li>
+    <li><a href="#hierarchical">Hierarchical (sequential) multiscale</a></li>
+    <li><a href="#concurrent">Concurrent multiscale: QM/MM, QC, FE²</a></li>
+    <li><a href="#homogenisation">Homogenisation &amp; bounds</a></li>
+    <li><a href="#compare">Comparison table</a></li>
+    <li><a href="#check">Check yourself</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="staggered">1. Staggered vs monolithic coupling</h2>
+  <p><b>The idea.</b> Two fields, say temperature $u_1$ and displacement $u_2$, each have their own equation, but each
+    equation contains the other field. <b>Staggered</b> (partitioned) coupling solves one field with the other frozen,
+    then the other, and repeats; existing single-physics solvers can be reused unchanged. <b>Monolithic</b> coupling puts
+    both fields into one system and solves them together, with the coupling terms inside the Jacobian. The full catalogue
+    of nonlinear solvers and a picture of both strategies is on the
+    <a href="solving-methods.html#coupling">nonlinear solvers &amp; coupling</a> page; here we look at the one question that
+    decides between them: <em>how strong is the coupling?</em></p>
+
+  <ol class="steps">
+    <li><strong>Write the (linearised) coupled system</strong>
+      $$\begin{bmatrix}A_{11}&A_{12}\\A_{21}&A_{22}\end{bmatrix}\begin{bmatrix}u_1\\u_2\end{bmatrix}=\begin{bmatrix}f_1\\f_2\end{bmatrix}.$$
+      For a nonlinear problem these are the blocks of the Jacobian at the current Newton iterate; $A_{12}$ and $A_{21}$
+      are the coupling blocks (how field 2 enters equation 1 and vice versa).</li>
+    <li><strong>Staggered = block Gauss–Seidel</strong>
+      $$A_{11}u_1^{k+1}=f_1-A_{12}u_2^{k},\qquad A_{22}u_2^{k+1}=f_2-A_{21}u_1^{k+1}.$$
+      Each step is a single-field solve; the coupling is seen with a lag of one iteration.</li>
+    <li><strong>Error propagation and coupling strength</strong> — subtracting the exact solution gives
+      $e_2^{k+1}=S\,e_2^{k}$ with
+      $$S=A_{22}^{-1}A_{21}A_{11}^{-1}A_{12},\qquad \|e^{k}\|\sim\rho(S)^k .$$
+      The spectral radius $\rho(S)$ is the <b>coupling strength</b>. $\rho\ll1$: a few sweeps suffice. $\rho\to1$:
+      the iteration count blows up like $\ln(\text{tol})/\ln\rho$. $\rho>1$: it diverges.</li>
+    <li><strong>Relaxation</strong> — under-relax the update, $u_2\leftarrow u_2+\omega(\tilde u_2-u_2)$, or let Aitken's
+      method choose $\omega$ from the last two residuals $r_k=\tilde u_2^{k}-u_2^{k}$:
+      $$\omega_{k}=-\omega_{k-1}\,\frac{r_{k-1}\cdot(r_{k}-r_{k-1})}{\|r_{k}-r_{k-1}\|^2}.$$
+      This rescues <em>oscillatory</em> divergence (negative eigenvalues of $S$, e.g. the added-mass effect in
+      fluid–structure interaction), but a fixed $\omega\in(0,1]$ cannot rescue monotone divergence (eigenvalues above 1).</li>
+    <li><strong>Monolithic</strong> — solve the whole block system at once (Newton on all fields with the full Jacobian
+      including $\partial R_1/\partial u_2$ and $\partial R_2/\partial u_1$). For a linear problem that is one solve,
+      whatever the coupling strength; the price is a bigger, less structured matrix that needs block (field-split, Schur
+      complement) preconditioners.</li>
+  </ol>
+
+  <div class="widget" id="stg">
+    <p class="widget-title">Staggered iterations vs coupling strength</p>
+    <p class="widget-sub">Two diffusion-type fields on 40 nodes each, coupled through a feedback term whose size $\kappa$ is
+      normalised so that the staggered contraction factor is exactly $\rho(S)=\kappa^2$. <b>Slide $\kappa$ towards 1</b>
+      and watch the iteration count explode; past 1 the staggered loop diverges while the monolithic solve still needs
+      exactly one solve. Then switch to negative feedback and try relaxation or Aitken.</p>
+    <div class="widget-row ms-row">
+      <canvas id="stg-hist" class="light"></canvas>
+      <canvas id="stg-scan" class="light"></canvas>
+    </div>
+    <div class="controls">
+      <label>coupling κ <input type="range" id="stg-k" min="0" max="1.3" step="0.01" value="0.7"><output id="stg-k-out"></output></label>
+      <label>feedback <select id="stg-sign"><option value="1">positive (monotone)</option><option value="-1">negative (oscillating)</option></select></label>
+      <label>relaxation ω <input type="range" id="stg-w" min="0.1" max="1" step="0.05" value="1"><output id="stg-w-out"></output></label>
+      <label><input type="checkbox" id="stg-aitken"> Aitken</label>
+    </div>
+    <div class="readout pre" id="stg-readout"></div>
+  </div>
+
+  <p class="used"><b>Used at</b><span class="tag cont">Continuum</span><span class="tag meso">Mesoscale</span><span class="tag elec">Electronic</span>
+    — thermo-mechanics, fluid–structure interaction, phase-field + mechanics, poro-elasticity; the self-consistent field
+    loop of DFT is itself a staggered fixed-point iteration (density ↔ potential) rescued by mixing.</p>
+  <div class="pc">
+    <div class="card plus"><h4>Staggered: strengths</h4><ul><li>Reuses existing, optimised single-field codes</li>
+      <li>Small, well-conditioned subsystems</li><li>Different time steps / meshes per field are easy</li>
+      <li>Often more robust for non-convex energies (phase-field fracture: alternate minimisation)</li></ul></div>
+    <div class="card minus"><h4>Staggered: weaknesses</h4><ul><li>Convergence rate set by the coupling strength $\rho(S)$</li>
+      <li>Diverges for strong coupling unless relaxed</li><li>"One pass per time step" (loose coupling) adds a lag
+      error and can be unconditionally unstable</li></ul></div>
+    <div class="card plus"><h4>Monolithic: strengths</h4><ul><li>Insensitive to coupling strength</li>
+      <li>Quadratic Newton convergence of the coupled problem</li><li>Consistent time integration of all fields</li></ul></div>
+    <div class="card minus"><h4>Monolithic: weaknesses</h4><ul><li>Needs all cross-derivatives (or automatic differentiation)</li>
+      <li>Larger, indefinite or badly scaled matrices; needs field-split preconditioning</li><li>Harder to reuse legacy codes</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> (1) Declaring a staggered loop converged after one pass: check the
+    <em>coupled</em> residual of both fields, not just the change of one. (2) Inner solves less accurate than the outer
+    tolerance: the outer loop then stagnates at the inner error. (3) Positive-feedback divergence at $\rho(S)\to1$ may be
+    a genuine physical instability (thermal runaway, buckling); a monolithic solver will happily return a meaningless
+    equilibrium of an unstable system, so check the sign of the Schur complement / tangent eigenvalues. (4) Added-mass
+    instability in FSI when fluid and structure densities are similar: no time-step reduction fixes it; use
+    relaxation, Aitken/IQN-ILS quasi-Newton coupling, or go monolithic.</div>
+  <p class="sw"><b>Typical software:</b> preCICE (partitioned coupling, Aitken and quasi-Newton acceleration) · MOOSE
+    (MultiApps / Picard iterations, or fully coupled) · COMSOL (segregated vs fully coupled solvers) · Abaqus (coupled
+    temperature–displacement) · PETSc PCFIELDSPLIT · FEniCS / Firedrake block systems · OpenFOAM + CalculiX via preCICE.</p>
+  <p class="links">Links: <a href="solving-methods.html#coupling">staggered vs monolithic in detail</a> ·
+    <a href="../modelling/coupling.html">coupling decisions (modelling)</a> ·
+    <a href="../levels/electronic.html">SCF mixing in DFT</a></p>
+
+  <!-- ===================================================================== -->
+  <h2 id="hierarchical">2. Hierarchical (sequential) multiscale</h2>
+  <p><b>The idea.</b> Run the lower level first, condense what it says into a few <b>numbers or a law</b>, and hand them
+    to the level above as inputs. Nothing runs simultaneously; information flows one way, upwards. It is by far the most
+    common form of multiscale modelling, and it works whenever scales are separated: the lower-level process
+    equilibrates quickly and over distances much smaller than the upper-level gradients (see
+    <a href="../modelling/choosing-scale.html#multiscale">choosing the scale</a> for when that holds). Here we follow one
+    concrete chain and ask what gets lost and how errors travel.</p>
+
+  <figure>
+    <svg viewBox="0 0 980 300" role="img" aria-label="A hierarchical chain from DFT through potentials, MD and phase field to continuum effective properties">
+      <defs><marker id="hc-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d2330"/></marker></defs>
+      <g font-family="Segoe UI, system-ui, sans-serif" text-anchor="middle">
+        <rect x="10" y="40" width="160" height="96" rx="10" fill="#7b4bc4"/>
+        <text x="90" y="66" fill="#fff" font-weight="700" font-size="15">DFT</text>
+        <text x="90" y="88" fill="#fff" font-size="12">~100 atoms, 0 K</text>
+        <text x="90" y="106" fill="#fff" font-size="12">energies, forces,</text>
+        <text x="90" y="122" fill="#fff" font-size="12">barriers, Cᵢⱼ</text>
+
+        <rect x="210" y="40" width="160" height="96" rx="10" fill="#5a5fb8"/>
+        <text x="290" y="66" fill="#fff" font-weight="700" font-size="15">Potential fit</text>
+        <text x="290" y="88" fill="#fff" font-size="12">EAM / MEAM / MLIP</text>
+        <text x="290" y="106" fill="#fff" font-size="12">fit to E, F, C₁₁,</text>
+        <text x="290" y="122" fill="#fff" font-size="12">C₁₂, C₄₄, γ_surf</text>
+
+        <rect x="410" y="40" width="160" height="96" rx="10" fill="#2f6db5"/>
+        <text x="490" y="66" fill="#fff" font-weight="700" font-size="15">MD / kMC</text>
+        <text x="490" y="88" fill="#fff" font-size="12">10⁶ atoms, ns</text>
+        <text x="490" y="106" fill="#fff" font-size="12">D(T) = MSD / 6t</text>
+        <text x="490" y="122" fill="#fff" font-size="12">→ D₀, Q;  γ_interface</text>
+
+        <rect x="610" y="40" width="160" height="96" rx="10" fill="#2e9a4f"/>
+        <text x="690" y="66" fill="#fff" font-weight="700" font-size="15">Phase field</text>
+        <text x="690" y="88" fill="#fff" font-size="12">µm, hours</text>
+        <text x="690" y="106" fill="#fff" font-size="12">M = D / f″(c),  κ from γ</text>
+        <text x="690" y="122" fill="#fff" font-size="12">→ microstructure</text>
+
+        <rect x="810" y="40" width="160" height="96" rx="10" fill="#d9822b"/>
+        <text x="890" y="66" fill="#fff" font-weight="700" font-size="15">Continuum</text>
+        <text x="890" y="88" fill="#fff" font-size="12">mm–m, years</text>
+        <text x="890" y="106" fill="#fff" font-size="12">homogenised k_eff,</text>
+        <text x="890" y="122" fill="#fff" font-size="12">C_eff, creep law</text>
+
+        <g stroke="#1d2330" stroke-width="1.8" fill="none">
+          <path d="M170 88 H206" marker-end="url(#hc-a)"/><path d="M370 88 H406" marker-end="url(#hc-a)"/>
+          <path d="M570 88 H606" marker-end="url(#hc-a)"/><path d="M770 88 H806" marker-end="url(#hc-a)"/>
+        </g>
+        <g font-size="11.5" fill="#4b5468">
+          <text x="190" y="170">lost: electrons,</text><text x="190" y="185">charge transfer</text>
+          <text x="390" y="170">lost: configurations</text><text x="390" y="185">outside training set</text>
+          <text x="590" y="170">lost: correlations,</text><text x="590" y="185">stress dependence</text>
+          <text x="790" y="170">lost: spatial detail,</text><text x="790" y="185">extremes (tails)</text>
+        </g>
+        <path d="M30 222 H950" stroke="#c4532f" stroke-width="2" marker-end="url(#hc-a)"/>
+        <text x="490" y="214" font-size="12.5" fill="#c4532f" font-weight="700">uncertainty accumulates along the chain: σ²_Q ≈ Σ (∂Q/∂pᵢ)² σ²_pᵢ at every link</text>
+        <text x="490" y="258" font-size="12" fill="#4b5468">each arrow is a fit or an average: a model of the lower level, not the lower level itself</text>
+        <text x="490" y="280" font-size="12" fill="#4b5468">validate at the top (against experiment) and at every link (against the level below)</text>
+      </g>
+    </svg>
+    <figcaption>A typical hierarchical chain for an alloy: what each link passes up (inside the boxes) and what it throws
+      away (below the arrows).</figcaption>
+  </figure>
+
+  <ol class="steps">
+    <li><strong>Find the closure the upper level needs</strong> — a parameter ($D$, $E$, $\gamma$), a function
+      ($D(T)=D_0e^{-Q/k_BT}$), or a whole constitutive law ($\boldsymbol\sigma(\boldsymbol\varepsilon,\dot{\boldsymbol\varepsilon},T)$).
+      Decide this first; it defines what the lower-level runs must compute.</li>
+    <li><strong>Design lower-level calculations for exactly that quantity</strong> — right ensemble, temperature, stress
+      state and boundary conditions. Examples: DFT strain–energy curves $\to C_{ij}=\frac1{V_0}\partial^2E/\partial\varepsilon_i\partial\varepsilon_j$;
+      MD mean-squared displacement $\to D=\lim_{t\to\infty}\langle|\mathbf r(t)-\mathbf r(0)|^2\rangle/6t$; nudged
+      elastic band $\to$ migration barrier $E_m$.</li>
+    <li><strong>Fit or transfer</strong> — choose the functional form (Arrhenius, Cauchy–Born, Hall–Petch) and fit it.
+      A potential fit is itself a regression with its own error. Then convert units and definitions:
+      e.g. phase-field mobility $M=D/f''(c)$, gradient coefficient from $\gamma=\tfrac{2\sqrt2}{3}\sqrt{\kappa W}$-type relations.</li>
+    <li><strong>Propagate uncertainty</strong> — to first order
+      $$\sigma_Q^2\approx\sum_i\Big(\frac{\partial Q}{\partial p_i}\Big)^2\sigma_{p_i}^2,$$
+      or sample the inputs (Monte Carlo, polynomial chaos) and push each sample through the chain. Exponential links
+      ($e^{-Q/k_BT}$) <em>amplify</em> errors; root-type links ($d\propto t^{1/3}$) <em>compress</em> them.</li>
+    <li><strong>Validate at each link and end-to-end</strong> — check each passed quantity against the level below
+      (potential vs DFT on unseen structures) and the final prediction against experiment; re-check scale separation.</li>
+  </ol>
+
+  <div class="widget" id="unc">
+    <p class="widget-title">How a DFT barrier error travels up the chain</p>
+    <p class="widget-sub">A migration barrier $Q=1.0$ eV with a typical DFT uncertainty $\sigma_E$ goes into
+      $D=D_0e^{-Q/k_BT}$, then into a coarsening rate constant $K\propto D$, the anneal time to reach a target size
+      ($\propto1/K$), the grain size after a fixed anneal ($d\propto(Kt)^{1/3}$) and the Hall–Petch strength increment
+      ($\propto d^{-1/2}$). Bars show the 95% band as a multiplicative factor. <b>Lower the temperature</b> and watch the
+      exponential link amplify the error.</p>
+    <canvas id="unc-canvas" class="light"></canvas>
+    <div class="controls">
+      <label>σ_E (eV) <input type="range" id="unc-s" min="0" max="0.2" step="0.005" value="0.05"><output id="unc-s-out"></output></label>
+      <label>T (K) <input type="range" id="unc-T" min="300" max="1500" step="10" value="700"><output id="unc-T-out"></output></label>
+    </div>
+    <div class="readout pre" id="unc-readout"></div>
+  </div>
+
+  <p><b>Information loss.</b> Every arrow replaces a distribution by a few numbers. A diffusion coefficient forgets
+    correlated jumps and stress-dependence; an averaged stiffness forgets the stress concentrations at a pore; a mean
+    grain size forgets the largest grain, which is where fatigue cracks start. Average properties pass up well;
+    <em>extreme-value</em> properties (strength, fatigue life, breakdown) usually do not, and need the distribution or a
+    concurrent treatment.</p>
+
+  <p class="used"><b>Used at</b><span class="tag elec">Electronic</span><span class="tag atom">Atomistic</span><span class="tag meso">Mesoscale</span><span class="tag cont">Continuum</span>
+    — every level both consumes and produces parameters.</p>
+  <div class="pc">
+    <div class="card plus"><h4>Strengths</h4><ul><li>Cheap: each level runs once, offline</li><li>Modular: swap any link</li>
+      <li>Each link can be validated separately</li><li>Standard input formats (potentials, CALPHAD databases, material cards)</li></ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul><li>Needs scale separation</li><li>One-way: the upper level cannot ask for
+      new lower-level data in states it did not anticipate</li><li>Errors compound; often unquantified</li>
+      <li>Means pass well, extremes do not</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> Transferability: a parameter computed at 0 K, zero stress or one composition
+    used at 900 K under load. Double counting: an empirical potential fitted to experimental elastic constants plus a
+    separate "thermal correction". Functional-form lock-in: forcing an Arrhenius fit across a mechanism change.
+    Unit/definition traps: tracer vs chemical diffusion coefficient, engineering vs true strain, Voigt vs tensor shear.</div>
+  <p class="sw"><b>Typical software:</b> VASP · Quantum ESPRESSO · CASTEP (DFT) · ASE · pyiron · AiiDA (workflow
+    provenance) · LAMMPS · potfit / FitSNAP · pycalphad / Thermo-Calc · MOOSE · DAMASK · UQ: Dakota · UQLab · chaospy.</p>
+  <p class="links">Links: <a href="../modelling/choosing-scale.html#multiscale">hierarchical vs concurrent (modelling view)</a> ·
+    <a href="../levels/electronic.html">DFT</a> · <a href="../levels/atomistic.html">MD</a> ·
+    <a href="../levels/mesoscale.html">phase field</a> · <a href="machine-learning.html#mlip">ML potentials</a></p>
+
+  <!-- ===================================================================== -->
+  <h2 id="concurrent">3. Concurrent multiscale: QM/MM, quasicontinuum, FE²</h2>
+  <p><b>The idea.</b> When the lower level cannot be condensed into a law beforehand — because scales are not separated
+    (a crack tip, a reactive site in an enzyme) or because the material response depends on a history no closed-form
+    law captures — run both levels <b>at the same time</b>. Either <em>side by side</em> (the fine model only where it is
+    needed, the coarse model elsewhere, joined at an interface) or <em>nested</em> (a fine model under every coarse
+    integration point).</p>
+
+  <div class="grid grid-3">
+    <div class="card"><h3>QM/MM</h3>
+      <p>A quantum region (tens to hundreds of atoms, DFT) embedded in a classical force field. Subtractive (ONIOM) energy:
+        $$\begin{aligned}E&=E_{\text{MM}}(\text{all})\\&\quad+E_{\text{QM}}(\text{inner})-E_{\text{MM}}(\text{inner}).\end{aligned}$$
+        Covalent bonds cut by the boundary are capped with link atoms; electrostatic embedding lets the MM charges polarise
+        the QM density.</p></div>
+    <div class="card"><h3>Quasicontinuum (QC)</h3>
+      <p>Keep full atomic resolution near defects; elsewhere represent the lattice by a few <b>representative atoms</b>
+        (repatoms) with positions interpolated by finite-element shape functions. Energy by <b>cluster summation</b>:
+        $E\approx\sum_{\alpha}n_\alpha E_\alpha$, weights $n_\alpha$ = atoms represented by repatom $\alpha$; far field
+        uses the Cauchy–Born rule $W(\mathbf F)=E_{\text{cell}}(\mathbf F\mathbf a_i)/\Omega_0$.</p></div>
+    <div class="card"><h3>FE² (nested)</h3>
+      <p>At every macro Gauss point, pass the macro strain $\bar{\boldsymbol\varepsilon}$ to an RVE, solve the RVE boundary-value
+        problem (periodic BCs), return the averaged stress $\bar{\boldsymbol\sigma}=\langle\boldsymbol\sigma\rangle$ and the
+        consistent tangent $\bar{\mathbb C}=\partial\bar{\boldsymbol\sigma}/\partial\bar{\boldsymbol\varepsilon}$. The constitutive
+        law is <em>computed</em>, not assumed. Still assumes scale separation.</p></div>
+  </div>
+
+  <ol class="steps">
+    <li><strong>Partition (or nest)</strong> — decide where the fine model is needed (error indicator, defect
+      position, strain gradient) and let the region move or grow as the defect moves.</li>
+    <li><strong>Choose the coupling</strong> — <em>energy-based</em>: one total energy, blended in a handshake region
+      $\Omega_h$ with a partition of unity $w(\mathbf x)$:
+      $$E=\int(1-w)\,e_{\text{atom}}+\int w\,e_{\text{cont}},\qquad 0\le w\le1 ,$$
+      (Arlequin, bridging domain); or <em>force-based</em>: each node takes its force from the model it belongs to (no
+      energy, non-symmetric stiffness, but no ghost forces).</li>
+    <li><strong>Exchange every step</strong> — positions/displacements one way, forces/stresses the other; for FE² a full
+      nonlinear RVE solve per Gauss point per macro Newton iteration.</li>
+    <li><strong>Pass the coupling patch test</strong> — under a uniform strain the coupled model must give zero
+      forces on every atom/node. Spurious forces at the interface are <b>ghost forces</b>.</li>
+    <li><strong>Control the cost</strong> — adaptivity, parallelism across Gauss points, or replace the fine model by a
+      reduced-order model / <a href="machine-learning.html#operators">ML surrogate</a> trained on RVE runs.</li>
+  </ol>
+
+  <div class="widget" id="gf">
+    <p class="widget-title">Ghost forces at an atomistic/continuum interface</p>
+    <p class="widget-sub">A 1-D chain of 31 atoms with nearest-neighbour springs $k_1$ and next-nearest springs $k_2$.
+      Atoms 0–15 are atomistic (site energies); 16–30 are continuum nodes using the exact Cauchy–Born energy of the same
+      lattice. A <b>uniform</b> strain is applied, so every interior force should be zero. Ends are held fixed.
+      <b>Raise $k_2$</b>: the interaction range now crosses the interface and the energy-based coupling produces ghost
+      forces that relax into a spurious distortion. Force-based coupling removes them, at the price of having no energy.</p>
+    <canvas id="gf-canvas" class="light"></canvas>
+    <div class="controls">
+      <label>strain ε <input type="range" id="gf-e" min="-0.05" max="0.05" step="0.005" value="0.02"><output id="gf-e-out"></output></label>
+      <label>k₂ / k₁ <input type="range" id="gf-k2" min="0" max="1" step="0.05" value="0.25"><output id="gf-k2-out"></output></label>
+      <label>coupling <select id="gf-mode"><option value="qc">energy-based (site partition)</option><option value="fb">force-based</option><option value="atom">fully atomistic (reference)</option></select></label>
+    </div>
+    <div class="readout pre" id="gf-readout"></div>
+  </div>
+
+  <h3>Cost comparison</h3>
+  <table>
+    <tr><th>Approach</th><th>What runs</th><th>Rough cost</th><th>Typical use</th></tr>
+    <tr><td>Full fine model</td><td>Everything atomistic / resolved</td><td>1 µm³ of metal ≈ 10¹¹ atoms; DFT scales $O(N^3)$</td><td>Small cells only</td></tr>
+    <tr><td>Hierarchical</td><td>Fine model once, offline; coarse model with fitted law</td><td>Cost of the RVE/MD runs + one coarse run</td><td>Default whenever scales separate</td></tr>
+    <tr><td>QM/MM</td><td>DFT on 10²–10³ atoms + force field on 10⁵–10⁶</td><td>Dominated by the QM region, every step</td><td>Reactions, active sites, defects in insulators</td></tr>
+    <tr><td>Quasicontinuum</td><td>Atoms near defects + repatoms elsewhere</td><td>10³–10⁵ × fewer degrees of freedom than full atomistics</td><td>Nanoindentation, crack tips, dislocation nucleation</td></tr>
+    <tr><td>FE²</td><td>An RVE solve at every macro Gauss point, every Newton iteration</td><td>$N_{\text{GP}}\times N_{\text{RVE}}\times N_{\text{Newton}}$, e.g. 10⁴ × 10⁵ DOF per macro iteration</td><td>History-dependent composites, research; often replaced by ROM/ML surrogates</td></tr>
+  </table>
+
+  <p class="used"><b>Used at</b><span class="tag elec">Electronic</span><span class="tag atom">Atomistic</span><span class="tag meso">Mesoscale</span><span class="tag cont">Continuum</span>
+    — QM/MM: electronic ↔ atomistic; QC: atomistic ↔ continuum; FE²: mesoscale ↔ continuum.</p>
+  <div class="pc">
+    <div class="card plus"><h4>Strengths</h4><ul><li>Works where scale separation fails</li><li>No constitutive law needs to be guessed (FE²)</li>
+      <li>Fine resolution only where needed</li></ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul><li>Expensive and hard to parallelise well</li><li>Interface artefacts: ghost forces, wave reflection (high-frequency
+      phonons cannot enter a coarse mesh), charge leakage in QM/MM</li><li>Hard to verify; few standard codes</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> Skipping the coupling patch test (uniform strain must give zero forces).
+    Placing the interface too close to the defect, so the coarse model sees strains where it is not valid. In dynamics,
+    waves reflecting from the atomistic/continuum interface heat the atomistic region artificially (needs absorbing
+    boundaries). In FE², using RVEs that are not representative, or losing ellipticity after softening (localisation
+    makes the RVE size dependent).</div>
+  <p class="sw"><b>Typical software:</b> CP2K · ORCA · Gaussian (ONIOM) · ChemShell (QM/MM) · the QC code (qcmethod.org) ·
+    LAMMPS AtC package · MOOSE MultiApps · FE2TI · Abaqus with user-material RVE calls.</p>
+  <p class="links">Links: <a href="../modelling/choosing-scale.html#multiscale">when concurrent is needed</a> ·
+    <a href="../levels/atomistic.html">atomistic level</a> · <a href="#homogenisation">homogenisation (what the RVE computes)</a> ·
+    <a href="machine-learning.html#operators">surrogates that replace the RVE</a></p>
+
+  <!-- ===================================================================== -->
+  <h2 id="homogenisation">4. Homogenisation: RVEs, periodic BCs and bounds</h2>
+  <p><b>The idea.</b> A composite, a porous ceramic or a two-phase alloy has a conductivity $k(\mathbf x)$ that jumps on
+    the micro scale. If the microstructure is much smaller than the part, the part behaves as if it were made of one
+    uniform material with an <b>effective</b> property $k_{\text{eff}}$, defined so that the average flux responds to the
+    average gradient. Homogenisation computes $k_{\text{eff}}$ (or $\mathbb C_{\text{eff}}$) by solving a small "cell
+    problem" on a representative volume element (RVE), and bounds tell you how far it can possibly be from simple averages.</p>
+
+  <ol class="steps">
+    <li><strong>Choose an RVE</strong> — large compared with the microstructure's correlation length, small compared with the
+      part. Test it: the result must stop changing (and stop depending on the boundary condition type) as the RVE grows.</li>
+    <li><strong>Impose a macroscopic gradient with periodic BCs</strong> — split $T(\mathbf x)=\bar{\mathbf G}\cdot\mathbf x+w(\mathbf x)$
+      with $w$ periodic on the cell. (Dirichlet BCs on the whole boundary over-estimate stiffness/conductivity, uniform-flux
+      BCs under-estimate it; periodic BCs converge fastest with RVE size.)</li>
+    <li><strong>Solve the cell problem</strong>
+      $$\nabla\cdot\big(k(\mathbf x)\,(\bar{\mathbf G}+\nabla w)\big)=0\quad\text{in the RVE},\qquad w\ \text{periodic}.$$
+      Pixel/voxel microstructures (from images or simulations) are typically solved with FFT-based schemes
+      (Moulinec–Suquet) or FEM; this page's widget uses a finite-volume solve with conjugate gradients.</li>
+    <li><strong>Average</strong> — $\bar{\mathbf q}=\langle-k(\bar{\mathbf G}+\nabla w)\rangle=-\mathbf k_{\text{eff}}\bar{\mathbf G}$;
+      one solve per direction of $\bar{\mathbf G}$ gives one column of $\mathbf k_{\text{eff}}$. The Hill–Mandel condition
+      $\langle\mathbf q\cdot\nabla T\rangle=\bar{\mathbf q}\cdot\bar{\mathbf G}$ guarantees the energy is consistent across scales.
+      Elasticity is identical with $\bar{\boldsymbol\varepsilon}$, $\mathbf u=\bar{\boldsymbol\varepsilon}\mathbf x+\tilde{\mathbf u}$ and
+      $\bar{\boldsymbol\sigma}=\mathbb C_{\text{eff}}:\bar{\boldsymbol\varepsilon}$ (six load cases in 3-D).</li>
+    <li><strong>Check against bounds</strong> — for phases with volume fractions $f_i$:
+      $$\underbrace{\Big(\sum_i\frac{f_i}{k_i}\Big)^{-1}}_{\text{Reuss (series)}}\le k_{\text{eff}}\le\underbrace{\sum_i f_ik_i}_{\text{Voigt (parallel)}} .$$
+      For a statistically <em>isotropic</em> two-phase material in $d$ dimensions the tighter Hashin–Shtrikman bounds hold
+      ($k_1\lt k_2$):
+      $$k_{\text{HS}}^{-}=k_1+\frac{f_2}{\dfrac1{k_2-k_1}+\dfrac{f_1}{d\,k_1}},\qquad
+        k_{\text{HS}}^{+}=k_2+\frac{f_1}{\dfrac1{k_1-k_2}+\dfrac{f_2}{d\,k_2}} .$$
+      $k^-_{\text{HS}}$ is attained by coated spheres of the good conductor inside the poor one, $k^+_{\text{HS}}$ by the reverse.
+      Laminates are anisotropic: along the layers they hit Voigt exactly, across them Reuss exactly.</li>
+  </ol>
+  <div class="eqbox">Elasticity: Voigt $\mathbb C_V=\langle\mathbb C\rangle$, Reuss $\mathbb C_R=\langle\mathbb C^{-1}\rangle^{-1}$; Hashin–Shtrikman (3-D, $K_1\lt K_2$, $G_1\lt G_2$):
+    $$K^{-}_{\text{HS}}=K_1+\frac{f_2}{\dfrac1{K_2-K_1}+\dfrac{3f_1}{3K_1+4G_1}},\qquad
+      G^{-}_{\text{HS}}=G_1+\frac{f_2}{\dfrac1{G_2-G_1}+\dfrac{6f_1(K_1+2G_1)}{5G_1(3K_1+4G_1)}} ,$$
+    and the upper bounds with the indices swapped.</div>
+
+  <div class="widget" id="hom">
+    <p class="widget-title">Effective conductivity of a two-phase microstructure</p>
+    <p class="widget-sub">A 48×48 periodic pixel RVE (dark = phase 1 with $k_1=1$, light = phase 2 with $k_2$). The cell
+      problem is solved twice (mean gradient along $x$ and along $y$) with preconditioned conjugate gradients, and
+      $k_{xx}$ (●) and $k_{yy}$ (○) are plotted against the Voigt, Reuss and Hashin–Shtrikman bounds. <b>Change the
+      morphology at fixed volume fraction</b>: the bounds stay put, the answer moves. The laminate lands exactly on Voigt
+      and Reuss; the checkerboard has the exact answer $\sqrt{k_1k_2}$ (Dykhne) — and shows how badly a pixel grid can miss it.</p>
+    <div class="widget-row ms-row">
+      <canvas id="hom-micro" class="light" style="flex:0 1 300px"></canvas>
+      <canvas id="hom-plot" class="light"></canvas>
+    </div>
+    <div class="controls">
+      <label>microstructure <select id="hom-preset">
+        <option value="blobs">random blobs</option>
+        <option value="incl">circular inclusions (phase 2)</option>
+        <option value="matrix">phase 2 as matrix</option>
+        <option value="lam">laminate (layers along x)</option>
+        <option value="checker">checkerboard (f = 0.5)</option>
+      </select></label>
+      <label>f₂ <input type="range" id="hom-f" min="0.05" max="0.95" step="0.05" value="0.4"><output id="hom-f-out"></output></label>
+      <label>k₂/k₁ <input type="range" id="hom-c" min="-3" max="3" step="0.25" value="1.5"><output id="hom-c-out"></output></label>
+      <label>feature size <input type="range" id="hom-r" min="1" max="6" step="1" value="3"><output id="hom-r-out"></output></label>
+      <label>show <select id="hom-view"><option value="phase">phases</option><option value="flux">|heat flux|, gradient along x</option></select></label>
+      <button class="btn primary" id="hom-new">New sample</button>
+      <button class="btn" id="hom-clear">Clear history</button>
+    </div>
+    <div class="readout pre" id="hom-readout"></div>
+  </div>
+
+  <p class="used"><b>Used at</b><span class="tag meso">Mesoscale</span><span class="tag cont">Continuum</span>
+    — the hand-off from microstructure (phase field, Potts, imaging) to engineering material cards; also porous media
+    (Darcy permeability from pore-scale flow) and effective diffusivities.</p>
+  <div class="pc">
+    <div class="card plus"><h4>Strengths</h4><ul><li>Rigorous when scales separate (two-scale convergence theory)</li>
+      <li>Bounds give instant sanity checks with no solve at all</li><li>Works directly on images (µCT, EBSD, SEM)</li></ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul><li>Gives averages: no information on local hot spots or stress peaks
+      (need localisation / dehomogenisation)</li><li>Nonlinear and history-dependent behaviour needs FE² or reduced models</li>
+      <li>Breaks down near boundaries and in thin parts (no separation)</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> An RVE that is too small (the answer depends on the sample and on the BC
+    type — try "New sample" on small features vs large ones). Applying isotropic HS bounds to anisotropic microstructures
+    (the laminate violates them legitimately). Pixelated interfaces and corners: a 5-point pixel stencil cannot
+    conduct through a point contact, so the checkerboard (whose exact $\sqrt{k_1k_2}$ relies on current squeezing through
+    the corners) comes out far too low at high contrast — a discretisation artefact, not physics.
+    High contrast (pores, $k_2/k_1\to0$) makes iterative solvers slow and the result very sensitive to connectivity
+    (percolation).</div>
+  <p class="sw"><b>Typical software:</b> DAMASK (spectral solver) · AMITEX_FFTP · GeoDict · Digimat · DREAM.3D
+    (microstructure generation) · MOOSE · Abaqus / ANSYS micromechanics plug-ins · homogenisation scripts in FEniCS.</p>
+  <p class="links">Links: <a href="../levels/mesoscale.html#passes">what the mesoscale passes on</a> ·
+    <a href="fvm.html">finite volumes (the discretisation used here)</a> · <a href="#concurrent">FE²</a></p>
+
+  <!-- ===================================================================== -->
+  <h2 id="compare">5. Comparison</h2>
+  <table>
+    <tr><th>Method</th><th>What is exchanged</th><th>When to use</th><th>Main risk</th><th>Cost</th></tr>
+    <tr><td><a href="#staggered">Staggered coupling</a></td><td>Fields, every sub-iteration</td><td>Weak to moderate coupling; legacy solvers</td><td>Slow or divergent as $\rho(S)\to1$; lag errors</td><td>Low per iteration, many iterations</td></tr>
+    <tr><td><a href="#staggered">Monolithic coupling</a></td><td>Nothing: one system</td><td>Strong coupling, stiff interaction</td><td>Hard preconditioning; needs full Jacobian</td><td>High per solve, few solves</td></tr>
+    <tr><td><a href="#hierarchical">Hierarchical</a></td><td>Parameters / laws, once, upwards</td><td>Scale separation holds</td><td>Transferability; compounding error</td><td>Lowest</td></tr>
+    <tr><td><a href="#concurrent">Concurrent</a></td><td>Positions ↔ forces, strains ↔ stresses, every step</td><td>Separation fails locally; no closed-form law</td><td>Interface artefacts (ghost forces, reflections)</td><td>Highest</td></tr>
+    <tr><td><a href="#homogenisation">Homogenisation</a></td><td>Average gradient → average flux</td><td>Periodic or statistically homogeneous microstructure</td><td>Non-representative RVE; loses local peaks</td><td>One RVE solve per load case</td></tr>
+  </table>
+
+  <h2 id="check">6. Check yourself</h2>
+  <div class="callout idea">
+    <details class="q"><summary>A staggered thermo-mechanical loop needs 60 iterations per step. Before switching to monolithic, what single number would you estimate?</summary>
+      <p>The contraction factor $\rho(S)$ — the ratio of successive coupled residuals. 60 iterations to $10^{-8}$ means
+        $\rho\approx10^{-8/60}\approx0.73$; if it is close to 1 a monolithic or quasi-Newton (IQN-ILS) coupling will pay off. If the
+        residual oscillates in sign, relaxation/Aitken may be enough.</p></details>
+    <details class="q"><summary>Why does an error of 0.1 eV in a DFT barrier matter more at 500 K than at 1500 K?</summary>
+      <p>$D\propto e^{-Q/k_BT}$, so $\delta\ln D=\delta Q/k_BT$: 0.1 eV is $2.3\,k_BT$ at 500 K (factor ~10 in $D$) but only $0.77\,k_BT$ at 1500 K (factor ~2).</p></details>
+    <details class="q"><summary>Your RVE result for $k_{\text{eff}}$ lies below the Reuss bound. What went wrong?</summary>
+      <p>Nothing physical can do that: Reuss is a rigorous lower bound for any morphology. Look for a solver/averaging bug — wrong face
+        conductances, flux averaged over the wrong faces, unconverged iterative solve, or volume fractions mis-computed.</p></details>
+    <details class="q"><summary>Why does a nearest-neighbour chain show no ghost forces but a next-nearest-neighbour chain does?</summary>
+      <p>With nearest neighbours only, every bond lies entirely in one region or exactly on the interface, and the site
+        partition counts each bond once. With longer range, atoms on the atomistic side "see" continuum atoms through bonds
+        that the continuum side accounts for differently (via Cauchy–Born), so the energy is consistent under uniform strain
+        but its derivatives are not.</p></details>
+    <details class="q"><summary>When is FE² preferable to fitting a constitutive law to RVE results once (hierarchical)?</summary>
+      <p>When the micro response is strongly nonlinear and history- or path-dependent (plasticity, damage under non-proportional
+        loading) so no simple law fits all load paths that occur in the part — and when you can afford it, or replace the RVE with
+        a trained surrogate.</p></details>
+  </div>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+
+<script>
+/* ---------- small plotting helper shared by the widgets on this page ---------- */
+window.MSPlot = (function () {
+  const SUP = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
+  function pow10(e) { return "10" + String(e).split("").map(function (ch) { return SUP[ch] || ch; }).join(""); }
+  function nice(lo, hi, n) {
+    const raw = (hi - lo) / Math.max(1, n), mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+    const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag, out = [];
+    for (let i = Math.ceil(lo / step - 1e-9); i <= Math.floor(hi / step + 1e-9); i++) out.push(i * step);
+    return out;
+  }
+  function fmt(v) {
+    const a = Math.abs(v);
+    if (a === 0) return "0";
+    if (a >= 1e4 || a < 1e-3) return v.toExponential(0);
+    return String(+v.toPrecision(3));
+  }
+  function frame(g, b, xr, yr, o) {
+    o = o || {};
+    const lx = !!o.logx, ly = !!o.logy;
+    const tx = function (v) { return lx ? Math.log10(v) : v; }, ty = function (v) { return ly ? Math.log10(v) : v; };
+    const x0 = tx(xr[0]), x1 = tx(xr[1]), y0 = ty(yr[0]), y1 = ty(yr[1]);
+    const X = function (v) { return b.x + (tx(v) - x0) / (x1 - x0) * b.w; };
+    const Y = function (v) { return b.y + b.h - (ty(v) - y0) / (y1 - y0) * b.h; };
+    function ticks(lg, lo, hi, n) {
+      if (!lg) return nice(lo, hi, n).map(function (v) { return [v, fmt(v)]; });
+      const a = Math.ceil(Math.log10(lo) - 1e-9), c = Math.floor(Math.log10(hi) + 1e-9);
+      const st = Math.max(1, Math.ceil((c - a + 1) / 7)), out = [];
+      for (let e = a; e <= c; e += st) out.push([Math.pow(10, e), pow10(e)]);
+      return out;
+    }
+    g.save();
+    g.fillStyle = "#fff"; g.fillRect(b.x, b.y, b.w, b.h);
+    g.font = "11px system-ui, sans-serif"; g.lineWidth = 1; g.strokeStyle = "#ebe8e0"; g.fillStyle = "#8a92a3";
+    g.textAlign = "center"; g.textBaseline = "top";
+    ticks(lx, xr[0], xr[1], o.nx || 5).forEach(function (t) {
+      const px = X(t[0]); g.beginPath(); g.moveTo(px, b.y); g.lineTo(px, b.y + b.h); g.stroke(); g.fillText(o.xfmt ? o.xfmt(t[0]) : t[1], px, b.y + b.h + 4);
+    });
+    g.textAlign = "right"; g.textBaseline = "middle";
+    if (o.ny !== 0) ticks(ly, yr[0], yr[1], o.ny || 5).forEach(function (t) {
+      const py = Y(t[0]); g.beginPath(); g.moveTo(b.x, py); g.lineTo(b.x + b.w, py); g.stroke(); g.fillText(t[1], b.x - 5, py);
+    });
+    g.strokeStyle = "#b9b4a8"; g.strokeRect(b.x, b.y, b.w, b.h);
+    g.fillStyle = "#4b5468"; g.font = "12px system-ui, sans-serif";
+    if (o.xlabel) { g.textAlign = "center"; g.textBaseline = "top"; g.fillText(o.xlabel, b.x + b.w / 2, b.y + b.h + 19); }
+    if (o.ylabel) { g.save(); g.translate(b.x - (o.ylpad || 42), b.y + b.h / 2); g.rotate(-Math.PI / 2); g.textAlign = "center"; g.textBaseline = "top"; g.fillText(o.ylabel, 0, 0); g.restore(); }
+    if (o.title) { g.textAlign = "left"; g.textBaseline = "bottom"; g.fillStyle = "#1d2330"; g.font = "600 12px system-ui, sans-serif"; g.fillText(o.title, b.x, b.y - 5); }
+    g.restore();
+    const api = {
+      X: X, Y: Y, b: b,
+      clip: function (fn) { g.save(); g.beginPath(); g.rect(b.x, b.y, b.w, b.h); g.clip(); fn(); g.restore(); },
+      line: function (xs, ys, col, w, dash) {
+        api.clip(function () {
+          g.strokeStyle = col; g.lineWidth = w || 2; g.setLineDash(dash || []); g.beginPath();
+          let pen = false;
+          for (let i = 0; i < xs.length; i++) {
+            const ok = isFinite(xs[i]) && isFinite(ys[i]) && (!lx || xs[i] > 0) && (!ly || ys[i] > 0);
+            if (!ok) { pen = false; continue; }
+            const px = X(xs[i]), py = Y(ys[i]);
+            if (pen) g.lineTo(px, py); else { g.moveTo(px, py); pen = true; }
+          }
+          g.stroke(); g.setLineDash([]);
+        });
+      },
+    };
+    return api;
+  }
+  return { frame: frame, fmt: fmt, pow10: pow10 };
+})();
+</script>
+
+<script>
+/* ---------- Widget 1: staggered vs monolithic ---------- */
+(function () {
+  const cvH = document.getElementById("stg-hist"), cvS = document.getElementById("stg-scan");
+  if (!cvH || !cvS) return;
+  const WH = 420, HH = 280, WS = 420, HS = 280;
+  const gH = Site.setupCanvas(cvH, WH, HH), gS = Site.setupCanvas(cvS, WS, HS);
+  const kIn = document.getElementById("stg-k"), sSel = document.getElementById("stg-sign"),
+        wIn = document.getElementById("stg-w"), aChk = document.getElementById("stg-aitken"), ro = document.getElementById("stg-readout");
+  const n = 40, DIAG = 2.1, MAXIT = 300, TOL = 1e-10;
+  const c = DIAG - 2 * Math.cos(Math.PI / (n + 1));      // smallest eigenvalue of A: makes rho(S) = kappa^2 exactly
+  const f = new Float64Array(n), gv = new Float64Array(n);
+  for (let i = 0; i < n; i++) { const s = (i + 1) / (n + 1); f[i] = Math.sin(Math.PI * s) + 0.5; gv[i] = 1 - s; }
+
+  function thomas(rhs) {          // solve tridiag(-1, DIAG, -1) x = rhs
+    const cp = new Float64Array(n), dp = new Float64Array(n), x = new Float64Array(n);
+    cp[0] = -1 / DIAG; dp[0] = rhs[0] / DIAG;
+    for (let i = 1; i < n; i++) { const m = DIAG + cp[i - 1]; cp[i] = -1 / m; dp[i] = (rhs[i] + dp[i - 1]) / m; }
+    x[n - 1] = dp[n - 1];
+    for (let i = n - 2; i >= 0; i--) x[i] = dp[i] - cp[i] * x[i + 1];
+    return x;
+  }
+  function Av(x, i) { return DIAG * x[i] - (i > 0 ? x[i - 1] : 0) - (i < n - 1 ? x[i + 1] : 0); }
+  const bnorm = (function () { let s = 0; for (let i = 0; i < n; i++) s += f[i] * f[i] + gv[i] * gv[i]; return Math.sqrt(s); })();
+  function resid(x, y, k, sg) {
+    let s = 0;
+    for (let i = 0; i < n; i++) {
+      const r1 = Av(x, i) + k * c * y[i] - f[i], r2 = sg * k * c * x[i] + Av(y, i) - gv[i];
+      s += r1 * r1 + r2 * r2;
+    }
+    return Math.sqrt(s) / bnorm;
+  }
+  // staggered (block Gauss-Seidel) with optional fixed / Aitken relaxation on field 2
+  function staggered(k, sg, w0, aitken) {
+    let y = new Float64Array(n), x = new Float64Array(n), om = w0, rPrev = null;
+    const hist = [resid(x, y, k, sg)];
+    for (let it = 1; it <= MAXIT; it++) {
+      const r1 = new Float64Array(n);
+      for (let i = 0; i < n; i++) r1[i] = f[i] - k * c * y[i];
+      x = thomas(r1);
+      const r2 = new Float64Array(n);
+      for (let i = 0; i < n; i++) r2[i] = gv[i] - sg * k * c * x[i];
+      const yt = thomas(r2), r = new Float64Array(n);
+      for (let i = 0; i < n; i++) r[i] = yt[i] - y[i];
+      if (aitken && rPrev) {
+        let num = 0, den = 0;
+        for (let i = 0; i < n; i++) { const d = r[i] - rPrev[i]; num += rPrev[i] * d; den += d * d; }
+        if (den > 0) om = Math.max(-5, Math.min(5, -om * num / den));
+      }
+      for (let i = 0; i < n; i++) y[i] += om * r[i];
+      rPrev = r;
+      const res = resid(x, y, k, sg);
+      hist.push(res);
+      if (!(res < 1e8)) return { hist: hist, it: it, status: "diverged" };
+      if (res < TOL) return { hist: hist, it: it, status: "converged" };
+    }
+    return { hist: hist, it: MAXIT, status: "not converged" };
+  }
+  // monolithic: dense Gaussian elimination with partial pivoting on the 2n x 2n block system
+  function monolithic(k, sg) {
+    const N = 2 * n, M = [];
+    for (let i = 0; i < N; i++) M.push(new Float64Array(N + 1));
+    for (let i = 0; i < n; i++) {
+      M[i][i] = DIAG; if (i > 0) M[i][i - 1] = -1; if (i < n - 1) M[i][i + 1] = -1; M[i][n + i] = k * c; M[i][N] = f[i];
+      const j = n + i;
+      M[j][j] = DIAG; if (i > 0) M[j][j - 1] = -1; if (i < n - 1) M[j][j + 1] = -1; M[j][i] = sg * k * c; M[j][N] = gv[i];
+    }
+    for (let p = 0; p < N; p++) {
+      let piv = p;
+      for (let r = p + 1; r < N; r++) if (Math.abs(M[r][p]) > Math.abs(M[piv][p])) piv = r;
+      const t = M[p]; M[p] = M[piv]; M[piv] = t;
+      for (let r = p + 1; r < N; r++) {
+        const m = M[r][p] / M[p][p];
+        if (m !== 0) for (let q = p; q <= N; q++) M[r][q] -= m * M[p][q];
+      }
+    }
+    const u = new Float64Array(N);
+    for (let p = N - 1; p >= 0; p--) { let s = M[p][N]; for (let q = p + 1; q < N; q++) s -= M[p][q] * u[q]; u[p] = s / M[p][p]; }
+    return resid(u.subarray(0, n), u.subarray(n), k, sg);
+  }
+
+  function draw() {
+    const k = +kIn.value, sg = +sSel.value, w0 = +wIn.value, ait = aChk.checked;
+    const run = staggered(k, sg, w0, ait), mono = monolithic(k, sg);
+    // ---- residual history ----
+    gH.clearRect(0, 0, WH, HH);
+    const xmax = Math.max(20, Math.min(MAXIT, run.hist.length + 2));
+    const P = MSPlot.frame(gH, { x: 56, y: 24, w: WH - 70, h: HH - 70 }, [0, xmax], [1e-14, 1e4],
+      { logy: true, xlabel: "staggered iteration", ylabel: "coupled residual", title: "Residual history" });
+    const xs = run.hist.map(function (_, i) { return i; });
+    P.line(xs, run.hist.map(function (v) { return Math.min(v, 1e5); }), "#c4532f", 2);
+    P.line([0, xmax], [TOL, TOL], "#8a92a3", 1, [4, 4]);
+    const mres = Math.max(mono, 1.2e-14);
+    gH.fillStyle = "#4652c9"; gH.beginPath(); gH.arc(P.X(1), P.Y(mres), 5, 0, 2 * Math.PI); gH.fill();
+    gH.font = "11px system-ui, sans-serif"; gH.textAlign = "left"; gH.textBaseline = "bottom";
+    gH.fillText("monolithic: 1 solve", P.X(1) + 8, P.Y(mres) - 2);
+    gH.fillStyle = "#c4532f"; gH.textBaseline = "top";
+    gH.fillText("staggered", P.b.x + 8, P.b.y + 6);
+    // ---- scan over kappa ----
+    gS.clearRect(0, 0, WS, HS);
+    const Q = MSPlot.frame(gS, { x: 50, y: 24, w: WS - 64, h: HS - 70 }, [0, 1.3], [0, MAXIT],
+      { xlabel: "coupling κ  (ρ(S) = κ²)", ylabel: "iterations to 1e-10", title: "Staggered iterations vs coupling" });
+    const ks = [], its = [], divK = [];
+    for (let kk = 0; kk <= 1.3001; kk += 0.025) {
+      const r = staggered(kk, sg, w0, ait);
+      ks.push(kk); its.push(r.status === "converged" ? r.it : NaN);
+      if (r.status !== "converged") divK.push(kk);
+    }
+    Q.line([1, 1], [0, MAXIT], "#8a92a3", 1, [4, 4]);
+    Q.line(ks, its, "#c4532f", 2);
+    Q.line([0, 1.3], [1, 1], "#4652c9", 2);
+    gS.font = "11px system-ui, sans-serif"; gS.fillStyle = "#4652c9"; gS.textAlign = "left"; gS.textBaseline = "bottom";
+    gS.textBaseline = "top"; gS.fillText("blue: monolithic (always 1 solve)", Q.b.x + 8, Q.b.y + 6);
+    gS.fillStyle = "#c4532f"; gS.textAlign = "center"; gS.textBaseline = "middle";
+    divK.forEach(function (kk) { gS.fillText("×", Q.X(kk), Q.Y(MAXIT) + 8); });
+    gS.textAlign = "left"; gS.fillText("red: staggered" + (divK.length ? ",  × = diverged / not converged" : ""), Q.b.x + 8, Q.b.y + 34);
+    gS.strokeStyle = "#1d2330"; gS.lineWidth = 1.5; gS.beginPath(); gS.moveTo(Q.X(k), Q.b.y); gS.lineTo(Q.X(k), Q.b.y + Q.b.h); gS.stroke();
+    // ---- readout ----
+    let txt = "ρ(S) = κ² = " + (k * k).toFixed(3) + "   eigenvalues of S in " + (sg > 0 ? "(0, κ²]" : "[−κ², 0)") +
+      (ait ? "   Aitken relaxation (start ω = " + w0.toFixed(2) + ")" : "   fixed ω = " + w0.toFixed(2)) + "\n";
+    txt += "staggered: " + run.status + (run.status === "converged" ? " in " + run.it + " iterations (" + 2 * run.it + " single-field solves)" : " after " + run.it + " iterations") + "\n";
+    if (!ait && w0 === 1 && k > 0 && k < 1) txt += "  prediction ln(1e-10)/ln(κ²) ≈ " + Math.ceil(Math.log(TOL) / Math.log(k * k)) + " iterations\n";
+    txt += "monolithic: one 80×80 solve, residual " + mono.toExponential(1);
+    if (sg > 0 && k > 1) txt += "\n  note: positive feedback with κ > 1 makes the coupled matrix indefinite — the coupled problem itself is unstable here";
+    if (sg < 0 && k >= 1 && !ait && w0 === 1) txt += "\n  try ω ≈ 2/(2+κ²) = " + (2 / (2 + k * k)).toFixed(2) + " or Aitken: oscillatory divergence can be relaxed away";
+    ro.textContent = txt;
+  }
+  Site.bindRange(kIn, document.getElementById("stg-k-out"), function (v) { return v.toFixed(2); }, draw);
+  Site.bindRange(wIn, document.getElementById("stg-w-out"), function (v) { return v.toFixed(2); }, draw);
+  sSel.addEventListener("change", draw);
+  aChk.addEventListener("change", draw);
+})();
+</script>
+
+<script>
+/* ---------- Widget 2: uncertainty through a hierarchical chain ---------- */
+(function () {
+  const cv = document.getElementById("unc-canvas");
+  if (!cv) return;
+  const W = 760, H = 300;
+  const g = Site.setupCanvas(cv, W, H);
+  const sIn = document.getElementById("unc-s"), TIn = document.getElementById("unc-T"), ro = document.getElementById("unc-readout");
+  const kB = 8.617e-5, Q = 1.0, D0 = 1e-5;
+  const links = [
+    { name: "diffusion coefficient D", p: 1, col: "#2f6db5" },
+    { name: "coarsening rate K ∝ D", p: 1, col: "#2e9a4f" },
+    { name: "anneal time to target size ∝ 1/K", p: -1, col: "#2e9a4f" },
+    { name: "grain size after fixed anneal ∝ (Kt)^(1/3)", p: 1 / 3, col: "#d9822b" },
+    { name: "Hall–Petch strength increment ∝ d^(−1/2)", p: -1 / 6, col: "#d9822b" },
+  ];
+  function draw() {
+    const s = +sIn.value, T = +TIn.value, sl = 1.96 * s / (kB * T);   // 95% half-width in ln D
+    g.clearRect(0, 0, W, H);
+    const b = { x: 290, y: 30, w: W - 310, h: H - 74 };
+    const P = MSPlot.frame(g, b, [0.01, 100], [0, links.length], { logx: true, xlabel: "factor relative to nominal (95% band)", ny: 0 });
+    g.fillStyle = "#fff"; g.fillRect(0, b.y - 2, b.x - 1, b.h + 4);
+    const rowH = b.h / links.length;
+    links.forEach(function (L, i) {
+      const lo = Math.exp(-Math.abs(L.p) * sl), hi = Math.exp(Math.abs(L.p) * sl), yc = b.y + (i + 0.5) * rowH;
+      P.clip(function () {
+        g.fillStyle = L.col; g.globalAlpha = 0.85;
+        const x0 = P.X(Math.max(lo, 0.005)), x1 = P.X(Math.min(hi, 200));
+        g.fillRect(x0, yc - rowH * 0.28, Math.max(2, x1 - x0), rowH * 0.56);
+        g.globalAlpha = 1;
+      });
+      g.font = "12px system-ui, sans-serif"; g.fillStyle = "#1d2330"; g.textAlign = "right"; g.textBaseline = "middle";
+      g.fillText(L.name, b.x - 10, yc - 7);
+      g.fillStyle = "#4b5468"; g.font = "11px system-ui, sans-serif";
+      g.fillText("×/÷ " + (hi < 1000 ? hi.toPrecision(3) : hi.toExponential(1)), b.x - 10, yc + 9);
+    });
+    g.strokeStyle = "#1d2330"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(P.X(1), b.y); g.lineTo(P.X(1), b.y + b.h); g.stroke();
+    g.fillStyle = "#4b5468"; g.font = "11px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "bottom";
+    g.fillText("nominal", P.X(1), b.y - 3);
+    const D = D0 * Math.exp(-Q / (kB * T));
+    ro.textContent = "k_B T = " + (kB * T).toFixed(4) + " eV   σ_E / k_B T = " + (s / (kB * T)).toFixed(2) +
+      "   nominal D = " + D.toExponential(2) + " m²/s\n" +
+      "95% band for D: ×/÷ " + Math.exp(sl).toPrecision(3) + "  (log-normal: ln D has σ = σ_E / k_B T)\n" +
+      "exponential links amplify the error, cube and square roots compress it — the strength is far less uncertain than D.";
+  }
+  Site.bindRange(sIn, document.getElementById("unc-s-out"), function (v) { return v.toFixed(3); }, draw);
+  Site.bindRange(TIn, document.getElementById("unc-T-out"), function (v) { return String(v); }, draw);
+})();
+</script>
+
+<script>
+/* ---------- Widget 3: ghost forces in a 1-D atomistic/continuum chain ---------- */
+(function () {
+  const cv = document.getElementById("gf-canvas");
+  if (!cv) return;
+  const W = 760, H = 360;
+  const g = Site.setupCanvas(cv, W, H);
+  const eIn = document.getElementById("gf-e"), kIn = document.getElementById("gf-k2"), mSel = document.getElementById("gf-mode"), ro = document.getElementById("gf-readout");
+  const N = 30, I = 15, a = 1, k1 = 1;
+  // every model here is a sum of harmonic springs: [i, j, stiffness, rest length]
+  function springs(mode, k2) {
+    const S = [];
+    if (mode === "atom") {
+      for (let i = 0; i < N; i++) S.push([i, i + 1, k1, a]);
+      for (let i = 0; i < N - 1; i++) S.push([i, i + 2, k2, 2 * a]);
+      return S;
+    }
+    // energy-based QC with a site partition: atoms 0..I carry site energies (half of each bond they see),
+    // nodes I+1..N carry half of each adjacent Cauchy-Born element energy (element = spring k1 + 4 k2, rest a)
+    for (let i = 0; i <= I; i++) {
+      [[-1, k1, a], [1, k1, a], [-2, k2, 2 * a], [2, k2, 2 * a]].forEach(function (nb) {
+        const j = i + nb[0];
+        if (j >= 0 && j <= N) S.push([Math.min(i, j), Math.max(i, j), 0.5 * nb[1], nb[2]]);
+      });
+    }
+    for (let i = I + 1; i <= N; i++) {
+      [i - 1, i].forEach(function (e) { if (e >= 0 && e < N) S.push([e, e + 1, 0.5 * (k1 + 4 * k2), a]); });
+    }
+    return S;
+  }
+  function forcesFrom(S, x) {
+    const F = new Float64Array(N + 1);
+    S.forEach(function (s) { const t = s[2] * (x[s[1]] - x[s[0]] - s[3]); F[s[0]] += t; F[s[1]] -= t; });
+    return F;
+  }
+  function hessian(S) {
+    const Hm = []; for (let i = 0; i <= N; i++) Hm.push(new Float64Array(N + 1));
+    S.forEach(function (s) { const i = s[0], j = s[1], k = s[2]; Hm[i][i] += k; Hm[j][j] += k; Hm[i][j] -= k; Hm[j][i] -= k; });
+    return Hm;
+  }
+  function solveDense(A, b) {
+    const n = b.length, M = A.map(function (r, i) { const q = Array.from(r); q.push(b[i]); return q; });
+    for (let p = 0; p < n; p++) {
+      let piv = p; for (let r = p + 1; r < n; r++) if (Math.abs(M[r][p]) > Math.abs(M[piv][p])) piv = r;
+      const t = M[p]; M[p] = M[piv]; M[piv] = t;
+      for (let r = p + 1; r < n; r++) { const m = M[r][p] / M[p][p]; if (m) for (let q = p; q <= n; q++) M[r][q] -= m * M[p][q]; }
+    }
+    const u = new Float64Array(n);
+    for (let p = n - 1; p >= 0; p--) { let s = M[p][n]; for (let q = p + 1; q < n; q++) s -= M[p][q] * u[q]; u[p] = s / M[p][p]; }
+    return u;
+  }
+  const fixed = function (i) { return i <= 1 || i >= N - 1; };
+
+  function draw() {
+    const eps = +eIn.value, k2 = +kIn.value, mode = mSel.value;
+    const x = new Float64Array(N + 1);
+    for (let i = 0; i <= N; i++) x[i] = i * a * (1 + eps);
+    let F, delta = new Float64Array(N + 1);
+    if (mode === "fb") {
+      // force-based: atomistic forces for i <= I, Cauchy-Born continuum forces for i > I
+      const Fa = forcesFrom(springs("atom", k2), x), Sc = [];
+      for (let e = 0; e < N; e++) Sc.push([e, e + 1, k1 + 4 * k2, a]);
+      const Fc = forcesFrom(Sc, x);
+      F = new Float64Array(N + 1);
+      for (let i = 0; i <= N; i++) F[i] = i <= I ? Fa[i] : Fc[i];
+    } else {
+      const S = springs(mode, k2);
+      F = forcesFrom(S, x);
+      // relax interior atoms under these forces (ends fixed): H delta = F
+      const Hm = hessian(S), free = [];
+      for (let i = 0; i <= N; i++) if (!fixed(i)) free.push(i);
+      const A = free.map(function (i) { return free.map(function (j) { return Hm[i][j]; }); });
+      const d = solveDense(A, free.map(function (i) { return F[i]; }));
+      free.forEach(function (i, q) { delta[i] = d[q]; });
+    }
+    for (let i = 0; i <= N; i++) if (fixed(i)) F[i] = 0;   // boundary atoms are held: their reactions are not ghost forces
+    let fmax = 0, dmax = 0, fsum = 0;
+    for (let i = 0; i <= N; i++) { fmax = Math.max(fmax, Math.abs(F[i])); dmax = Math.max(dmax, Math.abs(delta[i])); fsum += F[i]; }
+
+    g.clearRect(0, 0, W, H);
+    const PL = 40, PR = 20, X = function (i) { return PL + i / N * (W - PL - PR); };
+    // region shading
+    g.fillStyle = "#eaf0fa"; g.fillRect(PL - 10, 10, X(I + 0.5) - PL + 10, H - 20);
+    g.fillStyle = mode === "atom" ? "#eaf0fa" : "#fdf3e8"; g.fillRect(X(I + 0.5), 10, W - PR + 10 - X(I + 0.5), H - 20);
+    g.font = "12px system-ui, sans-serif"; g.textBaseline = "top"; g.textAlign = "left"; g.fillStyle = "#2f6db5";
+    g.fillText("atomistic region", PL, 14);
+    g.textAlign = "right"; g.fillStyle = mode === "atom" ? "#2f6db5" : "#d9822b";
+    g.fillText(mode === "atom" ? "atomistic (reference)" : "continuum (Cauchy–Born elements)", W - PR, 14);
+    // chain
+    const yC = 70;
+    g.strokeStyle = "#b9b4a8"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(0), yC); g.lineTo(X(N), yC); g.stroke();
+    for (let i = 0; i <= N; i++) {
+      const cont = mode !== "atom" && i > I;
+      g.fillStyle = fixed(i) ? "#8a92a3" : cont ? "#d9822b" : "#2f6db5";
+      if (cont) g.fillRect(X(i) - 5, yC - 5, 10, 10); else { g.beginPath(); g.arc(X(i), yC, 5.5, 0, 2 * Math.PI); g.fill(); }
+    }
+    // force arrows (auto-scaled)
+    const fs = fmax > 1e-12 ? 40 / fmax : 0;
+    g.strokeStyle = "#c4532f"; g.fillStyle = "#c4532f"; g.lineWidth = 2;
+    for (let i = 0; i <= N; i++) {
+      if (Math.abs(F[i]) * fs < 2) continue;
+      const x0 = X(i), x1 = x0 + F[i] * fs, y = yC + (i % 2 ? 30 : 18);
+      g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke();
+      const dir = Math.sign(x1 - x0);
+      g.beginPath(); g.moveTo(x1, y); g.lineTo(x1 - dir * 6, y - 4); g.lineTo(x1 - dir * 6, y + 4); g.closePath(); g.fill();
+    }
+    g.fillStyle = "#4b5468"; g.font = "11px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "top";
+    g.textBaseline = "top"; g.fillText(fmax > 1e-12 ? "red arrows: forces on atoms under uniform strain (scaled to be visible)" : "no interior forces: the coupling passes the patch test", PL, yC + 34);
+    // bar charts: force and spurious displacement
+    function bars(vals, y0, hh, label, col) {
+      let m = 0; for (let i = 0; i <= N; i++) m = Math.max(m, Math.abs(vals[i]));
+      g.strokeStyle = "#b9b4a8"; g.lineWidth = 1; g.beginPath(); g.moveTo(X(0) - 6, y0); g.lineTo(X(N) + 6, y0); g.stroke();
+      const sc = m > 1e-12 ? (hh / 2 - 4) / m : 0;
+      g.fillStyle = col;
+      for (let i = 0; i <= N; i++) { const hgt = vals[i] * sc; g.fillRect(X(i) - 4, Math.min(y0, y0 - hgt), 8, Math.abs(hgt)); }
+      g.fillStyle = "#1d2330"; g.font = "12px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "bottom";
+      g.fillText(label + "   (max " + (m > 1e-12 ? m.toExponential(2) : "0") + ")", PL, y0 - hh / 2 + 2);
+    }
+    bars(F, 185, 80, "force on each atom", "#c4532f");
+    bars(delta, 290, 90, "spurious displacement after relaxing (ends fixed)", "#7b4bc4");
+    g.fillStyle = "#8a92a3"; g.font = "10px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "top";
+    for (let i = 0; i <= N; i += 5) g.fillText(String(i), X(i), H - 22);
+
+    let txt = "mode: " + (mode === "qc" ? "energy-based QC" : mode === "fb" ? "force-based coupling" : "fully atomistic") +
+      "   ε = " + eps.toFixed(3) + "   k₂/k₁ = " + k2.toFixed(2) + "\n" +
+      "max |interior force| = " + fmax.toExponential(2) + "   Σ forces = " + fsum.toExponential(1) +
+      "   max spurious displacement = " + dmax.toExponential(2) + " a";
+    if (mode === "qc") txt += "\nexpected ghost force magnitude k₂·ε·a = " + (k2 * Math.abs(eps)).toExponential(2) + " on the four atoms around the interface";
+    if (mode === "fb") txt += "\nno ghost forces — but the forces are not the gradient of any energy: the stiffness matrix is non-symmetric";
+    ro.textContent = txt;
+  }
+  Site.bindRange(eIn, document.getElementById("gf-e-out"), function (v) { return v.toFixed(3); }, draw);
+  Site.bindRange(kIn, document.getElementById("gf-k2-out"), function (v) { return v.toFixed(2); }, draw);
+  mSel.addEventListener("change", draw);
+})();
+</script>
+
+<script>
+/* ---------- Widget 4: homogenisation of a two-phase pixel microstructure ---------- */
+(function () {
+  const cvM = document.getElementById("hom-micro"), cvP = document.getElementById("hom-plot");
+  if (!cvM || !cvP) return;
+  const n = 48, NN = n * n, WM = 300, WP = 460, HP = 300;
+  const gM = Site.setupCanvas(cvM, WM, WM), gP = Site.setupCanvas(cvP, WP, HP);
+  const pSel = document.getElementById("hom-preset"), fIn = document.getElementById("hom-f"), cIn = document.getElementById("hom-c"),
+        rIn = document.getElementById("hom-r"), vSel = document.getElementById("hom-view"), ro = document.getElementById("hom-readout");
+  let seed = 12345, phase = new Uint8Array(NN), history = [], lastC = null, fluxMag = null, timer = 0;
+
+  function rng() { // mulberry32
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  const id = function (i, j) { return ((j + n) % n) * n + ((i + n) % n); };   // i = x index, j = y index, periodic
+
+  function makeMicro() {
+    const preset = pSel.value, f = +fIn.value, R = +rIn.value, s0 = seed;
+    phase = new Uint8Array(NN);
+    if (preset === "blobs") {
+      let v = new Float64Array(NN);
+      for (let q = 0; q < NN; q++) v[q] = rng() - 0.5;
+      for (let pass = 0; pass < 3; pass++) {           // periodic box blur, 3 passes ~ Gaussian
+        const t = new Float64Array(NN);
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let s = 0; for (let d = -R; d <= R; d++) s += v[id(i + d, j)]; t[id(i, j)] = s; }
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let s = 0; for (let d = -R; d <= R; d++) s += t[id(i, j + d)]; v[id(i, j)] = s; }
+      }
+      const order = Array.from(v.keys()).sort(function (p, q) { return v[q] - v[p]; });
+      const m = Math.round(f * NN);
+      for (let q = 0; q < m; q++) phase[order[q]] = 1;
+    } else if (preset === "incl" || preset === "matrix") {
+      const target = preset === "incl" ? f : 1 - f, rad = 1.5 + R * 1.2;
+      let count = 0, guard = 0;
+      while (count < target * NN && guard++ < 5000) {
+        const cx = rng() * n, cy = rng() * n;
+        for (let j = Math.floor(cy - rad) - 1; j <= cy + rad + 1; j++) for (let i = Math.floor(cx - rad) - 1; i <= cx + rad + 1; i++) {
+          const dx = i + 0.5 - cx, dy = j + 0.5 - cy, q = id(i, j);
+          if (dx * dx + dy * dy <= rad * rad && !phase[q]) { phase[q] = 1; count++; if (count >= target * NN) break; }
+        }
+      }
+      if (preset === "matrix") for (let q = 0; q < NN; q++) phase[q] = 1 - phase[q];
+    } else if (preset === "lam") {
+      const per = 12, m = Math.round(f * per);
+      for (let j = 0; j < n; j++) if (j % per < m) for (let i = 0; i < n; i++) phase[id(i, j)] = 1;
+    } else if (preset === "checker") {
+      const s = 12;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) phase[id(i, j)] = (Math.floor(i / s) + Math.floor(j / s)) % 2;
+    }
+    seed = s0;
+  }
+
+  // periodic cell problem: sum_nb k_f (w_P - w_nb) = b_P, harmonic face conductances, mean gradient along dir
+  function solveCell(k, dir) {
+    const kE = new Float64Array(NN), kN = new Float64Array(NN);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const p = id(i, j), e = id(i + 1, j), no = id(i, j + 1);
+      kE[p] = 2 * k[p] * k[e] / (k[p] + k[e]); kN[p] = 2 * k[p] * k[no] / (k[p] + k[no]);
+    }
+    const diag = new Float64Array(NN), b = new Float64Array(NN);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const p = id(i, j), w = id(i - 1, j), s = id(i, j - 1);
+      diag[p] = kE[p] + kE[w] + kN[p] + kN[s];
+      b[p] = dir === 0 ? kE[p] - kE[w] : kN[p] - kN[s];
+    }
+    function Ax(x, out) {
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const p = id(i, j), e = id(i + 1, j), w = id(i - 1, j), no = id(i, j + 1), s = id(i, j - 1);
+        out[p] = kE[p] * (x[p] - x[e]) + kE[w] * (x[p] - x[w]) + kN[p] * (x[p] - x[no]) + kN[s] * (x[p] - x[s]);
+      }
+    }
+    const x = new Float64Array(NN), r = Float64Array.from(b), z = new Float64Array(NN), Ap = new Float64Array(NN);
+    for (let q = 0; q < NN; q++) z[q] = r[q] / diag[q];
+    const p = Float64Array.from(z);
+    let rz = 0, bn = 0; for (let q = 0; q < NN; q++) { rz += r[q] * z[q]; bn += b[q] * b[q]; }
+    bn = Math.sqrt(bn); let it = 0, rn = bn;
+    if (bn > 0) {
+      for (it = 1; it <= 4000; it++) {
+        Ax(p, Ap);
+        let pAp = 0; for (let q = 0; q < NN; q++) pAp += p[q] * Ap[q];
+        const al = rz / pAp;
+        rn = 0;
+        for (let q = 0; q < NN; q++) { x[q] += al * p[q]; r[q] -= al * Ap[q]; rn += r[q] * r[q]; }
+        rn = Math.sqrt(rn);
+        if (rn < 1e-9 * bn) break;
+        let rz2 = 0; for (let q = 0; q < NN; q++) { z[q] = r[q] / diag[q]; rz2 += r[q] * z[q]; }
+        const be = rz2 / rz; rz = rz2;
+        for (let q = 0; q < NN; q++) p[q] = z[q] + be * p[q];
+      }
+    }
+    // effective conductivity = mean flux through faces normal to dir; also cell-centred flux magnitude
+    let keff = 0;
+    const qx = new Float64Array(NN), qy = new Float64Array(NN);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const pp = id(i, j), e = id(i + 1, j), no = id(i, j + 1);
+      const fe = kE[pp] * (x[pp] - x[e] - (dir === 0 ? 1 : 0)), fn = kN[pp] * (x[pp] - x[no] - (dir === 1 ? 1 : 0));
+      keff += dir === 0 ? -fe : -fn;
+      qx[pp] += 0.5 * fe; qx[e] += 0.5 * fe; qy[pp] += 0.5 * fn; qy[no] += 0.5 * fn;
+    }
+    const mag = new Float64Array(NN);
+    for (let q = 0; q < NN; q++) mag[q] = Math.hypot(qx[q], qy[q]);
+    return { keff: keff / NN, it: it, rel: bn > 0 ? rn / bn : 0, mag: mag };
+  }
+
+  function bounds(f, c) {
+    const k1 = 1, k2 = c, f1 = 1 - f, f2 = f;
+    const V = f1 * k1 + f2 * k2, R = 1 / (f1 / k1 + f2 / k2);
+    let lo, hi;
+    if (Math.abs(k2 - k1) < 1e-12) { lo = hi = k1; }
+    else {
+      const kmin = Math.min(k1, k2), kmax = Math.max(k1, k2), fmin = k1 < k2 ? f1 : f2, fmax = 1 - fmin;
+      lo = kmin + fmax / (1 / (kmax - kmin) + fmin / (2 * kmin));
+      hi = kmax + fmin / (1 / (kmin - kmax) + fmax / (2 * kmax));
+    }
+    return { V: V, R: R, lo: lo, hi: hi };
+  }
+
+  function drawMicro() {
+    const cell = WM / n, view = vSel.value;
+    let mmax = 0;
+    if (view === "flux" && fluxMag) for (let q = 0; q < NN; q++) mmax = Math.max(mmax, fluxMag[q]);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const q = id(i, j);
+      let col;
+      if (view === "flux" && fluxMag) { const t = Site.colormap(Math.sqrt(fluxMag[q] / (mmax || 1))); col = "rgb(" + (t[0] | 0) + "," + (t[1] | 0) + "," + (t[2] | 0) + ")"; }
+      else col = phase[q] ? "#f2c48d" : "#2b3a55";
+      gM.fillStyle = col; gM.fillRect(i * cell, WM - (j + 1) * cell, cell + 0.6, cell + 0.6);
+    }
+  }
+
+  function drawPlot(cur) {
+    const c = Math.pow(10, +cIn.value);
+    gP.clearRect(0, 0, WP, HP);
+    let ylo = Math.min(1, c), yhi = Math.max(1, c);
+    if (yhi / ylo < 2) { ylo /= 1.5; yhi *= 1.5; } else { ylo /= 1.3; yhi *= 1.3; }
+    const P = MSPlot.frame(gP, { x: 56, y: 22, w: WP - 70, h: HP - 66 }, [0, 1], [ylo, yhi],
+      { logy: true, xlabel: "volume fraction of phase 2, f₂", ylabel: "k_eff / k₁", title: "Effective conductivity and bounds" });
+    const fs = [], V = [], R = [], L = [], U = [];
+    for (let i = 0; i <= 100; i++) { const f = i / 100, bb = bounds(f, c); fs.push(f); V.push(bb.V); R.push(bb.R); L.push(bb.lo); U.push(bb.hi); }
+    P.line(fs, V, "#c4532f", 1.6, [6, 4]); P.line(fs, R, "#2f6db5", 1.6, [6, 4]);
+    P.line(fs, U, "#c4532f", 2); P.line(fs, L, "#2f6db5", 2);
+    if (pSel.value === "checker") {
+      const s = Math.sqrt(c);
+      P.clip(function () { gP.strokeStyle = "#2e9a4f"; gP.lineWidth = 2; gP.beginPath(); gP.moveTo(P.X(0.46), P.Y(s)); gP.lineTo(P.X(0.54), P.Y(s)); gP.stroke(); });
+    }
+    history.forEach(function (h) {
+      gP.fillStyle = "rgba(29,35,48,.25)";
+      gP.beginPath(); gP.arc(P.X(h.f), P.Y(h.kx), 3, 0, 2 * Math.PI); gP.fill();
+      gP.beginPath(); gP.arc(P.X(h.f), P.Y(h.ky), 3, 0, 2 * Math.PI); gP.fill();
+    });
+    if (cur) {
+      gP.fillStyle = "#1d2330"; gP.beginPath(); gP.arc(P.X(cur.f), P.Y(cur.kx), 5.5, 0, 2 * Math.PI); gP.fill();
+      gP.strokeStyle = "#1d2330"; gP.lineWidth = 2; gP.beginPath(); gP.arc(P.X(cur.f), P.Y(cur.ky), 5.5, 0, 2 * Math.PI); gP.stroke();
+    }
+    // legend
+    gP.font = "11px system-ui, sans-serif"; gP.textAlign = "left"; gP.textBaseline = "middle";
+    const lx = P.b.x + 8; let ly = P.b.y + 12;
+    [["Voigt (parallel)", "#c4532f", [6, 4]], ["Reuss (series)", "#2f6db5", [6, 4]], ["HS upper", "#c4532f", []], ["HS lower", "#2f6db5", []]].forEach(function (L) {
+      gP.strokeStyle = L[1]; gP.lineWidth = 2; gP.setLineDash(L[2]); gP.beginPath(); gP.moveTo(lx, ly); gP.lineTo(lx + 22, ly); gP.stroke(); gP.setLineDash([]);
+      gP.fillStyle = "#1d2330"; gP.fillText(L[0], lx + 28, ly); ly += 15;
+    });
+    gP.fillText("● k_xx   ○ k_yy", lx, ly);
+  }
+
+  function compute() {
+    const c = Math.pow(10, +cIn.value);
+    if (lastC !== c) { history = []; lastC = c; }
+    const k = new Float64Array(NN);
+    let n2 = 0; for (let q = 0; q < NN; q++) { k[q] = phase[q] ? c : 1; n2 += phase[q]; }
+    const f = n2 / NN, t0 = performance.now();
+    const sx = solveCell(k, 0), sy = solveCell(k, 1), dt = performance.now() - t0;
+    fluxMag = sx.mag;
+    const bb = bounds(f, c), cur = { f: f, kx: sx.keff, ky: sy.keff };
+    drawMicro(); drawPlot(cur);
+    history.push(cur); if (history.length > 60) history.shift();
+    let txt = "f₂ = " + f.toFixed(3) + "   k₂/k₁ = " + (c >= 1 ? c.toPrecision(3) : c.toExponential(2)) +
+      "   k_xx = " + sx.keff.toPrecision(4) + "   k_yy = " + sy.keff.toPrecision(4) + "\n" +
+      "Reuss " + bb.R.toPrecision(4) + "  ≤  HS⁻ " + bb.lo.toPrecision(4) + "  ≤  HS⁺ " + bb.hi.toPrecision(4) + "  ≤  Voigt " + bb.V.toPrecision(4) + "\n" +
+      "PCG iterations " + sx.it + " + " + sy.it + "  (relative residual " + Math.max(sx.rel, sy.rel).toExponential(1) + ", " + dt.toFixed(0) + " ms)";
+    if (pSel.value === "lam") txt += "\nlaminate: k_xx − Voigt = " + (sx.keff - bb.V).toExponential(1) + ",  k_yy − Reuss = " + (sy.keff - bb.R).toExponential(1) + "  (exact up to solver tolerance; outside the isotropic HS bounds)";
+    if (pSel.value === "checker") txt += "\ncheckerboard: exact √(k₁k₂) = " + Math.sqrt(c).toPrecision(4) + "; pixel result differs by " + (100 * (sx.keff / Math.sqrt(c) - 1)).toFixed(1) + " %: the 5-point stencil cannot pass current through the corner contacts (worse at high contrast)";
+    ro.textContent = txt;
+  }
+  function regen() { makeMicro(); compute(); }
+  function schedule() { clearTimeout(timer); timer = setTimeout(regen, 60); }
+
+  Site.bindRange(fIn, document.getElementById("hom-f-out"), function (v) { return v.toFixed(2); }, null);
+  Site.bindRange(cIn, document.getElementById("hom-c-out"), function (v) { const c = Math.pow(10, v); return c >= 1 ? c.toPrecision(3) : c.toPrecision(2); }, null);
+  Site.bindRange(rIn, document.getElementById("hom-r-out"), function (v) { return String(v); }, null);
+  fIn.addEventListener("input", schedule); cIn.addEventListener("input", schedule); rIn.addEventListener("input", schedule);
+  pSel.addEventListener("change", function () {
+    const ch = pSel.value === "checker";
+    fIn.disabled = ch; if (ch) { fIn.value = 0.5; document.getElementById("hom-f-out").textContent = "0.50"; }
+    rIn.disabled = pSel.value === "lam" || ch;
+    history = []; regen();
+  });
+  vSel.addEventListener("change", drawMicro);
+  document.getElementById("hom-new").addEventListener("click", function () { seed = (seed * 7919 + 17) | 0; regen(); });
+  document.getElementById("hom-clear").addEventListener("click", function () { history = []; compute(); });
+  regen();
+})();
+</script>
+</body>
+</html>

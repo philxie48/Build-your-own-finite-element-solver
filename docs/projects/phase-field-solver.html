@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A phase-field microstructure solver — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; }
+  .results td, .results th { font-size: .88rem; }
+  .results td.num { font-family: var(--mono); font-size: .82rem; white-space: nowrap; }
+  .pass { color: #2e9a4f; font-weight: 700; }
+  .gif { width: 384px; max-width: 100%; image-rendering: pixelated; }
+  .file-table td:first-child { white-space: nowrap; }
+  .cmp td.num { font-family: var(--mono); font-size: .85rem; }
+</style>
+</head>
+<body data-root="../" data-page="p-pf">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-meso)">Project 3 · A phase-field microstructure solver</div>
+  <h1>A phase-field microstructure solver</h1>
+  <p class="lede">A two-dimensional Cahn–Hilliard solver in about 200 lines of commented NumPy. It uses a semi-implicit
+    Fourier-spectral scheme that takes time steps 40–4000 times larger than explicit finite differences and never
+    increases the free energy. We use it to watch an alloy un-mix and coarsen, and check it against linear stability theory,
+    the exact interface profile and the $t^{1/3}$ coarsening law.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#plan">What we build</a></li>
+    <li><a href="#energy">Step 1: free energy</a></li>
+    <li><a href="#mu">Step 2: chemical potential and the equation</a></li>
+    <li><a href="#fourier">Step 3: Fourier discretisation</a></li>
+    <li><a href="#stepping">Step 4: semi-implicit time stepping</a></li>
+    <li><a href="#why">Why not explicit finite differences?</a></li>
+    <li><a href="#results">Results: spinodal decomposition</a></li>
+    <li><a href="#tests">Step 5: the checks</a></li>
+    <li><a href="#run">Try it yourself</a></li>
+    <li><a href="#exercises">Exercises</a></li>
+  </ol></div>
+
+  <h2 id="plan">1. What we build</h2>
+  <p>The physics (order parameters, diffuse interfaces, conserved vs non-conserved gradient flows) is on the
+    <a href="../levels/mesoscale.html">mesoscale level page</a>. There, a small explicit finite-difference demo runs in the browser. Here we build the
+    production-style solver: <a href="../methods/advanced-discretisation.html#spectral">Fourier-spectral</a> in space,
+    <a href="../methods/time-integration.html#imex">implicit–explicit (IMEX)</a> in time.</p>
+  <div class="flow">
+    <span class="node">free energy</span><span class="arrow">→</span>
+    <span class="node">chemical potential</span><span class="arrow">→</span>
+    <span class="node">CH equation</span><span class="arrow">→</span>
+    <span class="node">Fourier discretisation</span><span class="arrow">→</span>
+    <span class="node">semi-implicit stepping</span><span class="arrow">→</span>
+    <span class="node">checks</span>
+  </div>
+  <div class="callout"><p><b>Setting.</b> A periodic square grid of $256\times256$ points with spacing $h=1$, mobility $M=1$ and
+    gradient coefficient $\kappa=1$, all dimensionless. With these values the interface is about 4–5 grid points wide. The composition $c$ is $-1$ in one
+    phase and $+1$ in the other. Only <code>numpy.fft</code> is needed.</p></div>
+
+  <h2 id="energy">2. Step 1: the free energy</h2>
+  <div class="eqbox">$$F[c] = \int_\Omega \Big[\, f(c) + \frac{\kappa}{2}|\nabla c|^2 \Big]\,dA,\qquad
+    f(c) = \tfrac14\,(c^2-1)^2,\quad f'(c)=c^3-c,\quad f''(c)=3c^2-1 .$$</div>
+  <p>The double well has minima at $c=\pm1$ (the two phases) and is concave for $|c|&lt;1/\sqrt3$, which is the spinodal region.
+    The discrete free energy is a sum over grid cells, with the gradient taken spectrally ($\partial_x \to ik_x$):</p>
+<pre><code>def free_energy(c, h=1.0, kappa=1.0):
+    kx, ky, _ = wavenumbers(*c.shape, h)
+    c_hat = np.fft.rfft2(c)
+    cx = np.fft.irfft2(1j * kx * c_hat, s=c.shape)
+    cy = np.fft.irfft2(1j * ky * c_hat, s=c.shape)
+    return h * h * (f(c) + 0.5 * kappa * (cx**2 + cy**2)).sum()</code></pre>
+
+  <h2 id="mu">3. Step 2: chemical potential and the Cahn–Hilliard equation</h2>
+  <p>The chemical potential is the variational derivative of $F$. Composition is conserved, so it can only change by a
+    diffusive flux $-M\nabla\mu$:</p>
+  <div class="eqbox">$$\mu = \frac{\delta F}{\delta c} = f'(c) - \kappa\nabla^2 c, \qquad
+    \frac{\partial c}{\partial t} = \nabla\cdot\big(M\nabla\mu\big) = M\nabla^2\big(c^3 - c\big) - M\kappa\nabla^4 c .$$</div>
+  <p>This is a fourth-order equation, and that order is what makes explicit time stepping expensive. Two exact properties carry over to a good
+    discretisation and become our checks: $\frac{d}{dt}\int c\,dA = 0$ (mass) and $\frac{dF}{dt} = -\int M|\nabla\mu|^2\,dA \le 0$ (energy).</p>
+
+  <h2 id="fourier">4. Step 3: Fourier discretisation</h2>
+  <p>On a periodic grid, every derivative is a multiplication in Fourier space: $\nabla^2 \to -k^2$, $\nabla^4\to k^4$, with
+    $k^2=k_x^2+k_y^2$. The equation becomes one ODE per wave vector $\mathbf k$:</p>
+  <div class="eqbox">$$\frac{d\hat c_{\mathbf k}}{dt} = -M k^2\,\widehat{f'(c)}_{\mathbf k} \;-\; M\kappa k^4\,\hat c_{\mathbf k}.$$</div>
+  <p>The non-linear term $f'(c)=c^3-c$ is evaluated on the grid and transformed. This is the pseudo-spectral trick. The
+    linear term is diagonal and stiff: $M\kappa k^4$ reaches $\approx 97$ at the grid scale ($k=\pi$), versus an
+    $O(1)$ physical growth rate.</p>
+<pre><code>def wavenumbers(nx, ny, h):
+    kx = 2 * np.pi * np.fft.fftfreq(nx, d=h)[:, None]     # full spectrum along x
+    ky = 2 * np.pi * np.fft.rfftfreq(ny, d=h)[None, :]    # half spectrum along y (c is real)
+    return kx, ky, kx**2 + ky**2</code></pre>
+
+  <h2 id="stepping">5. Step 4: semi-implicit time stepping</h2>
+  <p>Treat the stiff linear $k^4$ term implicitly and the non-linear term explicitly (IMEX, first-order backward/forward
+    Euler). To keep the step <em>unconditionally energy stable</em>, add a stabilising term $S k^2(\hat c^{n+1}-\hat c^n)$: it is
+    $O(\Delta t)$ small, but it damps the explicit part. This is the <b>linearly stabilised scheme</b> (Shen &amp; Yang, 2010).
+    It is not convex splitting, which would need a non-linear solve each step. Solving for $\hat c^{n+1}$:</p>
+  <div class="eqbox">$$\hat c^{\,n+1}_{\mathbf k} = \frac{\big(1+\Delta t\,M S k^2\big)\,\hat c^{\,n}_{\mathbf k} - \Delta t\,M k^2\,\widehat{f'(c^n)}_{\mathbf k}}
+    {1+\Delta t\,M\big(S k^2+\kappa k^4\big)}, \qquad S = 2 \;\ge\; \tfrac12\max|f''| .$$</div>
+<pre><code>def step(self, c, dt):
+    M, S, k2 = self.M, self.S, self.k2
+    c_hat = np.fft.rfft2(c)
+    f_hat = np.fft.rfft2(c**3 - c)                       # non-linear part, explicit
+    numerator = (1 + dt * M * S * k2) * c_hat - dt * M * k2 * f_hat
+    denominator = 1 + dt * M * (S * k2 + self.kappa * self.k4)
+    return np.fft.irfft2(numerator / denominator, s=self.shape)</code></pre>
+  <p>Each step costs three FFTs, and there is no linear system to solve. At $\mathbf k=0$ the update reads
+    $\hat c_0^{n+1}=\hat c_0^n$, so the total mass is conserved <em>exactly</em>, apart from FFT round-off. The price of the
+    stabiliser is accuracy: the scheme is first order in time and the $S$ term adds an error of about $\Delta t\,MSk^2$
+    relative to the true rate, so large steps slow the dynamics down (see the table below).</p>
+
+  <h2 id="why">6. Why not explicit finite differences?</h2>
+  <p>The explicit scheme (5-point Laplacian applied twice, forward Euler) is what the in-browser demo on the mesoscale page
+    uses. Its worst mode is the grid-scale checkerboard, which is multiplied by $1-\Delta t\,M\frac{8}{h^2}\big(f''+\frac{8\kappa}{h^2}\big)$
+    each step. In the bulk phases $f''=2$, so stability requires</p>
+  <div class="eqbox">$$\Delta t \;\le\; \frac{h^4}{4M\,(8\kappa + 2h^2)} = 0.025 \quad(h=\kappa=M=1),\qquad\text{and}\quad \Delta t_{\max}\propto h^4 .$$</div>
+  <p>Halving $h$ cuts the allowed step by about 16×. The numbers below are from <code>python -m solvers.run_phasefield</code> and the tests
+    (128 × 128 grid, same initial noise):</p>
+  <table class="cmp">
+    <tr><th></th><th>explicit FD</th><th>semi-implicit spectral</th></tr>
+    <tr><td>largest stable step</td><td class="num">0.025 (0.95× runs to t = 200;<br>1.10× blows up at t = 125)</td><td class="num">none: F decreases at Δt = 1, 10 and 100</td></tr>
+    <tr><td>steps to reach t = 500</td><td class="num">20 833 (Δt = 0.024)</td><td class="num">860 (Δt ramped 0.1 → 1)</td></tr>
+    <tr><td>wall time (laptop)</td><td class="num">≈ 8 s</td><td class="num">≈ 0.5 s</td></tr>
+    <tr><td>length scale L at t = 500</td><td class="num">19.54</td><td class="num">19.28</td></tr>
+  </table>
+  <div class="callout warn"><p><b>Stable is not the same as accurate.</b> With a fixed step up to $t=2000$, the semi-implicit scheme stays
+    energy-stable at every $\Delta t$, but the microstructure lags behind. The length scale reaches $L = 29.95$ with $\Delta t=1$,
+    $26.60$ with $\Delta t=5$ and only $21.31$ with $\Delta t=20$. The stabiliser acts like an extra drag. So the time step is
+    set by accuracy (check by halving it), not by stability. Production codes adapt $\Delta t$ as the dynamics slow down. Here a
+    simple schedule is used: 0.1 up to $t=20$, 0.5 up to $t=200$, then 1.</p></div>
+  <div class="callout"><p><b>Just above the limit.</b> At $1.05\times$ the limit the explicit run often survives to $t=150$. The unstable
+    checkerboard can only grow inside flat bulk regions where $f''=2$, and the interfaces between them hold it back. At $1.10\times$
+    it always blows up. That is why the test uses 0.95× and 1.10×.</p></div>
+
+  <h2 id="results">7. Results: spinodal decomposition and coarsening</h2>
+  <figure>
+    <img class="gif" src="../assets/img/projects/pf_spinodal.gif" alt="Animation of spinodal decomposition and coarsening from t = 6 to t = 10000" style="display:block;margin:0 auto">
+    <figcaption>Spinodal decomposition at $\bar c=0$ on a 256 × 256 grid, $t = 6 \ldots 10^4$ (log-spaced frames). Noise of
+      amplitude 0.05 grows into an interconnected pattern with wavelength $\approx 2\pi\sqrt2$, which then coarsens.</figcaption>
+  </figure>
+  <figure>
+    <img src="../assets/img/projects/pf_snapshots.png" alt="Microstructure snapshots at four times for a symmetric and an off-symmetric mixture" style="width:100%">
+    <figcaption>Top: symmetric mixture $\bar c=0$, which gives a bicontinuous, labyrinth-like structure. Bottom: $\bar c=0.4$, still inside the spinodal
+      ($|\bar c|&lt;0.577$). Here the minority phase forms droplets, and large droplets grow at the expense of small ones
+      (Ostwald ripening). Blue $c=-1$, red $c=+1$.</figcaption>
+  </figure>
+  <figure>
+    <img src="../assets/img/projects/pf_energy.png" alt="Free energy per area versus time on log-log axes, and the change of mean composition versus time" style="width:100%">
+    <figcaption>Left: the free energy falls monotonically over 10 360 steps in both runs, and never rises. At late times it is
+      interface energy, $F \approx \gamma\times$(interface length) $\propto 1/L$, so it decays roughly as $t^{-1/3}$. Right: the
+      mean composition stays constant to $10^{-15}$.</figcaption>
+  </figure>
+  <figure>
+    <img src="../assets/img/projects/pf_coarsening.png" alt="Characteristic length versus time on log-log axes, and L cubed versus time on linear axes" style="width:100%">
+    <figcaption>Characteristic length $L=2\pi/\langle k\rangle$ from the first moment of the structure factor. The log–log fit for
+      $10^3\le t\le10^4$ gives an exponent $n=0.26$, below the Lifshitz–Slyozov–Wagner value $1/3$. The right panel shows why:
+      $L^3$ grows linearly, $L^3 \approx L_0^3 + Kt$ with $L_0^3\approx 6900$, $K\approx7.3$, $R^2=0.992$. Because of the offset $L_0^3$, the
+      local log–log slope $Kt/(3L^3)$ is still only 0.28 at $t=10^4$ and approaches $1/3$ slowly. Getting the asymptotic
+      exponent needs larger grids and longer times.</figcaption>
+  </figure>
+  <figure>
+    <img src="../assets/img/projects/pf_dispersion.png" alt="Measured versus analytical linear growth rate as a function of wavenumber" style="max-width:640px;width:100%">
+    <figcaption>Linear stability check: start from noise of amplitude $10^{-6}$ and measure how fast each Fourier mode grows
+      in $0\le t\le5$. The spectral solver follows the analytical
+      $\omega(k)=-Mk^2\big(f''(\bar c)+\kappa k^2\big)$, with unstable band $0&lt;k&lt;1$ and fastest mode at $k=1/\sqrt2$. The explicit FD solver
+      follows its own <em>modified</em> dispersion with $k^2\to 4\sin^2(k/2)$: with $h=1$ the band edge moves from $k=1$ to $1.05$.
+      This is a spatial discretisation error that the spectral method does not have.</figcaption>
+  </figure>
+
+  <h2 id="tests">8. Step 5: the checks</h2>
+  <p>The actual output of <code>python -m tests.test_phasefield</code> (about 9 s):</p>
+  <table class="results">
+    <tr><th>#</th><th>Test</th><th>Measured</th><th>Required</th><th></th></tr>
+    <tr><td>1</td><td><b>Mass conservation</b>: change of the mean composition up to $t=1000$ (128², $\bar c = 0$ and $0.4$)</td>
+      <td class="num">4.2e-17, 1.1e-16</td><td class="num">&lt; 1e-13</td><td class="pass">pass</td></tr>
+    <tr><td>2</td><td><b>Energy stability</b>: $F^{n+1}\le F^n$ at every one of 300 steps with Δt = 1, 10, 100 (40×–4000× the explicit limit)</td>
+      <td class="num">largest ΔF/|F₀|:<br>−4.3e-5, −1.6e-4, −2.1e-4<br>(never positive)</td><td class="num">≤ 1e-12</td><td class="pass">pass</td></tr>
+    <tr><td>3</td><td><b>Linear growth rates</b> of all Fourier modes with $k&lt;1.15\,k_c$ (64², Δt = 0.002, $t\le10$) vs $\omega(k)$</td>
+      <td class="num">c̄ = 0: 229 modes, 1.4 %<br>c̄ = 0.3: 168 modes, 0.9 %<br>(max error / ω_max)</td><td class="num">&lt; 2 % of ω_max,<br>&lt; 3 % relative</td><td class="pass">pass</td></tr>
+    <tr><td>4</td><td><b>1D equilibrium interface</b> vs $c=\tanh\!\big(x/\sqrt{2\kappa}\big)$ and $\gamma=\tfrac{2\sqrt2}{3}\sqrt\kappa$</td>
+      <td class="num">κ = 1: width 1.4140 / 1.4142,<br>γ 0.9428 / 0.9428<br>κ = 2: width 1.9992 / 2.0000,<br>γ 1.3334 / 1.3333</td><td class="num">within 2 %<br>(achieved ≤ 0.04 %)</td><td class="pass">pass</td></tr>
+    <tr><td>5</td><td><b>Coarsening exponent</b>: fit of $\log L$ vs $\log t$ for $500\le t\le4000$, 128², two seeds</td>
+      <td class="num">n = 0.259, 0.276<br>mean 0.267</td><td class="num">0.25 ≤ n ≤ 0.42</td><td class="pass">pass</td></tr>
+    <tr><td>6</td><td><b>Explicit FD stability limit</b> (extra): run to $t=200$ at 0.95× and 1.10× the predicted limit</td>
+      <td class="num">0.95×: max|c| = 1.03<br>1.10×: blows up at t = 125</td><td class="num">stable / unstable</td><td class="pass">pass</td></tr>
+  </table>
+  <div class="callout warn"><p><b>An honest tolerance.</b> Tests 1–4 compare with exact results and pass with large margins. Test 5 does
+    not: on a 128² grid with $t\le4000$ the <em>effective</em> exponent is 0.26–0.28, not $1/3$, for the reason shown in the
+    coarsening figure. The wide window 0.25–0.42 catches real bugs, such as $n\approx 1/2$ from losing mass conservation (that would be
+    Allen–Cahn) or $n\approx 1/4$ from a wrong mobility. It does not claim that $1/3$ has been measured to 3 digits.</p></div>
+
+  <h2 id="run">9. Try it yourself</h2>
+<pre><code>pip install -r requirements.txt
+python -m tests.test_phasefield     # the six checks above, about 9 s
+python -m solvers.run_phasefield    # all figures and the GIF on this page, about 1.5 min</code></pre>
+  <p>Or from a Python prompt:</p>
+<pre><code>from solvers import phasefield as pf
+sol = pf.CahnHilliard(256, 256, h=1.0, M=1.0, kappa=1.0)
+c = pf.initial_noise(256, 256, cbar=0.4, amplitude=0.05)
+c, hist, snaps = pf.run(sol, c, t_end=2000, save_times=[100, 500, 2000])
+print(hist["F"][-1], hist["mass"][-1], hist["L"][-1])   # free energy, mass, length scale</code></pre>
+  <table class="file-table">
+    <tr><th>File</th><th>What it contains</th></tr>
+    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/phasefield.py"><code>solvers/phasefield.py</code></a></td>
+      <td>double well, wavenumbers, free energy, the semi-implicit spectral step, explicit FD reference and its limit, ω(k), structure factor and L(t), tanh profile and γ, the run driver</td></tr>
+    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/run_phasefield.py"><code>solvers/run_phasefield.py</code></a></td>
+      <td>the demonstrations: two 256² runs to $t=10^4$, energy, coarsening, dispersion, explicit vs spectral timing, GIF</td></tr>
+    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/tests/test_phasefield.py"><code>tests/test_phasefield.py</code></a></td>
+      <td>the six checks (plain asserts, no pytest needed)</td></tr>
+  </table>
+
+  <h2 id="exercises">10. Exercises</h2>
+  <ol>
+    <li><b>Allen–Cahn.</b> Drop one factor $k^2$ from the update (the non-conserved dynamics $\partial_t\phi = -L\,\delta F/\delta\phi$).
+      Mass is no longer conserved, and $L(t)$ should now grow as $t^{1/2}$. Check both.</li>
+    <li><b>Order of accuracy in time.</b> Run to $t=100$ with $\Delta t = 0.4, 0.2, 0.1, 0.05$ and compare $F(100)$ with a
+      $\Delta t=0.005$ reference. Show the error is first order, and that it grows with $S$.</li>
+    <li><b>Metastable quench.</b> Start at $\bar c = 0.65$, outside the spinodal. Verify that $\omega(k)&lt;0$ for every $k$, that the noise
+      decays, and that a large enough seed droplet grows (nucleation).</li>
+    <li><b>Variable mobility.</b> With $M(c) = 1-c^2$ only interface diffusion remains and the coarsening exponent drops to
+      $1/4$. Keep the scheme linear by treating $M_0\nabla^2$ implicitly and $\nabla\cdot[(M(c)-M_0)\nabla\mu]$ explicitly.</li>
+    <li><b>Explicit scaling.</b> Repeat the explicit run with $h=0.5$ and confirm that the stable step shrinks by about 13.6×
+      (the formula gives $0.0018$).</li>
+    <li><b>Go 3D.</b> Replace <code>rfft2</code> by <code>rfftn</code> and add $k_z$. On a $64^3$ grid, compare the bicontinuous
+      structure and its coarsening exponent with 2D.</li>
+  </ol>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+</body>
+</html>

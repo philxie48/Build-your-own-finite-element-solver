@@ -207,6 +207,8 @@ footer.site-footer .inner { max-width: var(--maxw); margin: 0 auto; padding: 18p
 @media (max-width: 860px) { .page table { display: block !important; overflow-x: auto; max-width: 100%; } }
 /* clip invisible layout overhang (e.g. KaTeX internals) without creating a scroll container, so the sticky nav keeps working */
 body { overflow-x: clip; }
+/* KaTeX's visually hidden MathML is absolutely positioned; anchor it inside scrolling tables/equations so it cannot widen the page */
+.katex, .katex-display, .page table { position: relative; }
 
 /* markdown-rendered content (solving-methods page) */
 .md-body h1 { font-size: 1.9rem; }

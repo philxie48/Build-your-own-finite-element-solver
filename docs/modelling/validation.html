@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verification and validation — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  /* anchor KaTeX's hidden MathML to its formula so it cannot widen the page from inside scroll boxes */
+  .katex { position: relative; }
+  .fig-card { padding: 10px; }
+  .fig-card svg { width: 100%; height: auto; display: block; }
+  details { margin: .5em 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .vv-grid { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .vv-grid .card h3 { font-size: 1.02rem; margin: 0 0 .3em; }
+  .vv-grid .card p, .vv-grid .card li { font-size: .92rem; }
+  .vv-grid .card ul { padding-left: 18px; margin: .3em 0; }
+  .exptab td:first-child { font-weight: 600; }
+  /* validation widget */
+  .vp-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .vp-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+  @media (max-width: 860px) { .vp-grid { grid-template-columns: 1fr; } }
+  .vp-sl { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 6px 18px; font-size: .86rem; margin-top: 12px; }
+  .vp-sl label { display: grid; grid-template-columns: 150px 1fr 62px; gap: 8px; align-items: center; color: var(--ink-soft); }
+  .vp-sl input[type=range] { width: 100%; min-width: 0; accent-color: var(--c-model); }
+  .vp-sl output { font-family: var(--mono); font-size: .8rem; color: var(--ink); text-align: right; }
+  .verdict { padding: 8px 12px; border-radius: 8px; font-size: .92rem; margin-top: 10px; }
+  .verdict.ok { background: #eaf6ee; border-left: 4px solid #2e9a4f; }
+  .verdict.mid { background: #fff6e5; border-left: 4px solid #e0a12f; }
+  .verdict.bad { background: #fbefe9; border-left: 4px solid #c4532f; }
+  /* recap */
+  .recap { background: var(--panel); border: 1px solid var(--line); border-top: 5px solid var(--c-model); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 20px 10px; }
+  .recap h3 { margin: .2em 0 .5em; }
+  .recap table { font-size: .9rem; margin: .4em 0; }
+  .recap td:first-child { font-weight: 700; white-space: nowrap; color: var(--c-model); }
+  .recap td { padding: 6px 10px; }
+</style>
+</head>
+<body data-root="../" data-page="m-validation">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-model)">Modelling · Step 7</div>
+  <h1>Verification and validation</h1>
+  <p class="lede">A converged simulation is not yet a trustworthy one. <b>Verification</b> asks whether the code solves the
+    chosen equations correctly — “solving the equations right”. <b>Validation</b> asks whether those equations describe the
+    real bracket well enough for the decision — “solving the right equations”. Both need numbers, error bars and a plan made
+    before the results are known.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#two">Two different questions</a></li>
+    <li><a href="#verif">Code and solution verification</a></li>
+    <li><a href="#hierarchy">The validation hierarchy</a></li>
+    <li><a href="#experiments">Experiments for the bracket</a></li>
+    <li><a href="#metrics">Validation metrics and acceptance</a></li>
+    <li><a href="#live">Live: a validation plot</a></li>
+    <li><a href="#calib">Calibration is not validation</a></li>
+    <li><a href="#extrap">Extrapolation and credibility</a></li>
+    <li><a href="#check">Check yourself</a></li>
+    <li><a href="#recap">The bracket model after seven steps</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="two">1. Two different questions</h2>
+  <figure>
+    <div class="card fig-card"><svg viewBox="0 0 900 230" role="img" aria-label="Reality, mathematical model and computational model, linked by modelling, verification and validation">
+      <defs>
+        <marker id="vv-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d2330"/></marker>
+        <marker id="vv-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4652c9"/></marker>
+        <marker id="vv-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2e9a4f"/></marker>
+      </defs>
+      <g font-family="Segoe UI, system-ui, sans-serif">
+        <rect x="30" y="70" width="200" height="74" rx="12" fill="#fff" stroke="#1d2330" stroke-width="2"/>
+        <text x="130" y="100" text-anchor="middle" font-size="15" font-weight="700" fill="#1d2330">Reality</text>
+        <text x="130" y="122" text-anchor="middle" font-size="12" fill="#4b5468">the bracket on the machine</text>
+        <rect x="350" y="70" width="200" height="74" rx="12" fill="#fff" stroke="#b8456b" stroke-width="2"/>
+        <text x="450" y="100" text-anchor="middle" font-size="15" font-weight="700" fill="#b8456b">Mathematical model</text>
+        <text x="450" y="122" text-anchor="middle" font-size="12" fill="#4b5468">the PDEs, BCs, data (Steps 1–6)</text>
+        <rect x="670" y="70" width="200" height="74" rx="12" fill="#fff" stroke="#4652c9" stroke-width="2"/>
+        <text x="770" y="100" text-anchor="middle" font-size="15" font-weight="700" fill="#4652c9">Computational model</text>
+        <text x="770" y="122" text-anchor="middle" font-size="12" fill="#4b5468">code + mesh + time step</text>
+        <line x1="232" y1="96" x2="346" y2="96" stroke="#1d2330" stroke-width="1.8" marker-end="url(#vv-a)"/>
+        <text x="290" y="88" text-anchor="middle" font-size="12" fill="#1d2330">modelling</text>
+        <line x1="552" y1="96" x2="666" y2="96" stroke="#1d2330" stroke-width="1.8" marker-end="url(#vv-a)"/>
+        <text x="610" y="88" text-anchor="middle" font-size="12" fill="#1d2330">discretisation</text>
+        <path d="M720 146 C 690 196, 560 196, 520 148" fill="none" stroke="#4652c9" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#vv-b)"/>
+        <text x="620" y="206" text-anchor="middle" font-size="12.5" font-weight="700" fill="#4652c9">VERIFICATION: equations solved right?</text>
+        <text x="620" y="222" text-anchor="middle" font-size="11" fill="#4b5468">mathematics only — no experiment needed</text>
+        <path d="M770 68 C 740 10, 180 10, 140 66" fill="none" stroke="#2e9a4f" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#vv-g)"/>
+        <text x="450" y="22" text-anchor="middle" font-size="12.5" font-weight="700" fill="#2e9a4f">VALIDATION: right equations? (compare predictions with measurements)</text>
+      </g>
+    </svg></div>
+    <figcaption>Verification compares the computation with the mathematics; validation compares it with the world. They
+      catch different errors and must be done in that order — validating an unverified code tests nothing.</figcaption>
+  </figure>
+  <p>The vocabulary follows the engineering V&amp;V standards (for example the ASME guides for solid mechanics and for
+    heat transfer and fluids):</p>
+  <div class="grid vv-grid">
+    <div class="card"><span class="band" style="background:var(--c-fem)"></span><h3>Code verification</h3>
+      <p>Is the software free of bugs that affect the solution? Compare with exact solutions and check that the error falls
+        at the theoretical rate as the mesh is refined. Done once per code (and after every change).</p></div>
+    <div class="card"><span class="band" style="background:var(--c-fdm)"></span><h3>Solution verification</h3>
+      <p>How large is the numerical error of <em>this</em> run? Mesh and time-step refinement studies, iteration tolerances,
+        Richardson extrapolation. Gives a number: the numerical uncertainty $u_\text{num}$.</p></div>
+    <div class="card"><span class="band" style="background:var(--c-meso)"></span><h3>Validation</h3>
+      <p>Does the model agree with experiments, within the combined uncertainties, for the intended use? Gives an estimate of
+        the <b>model-form error</b> — the one error refinement cannot remove.</p></div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="verif">2. Code and solution verification</h2>
+  <p>The details are in <a href="../methods/verification.html">Verification</a> (Methods section), and the
+    <a href="../projects/three-discretisations.html">three-discretisations project</a> runs a convergence study on one problem
+    with FDM, FVM and FEM. The essentials for the bracket:</p>
+  <ul>
+    <li><b>Exact solutions.</b> An infinite plate with a hole under uniaxial stress has the Kirsch solution, peak hoop stress
+      exactly $3\sigma$. The FE code on a large plate must reproduce 3.00 as the mesh is refined. (The real strap is not
+      infinite: for a hole of diameter $d$ in a strip of width $W$, Heywood's formula $K_{t,\text{net}} = 2 + (1 - d/W)^3$ gives
+      $2.39$ on the net section, i.e. $\approx 3.3$ on the gross stress for $d/W = 8/30$ — one reason the open-hole value 3 is
+      only an estimate.) The 1D heat solution of <a href="simplifying.html#fourier">Step 4</a> checks the transient thermal
+      solver.</li>
+    <li><b>Manufactured solutions.</b> Pick any smooth field, plug it into the PDE, and add the residual as a source term;
+      now the exact answer is known for any geometry and material law, and the observed order of convergence can be
+      checked for every term — including the thermal-strain coupling.</li>
+    <li><b>Mesh refinement at the QoI.</b> Three meshes with spacing ratio $r = 2$ give peak hoop stresses at the hole of,
+      say, $f_3 = 447$, $f_2 = 469$, $f_1 = 475$ MPa (coarse to fine). Observed order
+      $$p = \frac{\ln\big((f_3 - f_2)/(f_2 - f_1)\big)}{\ln r} = \frac{\ln(22/6)}{\ln 2}\approx 1.9,\qquad
+        f_\text{ext} = f_1 + \frac{f_1 - f_2}{r^p - 1}\approx 477\ \text{MPa},$$
+      and the grid convergence index $\mathrm{GCI} = 1.25\,|f_1 - f_2|/\big((r^p-1)\,f_1\big)\approx 0.6\,\%$. The observed order
+      close to the theoretical 2 says the meshes are in the asymptotic range; $u_\text{num}\approx 0.6\,\%$ of the peak stress.</li>
+    <li><b>Singularities.</b> A QoI that never converges — the stress at a sharp re-entrant corner or at a crack tip grows
+      with every refinement — is not a numerical problem to be fixed with a finer mesh but a sign that the QoI is ill-posed
+      (use a stress intensity factor, an averaged stress, or round the corner).</li>
+  </ul>
+
+  <!-- ===================================================================== -->
+  <h2 id="hierarchy">3. The validation hierarchy</h2>
+  <p>One component test cannot validate a complex model: if prediction and measurement disagree you do not know which of a
+    dozen assumptions failed, and if they agree it may be luck — two errors cancelling. So validation is built bottom-up,
+    each level testing a few new physics on top of already-validated ones.</p>
+  <figure>
+    <div class="card fig-card" style="max-width:820px;margin:0 auto"><svg viewBox="0 0 800 330" role="img" aria-label="Validation pyramid for the bracket: coupons, elements, component, system">
+      <g font-family="Segoe UI, system-ui, sans-serif">
+        <polygon points="330,20 470,20 520,95 280,95" fill="#f3e2e8" stroke="#b8456b" stroke-width="1.5"/>
+        <polygon points="280,100 520,100 575,180 225,180" fill="#f6ebdf" stroke="#d9822b" stroke-width="1.5"/>
+        <polygon points="225,185 575,185 630,255 170,255" fill="#e7eef8" stroke="#2f6db5" stroke-width="1.5"/>
+        <polygon points="170,260 630,260 680,320 120,320" fill="#e8f3eb" stroke="#2e9a4f" stroke-width="1.5"/>
+        <text x="400" y="52" text-anchor="middle" font-size="14" font-weight="700" fill="#b8456b">System</text>
+        <text x="400" y="72" text-anchor="middle" font-size="11.5" fill="#1d2330">machines in service:</text>
+        <text x="400" y="87" text-anchor="middle" font-size="11.5" fill="#1d2330">inspections, field returns</text>
+        <text x="400" y="128" text-anchor="middle" font-size="14" font-weight="700" fill="#b0601b">Component</text>
+        <text x="400" y="148" text-anchor="middle" font-size="11.5" fill="#1d2330">bracket bolted in a fixture, cycled 20 ↔ 120 °C:</text>
+        <text x="400" y="164" text-anchor="middle" font-size="11.5" fill="#1d2330">thermocouples, gauge at the hole, cycles to a crack</text>
+        <text x="400" y="210" text-anchor="middle" font-size="14" font-weight="700" fill="#2f6db5">Element / sub-component</text>
+        <text x="400" y="229" text-anchor="middle" font-size="11.5" fill="#1d2330">notched plate, cyclic load (K<tspan baseline-shift="sub" font-size="8">t</tspan> + Neuber + fatigue law);</text>
+        <text x="400" y="245" text-anchor="middle" font-size="11.5" fill="#1d2330">strap heated at one end; bolted-joint slip test</text>
+        <text x="400" y="284" text-anchor="middle" font-size="14" font-weight="700" fill="#2e9a4f">Coupons (material)</text>
+        <text x="400" y="303" text-anchor="middle" font-size="11.5" fill="#1d2330">tensile, dilatometer (α), cyclic stress–strain, strain-controlled fatigue on smooth specimens</text>
+        <text x="40" y="60" font-size="11.5" fill="#4b5468">few, expensive,</text>
+        <text x="40" y="75" font-size="11.5" fill="#4b5468">realistic, many</text>
+        <text x="40" y="90" font-size="11.5" fill="#4b5468">physics at once</text>
+        <text x="40" y="285" font-size="11.5" fill="#4b5468">many, cheap,</text>
+        <text x="40" y="300" font-size="11.5" fill="#4b5468">one physics each</text>
+        <line x1="70" y1="270" x2="70" y2="105" stroke="#8a92a3" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <path d="M64 112 L70 100 L76 112" fill="none" stroke="#8a92a3" stroke-width="1.5"/>
+        <text x="700" y="140" font-size="11.5" fill="#4b5468" text-anchor="middle">each level</text>
+        <text x="700" y="155" font-size="11.5" fill="#4b5468" text-anchor="middle">adds a few</text>
+        <text x="700" y="170" font-size="11.5" fill="#4b5468" text-anchor="middle">new physics</text>
+      </g>
+    </svg></div>
+    <figcaption>The validation pyramid for the bracket. Coupon tests mostly <em>calibrate</em> parameters; the levels above
+      them <em>validate</em> the model that combines them.</figcaption>
+  </figure>
+
+  <!-- ===================================================================== -->
+  <h2 id="experiments">4. Experiments for the bracket</h2>
+  <table class="exptab">
+    <tr><th>Measurement</th><th>What it validates</th><th>Practical points</th></tr>
+    <tr><td>Thermocouples at 3–4 points along the strap, $T(t)$</td><td>heat model: contact conductance, $h$, the Fo-based quasi-steady lag</td>
+      <td>cheap; measure the component temperature too — it is the boundary condition, not a prediction</td></tr>
+    <tr><td>Strain gauge near the top of the hole (hoop direction), $\varepsilon(T)$</td><td>the restraint factor $f$, $K_t$, the thermal-stress model — the top bar of the Step 5 tornado</td>
+      <td>a gauge has a finite length (1–3 mm) and cannot sit at the edge; compare with the simulated strain <em>averaged over the gauge area</em>; use temperature-compensated gauges and a dummy gauge</td></tr>
+    <tr><td>Digital image correlation (DIC)</td><td>the whole strain field around the hole, slip at the bolt</td>
+      <td>full-field, so it shows <em>where</em> a model is wrong, not just that it is</td></tr>
+    <tr><td>Strain-controlled fatigue coupons</td><td>calibrates $\sigma_f'$, $b$, $\varepsilon_f'$, $c$ and the scatter</td>
+      <td>these data fit the parameters — they cannot also validate the life prediction</td></tr>
+    <tr><td>Notched-plate fatigue tests</td><td>the notch method (Neuber + strain–life) — independent of the coupons</td>
+      <td>an element-level validation of the life chain</td></tr>
+    <tr><td>Component thermal-cycling test to crack initiation</td><td>everything together: $N_i$</td>
+      <td>22&nbsp;000 cycles at 8 h each is 20 years — so cycle faster (forced cooling), and check that faster cycles do not change the physics (less creep relaxation per cycle); inspect for cracks every few thousand cycles (dye penetrant, eddy current)</td></tr>
+  </table>
+
+  <!-- ===================================================================== -->
+  <h2 id="metrics">5. Validation metrics and acceptance</h2>
+  <p>A validation comparison is a statement about numbers with uncertainties. With the simulation result $S$ and the
+    experimental result $D$ (mean of the tests), the <b>comparison error</b> and the <b>validation uncertainty</b> are</p>
+  $$E = S - D,\qquad u_\text{val} = \sqrt{u_\text{num}^2 + u_\text{input}^2 + u_D^2},$$
+  <p>where $u_\text{num}$ comes from solution verification, $u_\text{input}$ from propagating the uncertainty of the model's
+    inputs for <em>this test article</em> (Step 5's Monte Carlo), and $u_D$ from the experiment (gauge accuracy, scatter,
+    $\sigma/\sqrt n$ for $n$ repeats). The model-form error $\delta_\text{model}$ then lies, with roughly 95 % confidence, in
+    $$\delta_\text{model}\in\big[E - 2u_\text{val},\ E + 2u_\text{val}\big].$$</p>
+  <ul>
+    <li>If $|E| \gg u_\text{val}$: a <b>model error has been detected</b>, of size about $E$. Something in the physics or the
+      BCs is wrong — go back up the workflow.</li>
+    <li>If $|E| \lesssim 2u_\text{val}$ and $|E| + 2u_\text{val}$ is within the accuracy you need: <b>consistent</b> — the model
+      is adequate at this point, for this use.</li>
+    <li>If $|E| \lesssim 2u_\text{val}$ but $2u_\text{val}$ itself exceeds the accuracy you need: <b>inconclusive</b>. The comparison
+      cannot tell a good model from a bad one; reduce the uncertainties (better input data, more tests) before concluding
+      anything. “Agreement within error bars” is worthless if the error bars are huge.</li>
+  </ul>
+  <p><b>Comparing distributions: the area metric.</b> When both sides are distributions (a predicted spread from Monte Carlo,
+    a handful of test results), compare their cumulative distribution functions: the area between the predicted CDF $F_S$
+    and the empirical CDF of the tests $F_D$,
+    $$d(F_S, F_D) = \int_{-\infty}^{\infty}\big|F_S(x) - F_D(x)\big|\,dx,$$
+    has the units of the QoI (here microstrain) and is zero only if the distributions coincide. It penalises a wrong mean and
+    a wrong spread, and it needs no assumption of normality.</p>
+  <div class="callout warn"><p><b>Set the acceptance criterion before the test.</b> Deciding afterwards what counts as “good
+    agreement” is the most common way validation turns into decoration. Write down the QoI, the location, the metric and the
+    threshold (for example: hoop strain at the gauge within ±10 % at 120 °C) before anyone sees the data.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="live">6. Live: a validation plot</h2>
+  <div class="widget" id="vp">
+    <p class="widget-title">Strain at the hole: simulation vs experiment</p>
+    <p class="widget-sub">Left: the simulated hoop strain at the gauge (2 mm from the top of the hole) with its ±2σ
+      uncertainty band, and synthetic measurements from $n$ test brackets with ±2σ error bars. Right: CDFs at the highest
+      test temperature and the area metric. The hidden “truth” differs from the model by the bias you set; can the
+      comparison detect it?</p>
+    <div class="vp-presets">
+      <button class="btn" data-p="good">Good model</button>
+      <button class="btn primary" data-p="bias">Biased model (joint slip not modelled)</button>
+      <button class="btn" data-p="fuzzy">Too uncertain to tell</button>
+      <button class="btn" data-p="extra">Tested only up to 80 °C</button>
+      <button class="btn" id="vp-new">New random experiment</button>
+    </div>
+    <div class="vp-grid">
+      <canvas id="vp-main" class="light"></canvas>
+      <canvas id="vp-cdf" class="light"></canvas>
+    </div>
+    <div class="vp-sl" id="vp-sl"></div>
+    <div class="readout" id="vp-read"></div>
+    <div class="verdict" id="vp-verdict"></div>
+  </div>
+  <p>Things to try: in the biased preset, raise the input uncertainty until the verdict turns from “model error detected”
+    to “inconclusive” — a larger error bar <em>hides</em> the bias, it does not excuse it; with one test bracket instead of
+    five, see how the experimental error bar grows like $1/\sqrt n$; with the 80 °C preset the model agrees perfectly where
+    it was tested and is off at 120 °C, where the hole edge yields — a validation domain is a range, not a stamp.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="calib">7. Calibration is not validation</h2>
+  <p><b>Calibration</b> adjusts parameters so the model matches data. <b>Validation</b> tests the model against data it has
+    never seen. Using the same data for both proves only that the fit worked.</p>
+  <ul>
+    <li>The fatigue constants are <em>calibrated</em> on smooth coupons; the life chain is <em>validated</em> on notched plates
+      and on the component.</li>
+    <li>If the restraint factor $f$ is tuned until the predicted life matches the component test, that test has become
+      calibration data. The model will reproduce it perfectly — and tell you nothing about a bracket with a different bolt
+      torque. Measure $f$ independently (the strain gauge), or keep a second component test aside for validation.</li>
+    <li>With many tunable parameters, almost any model can match a few curves: the more knobs, the more independent data you
+      need. Split the data before you start (and do not peek).</li>
+  </ul>
+
+  <!-- ===================================================================== -->
+  <h2 id="extrap">8. Extrapolation and credibility</h2>
+  <p>A model is validated over a <b>domain</b>: the range of temperatures, loads, geometries and materials covered by the
+    tests. Using it outside — 150 °C instead of 120 °C, a steel strap instead of aluminium, a thinner strap that might buckle —
+    is extrapolation, and the risk grows with the distance and with how much the <em>physics</em> could change on the way
+    (creep switching on, a new failure mode, a stopped scale separation). Accelerated tests are a form of extrapolation in time:
+    cycling a bracket every 20 minutes instead of every 8 hours removes the long hot holds where creep relaxation would act.</p>
+  <p><b>Credibility</b> is what lets someone else rely on the answer. Practical ingredients:</p>
+  <ul>
+    <li>the <b>assumption list</b> from Steps 1–6, each with its estimate and its status (checked, validated, open);</li>
+    <li>the verification record: code tests, mesh study, $u_\text{num}$;</li>
+    <li>the validation record: experiments, metrics, acceptance criteria decided in advance, results — including failures;</li>
+    <li>input data with sources and uncertainties; the prediction as a distribution, not a single number;</li>
+    <li>version-controlled inputs and code, so the result can be reproduced by someone who was not there.</li>
+  </ul>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">9. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>A mesh study shows the peak stress converging at order 2 to 477 MPa. Has the model been validated?</summary>
+      <p>No — that is solution verification. It says the equations are solved accurately; it says nothing about whether the
+        rigid-clamp BC, the open-hole $K_t$ or the material law are right for the real bracket.</p></details>
+    <details><summary>Simulation 2800 µε, experiment 2450 ± 150 µε (2σ, from 5 tests), $u_\text{num}$ = 1 %, $u_\text{input}$ = 3 %. Verdict?</summary>
+      <p>$E = 350$ µε (14 %). $u_\text{val} = \sqrt{28^2 + 84^2 + 75^2}\approx 116$ µε, so $2u_\text{val}\approx 232$ µε. $|E| &gt; 2u_\text{val}$:
+        model error detected, $\delta_\text{model}\approx 350 \pm 230$ µε — the model over-predicts the strain, consistent
+        with a joint that slips more than modelled.</p></details>
+    <details><summary>Why may you not use the component fatigue test both to choose $f$ and to validate the life prediction?</summary>
+      <p>Because after tuning, agreement is guaranteed by construction — the test can no longer fail, so it carries no
+        evidence. Calibration and validation data must be independent.</p></details>
+    <details><summary>The strain gauge is centred 2 mm from the hole edge. The simulation gives the peak strain at the edge. What do you compare?</summary>
+      <p>The simulated strain averaged over the gauge's grid area at its actual position (and direction). At $r/a = 1.5$ the
+        elastic hoop stress is only about $1.5\sigma$ instead of $3\sigma$ (Kirsch) — comparing the edge value with the gauge
+        reading would “detect” a model error of 100 % that does not exist.</p></details>
+    <details><summary>Your model agrees with the 20 → 120 °C tests. The customer wants 20 → 150 °C. What do you check first?</summary>
+      <p>What physics might switch on between 120 and 150 °C: more creep and stress relaxation (now 0.45 $T_m$), lower and
+        time-dependent yield strength (over-ageing), larger plastic strain ranges at the hole. Then whether any validation data
+        cover it — if not, it is an extrapolation and must be reported as one.</p></details>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="recap">10. The bracket model after seven steps</h2>
+  <div class="recap">
+    <h3>Final model statement — bracket, hole A, thermal cycling 20 ↔ 120 °C</h3>
+    <table>
+      <tr><td>Question &amp; QoI</td><td>Cycles $N_i$ to a 0.5 mm crack at the top/bottom of hole A, as a distribution; decision: $P(N_i &lt; 22\,000)$ acceptably small. Accuracy target: life within a factor 2. (<a href="problem-to-model.html">Step 1</a>)</td></tr>
+      <tr><td>Level</td><td>Continuum thermo-mechanics; microstructure only through a fatigue law calibrated on coupons (mesoscale model optional). (<a href="choosing-scale.html">Step 2</a>)</td></tr>
+      <tr><td>Equations</td><td>Heat conduction with face convection; quasi-static, small-strain elasto-plasticity (kinematic hardening) with thermal strain $\alpha(T - T_0)$; strain–life law on the stabilised cycle. (<a href="choosing-equations.html">Step 3</a>)</td></tr>
+      <tr><td>Simplifications</td><td>Bi ≈ $3\times10^{-4}$ → uniform through the thickness; 2D plane stress ($\sigma_\text{cr}\approx 580$ MPa, no buckling); half model about the centre line (full model once a crack is modelled); inertia dropped ($10^{-15}$); Fo ≈ 4–15 → nearly quasi-steady heat, transient kept because cheap. (<a href="simplifying.html">Step 4</a>)</td></tr>
+      <tr><td>BCs &amp; data</td><td>First pass: rigid clamp at both ends, perfect thermal contact (upper bound). Second pass: bolt with preload, friction and clearance, contact conductance. $E$, $\nu$, $\alpha$, $k$, $\rho c$ from handbooks; $\sigma_y(T)$, cyclic curve and fatigue constants from tests. Dominant uncertainty: the restraint factor $f$ — surrogate median life ≈ $4\times10^4$ cycles with ≈ 35–40 % probability of $N_i &lt; 22\,000$ (illustrative). (<a href="parameters-and-data.html">Step 5</a>)</td></tr>
+      <tr><td>Coupling</td><td>One-way $T\to\mathbf u$: heat solved first, mechanics reads $T(\mathbf x,t)$. Thermoelastic heating (0.5 K) and plastic dissipation (0.16 K) dropped; contact is a nonlinearity inside mechanics. (<a href="coupling.html">Step 6</a>)</td></tr>
+      <tr><td>V&amp;V plan</td><td>Code: Kirsch $K_t = 3$, manufactured solutions, 1D transient heat. Solution: 3-mesh study at the hole (GCI ≲ 1 %). Validation: thermocouples ($T(t)$), hoop-strain gauge near the hole ($f$), notched-plate fatigue (life chain), component thermal-cycling test (all together) — with acceptance criteria written first. (this step)</td></tr>
+      <tr><td>Open assumptions</td><td>Creep / relaxation over the life at 120 °C (De ≲ 1 over 22 000 holds); over-ageing; corrosion (dry air assumed); bolt loosening; residual stress from drilling the hole.</td></tr>
+    </table>
+    <p class="meta">Next: the governing equations are those of the <a href="../levels/continuum.html">continuum level</a>; to turn
+      them into numbers, pick a discretisation from the <a href="../methods/index.html">Methods catalogue</a> — the bracket is
+      a natural finite-element problem (curved hole boundary, plasticity, contact).</p>
+  </div>
+  <p>That is what “building the physics” means: a question became a QoI; a list of phenomena became a short list of equations
+    backed by numbers; every input has a source and an uncertainty; every dropped term has an estimate; and there is a plan
+    to find out if any of it is wrong. Only now does it make sense to start the solver.</p>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* ===================== Validation plot ===================== */
+(function () {
+  const root = document.getElementById("vp");
+  if (!root) return;
+  const $ = id => document.getElementById(id);
+  const F = 0.8, AL = 23e-6, GF = 1.52, DTY = 275 / (3 * F * 70000 * AL);   // gauge factor r/a = 1.5 (Kirsch); yield onset at the edge, K
+  // simulated compressive hoop strain at the gauge (µε) vs component temperature (°C)
+  const sim = T => { const dT = T - 20; return 1e6 * GF * F * AL * dT + 0.166 * Math.pow(Math.max(0, dT - DTY), 2); };
+  const SL = [
+    ["bias", "model bias (hidden truth)", -30, 30, 0.5, v => (v > 0 ? "+" : "") + v.toFixed(1) + " %"],
+    ["yerr", "extra strain once the edge yields (hidden truth)", 0, 5, 0.1, v => "×" + v.toFixed(1)],
+    ["unum", "numerical uncertainty", 0, 10, 0.1, v => v.toFixed(1) + " %"],
+    ["uin", "input (parameter) uncertainty", 0, 20, 0.1, v => v.toFixed(1) + " %"],
+    ["umeas", "measurement scatter per test", 0, 15, 0.1, v => v.toFixed(1) + " %"],
+    ["n", "number of test brackets", 1, 20, 1, v => v.toFixed(0)],
+    ["tmax", "highest test temperature", 60, 120, 20, v => v.toFixed(0) + " °C"],
+    ["tgt", "required accuracy ±", 2, 30, 0.5, v => v.toFixed(1) + " %"],
+  ];
+  const PRE = {
+    good: { bias: 1, yerr: 0, unum: 1, uin: 2, umeas: 3, n: 8, tmax: 120, tgt: 10 },
+    bias: { bias: -15, yerr: 0, unum: 1, uin: 3, umeas: 4, n: 5, tmax: 120, tgt: 10 },
+    fuzzy: { bias: -8, yerr: 0, unum: 2, uin: 12, umeas: 10, n: 2, tmax: 120, tgt: 10 },
+    extra: { bias: 0, yerr: 3, unum: 1, uin: 3, umeas: 4, n: 5, tmax: 80, tgt: 10 },
+  };
+  const box = $("vp-sl"), inp = {};
+  SL.forEach(([id, label, lo, hi, st, f]) => {
+    const l = document.createElement("label");
+    l.innerHTML = `<span>${label}</span><input type="range" min="${lo}" max="${hi}" step="${st}" aria-label="${label}"><output></output>`;
+    box.appendChild(l); inp[id] = { el: l.querySelector("input"), out: l.querySelector("output"), f };
+    inp[id].el.addEventListener("input", draw);
+  });
+  let preset = "bias", seed = 7;
+  function rngFrom(s) { let a = s >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  let MW = 520, MH = 330, CW = 320, CH = 330, mctx, cctx;
+  function layout() {                    // stacked on narrow screens: size the canvases to the column so labels stay legible
+    const narrow = window.innerWidth <= 860, gw = $("vp-main").parentElement.clientWidth || 520;
+    if (narrow) { MW = CW = Math.round(Math.max(300, Math.min(560, gw))); MH = 300; CH = 250; }
+    else { MW = 520; MH = 330; CW = 320; CH = 330; }
+    mctx = Site.setupCanvas($("vp-main"), MW, MH); cctx = Site.setupCanvas($("vp-cdf"), CW, CH);
+  }
+  layout();
+  let lastW = window.innerWidth;
+  window.addEventListener("resize", () => { if (Math.abs(window.innerWidth - lastW) > 20) { lastW = window.innerWidth; layout(); draw(); } });
+  const Phi = x => 0.5 * (1 + erf(x / Math.SQRT2));
+  function erf(x) { const s = Math.sign(x); x = Math.abs(x); const t = 1 / (1 + 0.3275911 * x);
+    const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return s * y; }
+
+  function draw() {
+    const p = {}; Object.keys(inp).forEach(k => { p[k] = +inp[k].el.value; inp[k].out.textContent = inp[k].f(p[k]); });
+    const rnd = rngFrom(seed * 7919 + 13);
+    const g = () => { let u = 0; while (u === 0) u = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rnd()); };
+    const temps = []; for (let T = 40; T <= 120; T += 20) temps.push(T);
+    const tested = temps.filter(T => T <= p.tmax);
+    const truth = T => sim(T) * (1 + p.bias / 100) + p.yerr * 0.166 * Math.pow(Math.max(0, T - 20 - DTY), 2);
+    // synthetic tests: specimen factor + point noise, total relative sd = umeas
+    const tests = [];
+    for (let j = 0; j < p.n; j++) { const zj = g(); tests.push(tested.map(T => truth(T) * (1 + p.umeas / 100 * (0.8 * zj + 0.6 * g())))); }
+    const means = tested.map((T, i) => tests.reduce((s, t) => s + t[i], 0) / p.n);
+    const uS = Math.sqrt(p.unum * p.unum + p.uin * p.uin) / 100;    // relative, simulation
+    // ---------------- main plot ----------------
+    const c = mctx; c.clearRect(0, 0, MW, MH); c.fillStyle = "#fff"; c.fillRect(0, 0, MW, MH);
+    const L = 54, R = MW - 14, T0 = 16, B = MH - 44, YMAX = 4000;
+    const X = T => L + (T - 20) / 100 * (R - L), Y = e => B - Math.min(e, YMAX) / YMAX * (B - T0);
+    // untested region
+    if (p.tmax < 120) { c.fillStyle = "rgba(196,83,47,0.08)"; c.fillRect(X(p.tmax), T0, R - X(p.tmax), B - T0); c.fillStyle = "#c4532f"; c.font = "11.5px Segoe UI, system-ui, sans-serif"; c.textAlign = "center"; c.fillText("not tested: extrapolation", (X(p.tmax) + R) / 2, T0 + 14); }
+    c.strokeStyle = "#ece9e1"; c.lineWidth = 1;
+    for (let e = 0; e <= YMAX; e += 1000) { c.beginPath(); c.moveTo(L, Y(e)); c.lineTo(R, Y(e)); c.stroke(); }
+    c.strokeStyle = "#8a92a3"; c.beginPath(); c.moveTo(L, T0); c.lineTo(L, B); c.lineTo(R, B); c.stroke();
+    c.fillStyle = "#4b5468"; c.font = "11.5px Segoe UI, system-ui, sans-serif"; c.textAlign = "right";
+    for (let e = 0; e <= YMAX; e += 1000) c.fillText(e, L - 6, Y(e) + 4);
+    c.textAlign = "center"; for (let T = 20; T <= 120; T += 20) c.fillText(T, X(T), B + 15);
+    c.fillText("component temperature (°C)", (L + R) / 2, B + 32);
+    c.save(); c.translate(14, (T0 + B) / 2); c.rotate(-Math.PI / 2); c.fillText("compressive hoop strain at gauge (µε)", 0, 0); c.restore();
+    // simulation band and curve
+    c.beginPath();
+    for (let T = 20; T <= 120; T += 2) c.lineTo(X(T), Y(sim(T) * (1 + 2 * uS)));
+    for (let T = 120; T >= 20; T -= 2) c.lineTo(X(T), Y(sim(T) * (1 - 2 * uS)));
+    c.closePath(); c.fillStyle = "rgba(184,69,107,0.16)"; c.fill();
+    c.beginPath(); for (let T = 20; T <= 120; T += 2) { const x = X(T), y = Y(sim(T)); T === 20 ? c.moveTo(x, y) : c.lineTo(x, y); }
+    c.strokeStyle = "#b8456b"; c.lineWidth = 2.4; c.stroke();
+    // individual tests
+    c.fillStyle = "rgba(75,84,104,0.35)";
+    tests.forEach(t => t.forEach((v, i) => { c.beginPath(); c.arc(X(tested[i]) + 7, Y(v), 2.2, 0, 7); c.fill(); }));
+    // means with error bars (±2 u_D)
+    c.strokeStyle = "#1d2330"; c.fillStyle = "#1d2330"; c.lineWidth = 1.6;
+    means.forEach((m, i) => {
+      const uD = p.umeas / 100 * m / Math.sqrt(p.n), x = X(tested[i]);
+      c.beginPath(); c.moveTo(x, Y(m - 2 * uD)); c.lineTo(x, Y(m + 2 * uD)); c.moveTo(x - 5, Y(m - 2 * uD)); c.lineTo(x + 5, Y(m - 2 * uD)); c.moveTo(x - 5, Y(m + 2 * uD)); c.lineTo(x + 5, Y(m + 2 * uD)); c.stroke();
+      c.beginPath(); c.rect(x - 4, Y(m) - 4, 8, 8); c.fill();
+    });
+    // legend
+    c.textAlign = "left"; c.font = "11.5px Segoe UI, system-ui, sans-serif";
+    c.fillStyle = "#b8456b"; c.fillRect(L + 10, T0 + 26, 18, 3); c.fillText("simulation ± 2σ (num + input)", L + 34, T0 + 31);
+    c.fillStyle = "#1d2330"; c.fillRect(L + 15, T0 + 42, 7, 7); c.fillText("test mean ± 2σ (n = " + p.n + ")", L + 34, T0 + 49);
+    c.fillStyle = "rgba(75,84,104,0.5)"; c.beginPath(); c.arc(L + 19, T0 + 63, 2.5, 0, 7); c.fill(); c.fillStyle = "#4b5468"; c.fillText("individual brackets", L + 34, T0 + 67);
+    // ---------------- metrics at the highest tested temperature ----------------
+    const k = tested.length - 1, Tk = tested[k];
+    const S = sim(Tk), D = means[k];
+    const uD = p.umeas / 100 * D / Math.sqrt(p.n);
+    const uval = Math.sqrt(Math.pow(p.unum / 100 * S, 2) + Math.pow(p.uin / 100 * S, 2) + uD * uD);
+    const Er = S - D;
+    // RMS of normalised errors over all tested points
+    let chi = 0; tested.forEach((T, i) => { const s = sim(T), d = means[i], ud = p.umeas / 100 * d / Math.sqrt(p.n);
+      const uv = Math.sqrt(Math.pow(p.unum / 100 * s, 2) + Math.pow(p.uin / 100 * s, 2) + ud * ud); chi += Math.pow((s - d) / uv, 2); });
+    const zrms = Math.sqrt(chi / tested.length);
+    // ---------------- CDF plot + area metric ----------------
+    const vals = tests.map(t => t[k]).sort((a, b) => a - b);
+    const sdS = uS * S;
+    const lo = Math.min(S - 3.5 * sdS, vals[0]) - 100, hi = Math.max(S + 3.5 * sdS, vals[vals.length - 1]) + 100;
+    const FS = x => sdS > 0 ? Phi((x - S) / sdS) : (x >= S ? 1 : 0);
+    const FD = x => { let m = 0; for (const v of vals) if (v <= x) m++; return m / vals.length; };
+    let area = 0; const NSTEP = 600, dx = (hi - lo) / NSTEP;
+    for (let i = 0; i < NSTEP; i++) { const x = lo + (i + 0.5) * dx; area += Math.abs(FS(x) - FD(x)) * dx; }
+    const q = cctx; q.clearRect(0, 0, CW, CH); q.fillStyle = "#fff"; q.fillRect(0, 0, CW, CH);
+    const cL = 40, cR = CW - 12, cT = 30, cB = CH - 44;
+    const cx = x => cL + (x - lo) / (hi - lo) * (cR - cL), cy = f => cB - f * (cB - cT);
+    // shaded area between CDFs
+    q.beginPath(); q.moveTo(cx(lo), cy(FS(lo)));
+    for (let i = 0; i <= 300; i++) { const x = lo + i / 300 * (hi - lo); q.lineTo(cx(x), cy(FS(x))); }
+    for (let i = 300; i >= 0; i--) { const x = lo + i / 300 * (hi - lo); q.lineTo(cx(x), cy(FD(x))); }
+    q.closePath(); q.fillStyle = "rgba(224,104,47,0.25)"; q.fill();
+    q.strokeStyle = "#8a92a3"; q.lineWidth = 1; q.beginPath(); q.moveTo(cL, cT); q.lineTo(cL, cB); q.lineTo(cR, cB); q.stroke();
+    q.beginPath(); for (let i = 0; i <= 300; i++) { const x = lo + i / 300 * (hi - lo); i ? q.lineTo(cx(x), cy(FS(x))) : q.moveTo(cx(x), cy(FS(x))); }
+    q.strokeStyle = "#b8456b"; q.lineWidth = 2.2; q.stroke();
+    q.beginPath(); let prev = 0; q.moveTo(cx(lo), cy(0));
+    vals.forEach((v, i) => { q.lineTo(cx(v), cy(prev)); prev = (i + 1) / vals.length; q.lineTo(cx(v), cy(prev)); });
+    q.lineTo(cx(hi), cy(1)); q.strokeStyle = "#1d2330"; q.lineWidth = 2; q.stroke();
+    q.fillStyle = "#4b5468"; q.font = "11px Segoe UI, system-ui, sans-serif"; q.textAlign = "right";
+    [0, 0.5, 1].forEach(f => q.fillText(f, cL - 5, cy(f) + 4));
+    q.textAlign = "center";
+    const raw = (hi - lo) / 4, mag = Math.pow(10, Math.floor(Math.log10(raw))), tk = mag * (raw / mag >= 5 ? 5 : raw / mag >= 2 ? 2 : 1);
+    for (let x = Math.ceil(lo / tk) * tk; x <= hi; x += tk) { q.fillText(Math.round(x), cx(x), cB + 14); }
+    q.fillText(`strain at ${Tk} °C (µε)`, (cL + cR) / 2, cB + 30);
+    q.textAlign = "left"; q.font = "bold 11.5px Segoe UI, system-ui, sans-serif"; q.fillStyle = "#1d2330";
+    q.fillText(`CDFs at ${Tk} °C · area metric`, cL, 14);
+    q.font = "11px Segoe UI, system-ui, sans-serif";
+    q.fillStyle = "#b8456b"; q.fillText("simulation", cL + 4, cT + 8);
+    q.fillStyle = "#1d2330"; q.fillText("tests (empirical)", cL + 4, cT + 22);
+    q.fillStyle = "#c4532f"; q.fillText(`d = ${Math.round(area)} µε (${(100 * area / S).toFixed(1)} %)`, cL + 4, cT + 36);
+    // ---------------- readout and verdict ----------------
+    const pct = x => (100 * x / S).toFixed(1) + " %";
+    $("vp-read").innerHTML = `At ${Tk} °C: S = ${Math.round(S)} µε, D = ${Math.round(D)} µε, E = S − D = ${Math.round(Er)} µε (${pct(Er)}); ` +
+      `u_val = √(u_num² + u_input² + u_D²) = ${Math.round(uval)} µε (${pct(uval)}); |E|/u_val = ${(Math.abs(Er) / uval).toFixed(2)}; ` +
+      `RMS of E/u_val over ${tested.length} temperature${tested.length > 1 ? "s" : ""} = ${zrms.toFixed(2)}.`;
+    const v = $("vp-verdict"), tgt = p.tgt / 100 * S;
+    let html;
+    if (Math.abs(Er) > 2 * uval) {
+      v.className = "verdict bad";
+      html = `<b>Model error detected.</b> |E| = ${pct(Math.abs(Er))} exceeds 2u_val = ${pct(2 * uval)}: δ_model ≈ ${pct(Er)} ± ${pct(2 * uval)}. The model ${Er > 0 ? "over" : "under"}-predicts the strain — revisit the physics or the BCs (e.g. joint slip, contact).`;
+    } else if (Math.abs(Er) + 2 * uval <= tgt) {
+      v.className = "verdict ok";
+      html = `<b>Consistent, and adequate.</b> No model error detected, and |E| + 2u_val = ${pct(Math.abs(Er) + 2 * uval)} is within the required ±${p.tgt.toFixed(1)} %.`;
+    } else {
+      v.className = "verdict mid";
+      html = `<b>Inconclusive.</b> No model error detected, but the uncertainty band (2u_val = ${pct(2 * uval)}) is too wide to show that the model meets ±${p.tgt.toFixed(1)} %. Reduce the largest contribution — ${p.uin >= Math.max(p.unum, p.umeas / Math.sqrt(p.n)) ? "input uncertainty (measure the test article's parameters)" : p.unum >= p.umeas / Math.sqrt(p.n) ? "numerical uncertainty (refine the mesh)" : "experimental uncertainty (more tests, better gauges)"} — before concluding.`;
+    }
+    if (p.tmax < 120) {
+      const bigE = sim(120) * (1 + p.bias / 100) + p.yerr * 0.166 * Math.pow(Math.max(0, 100 - DTY), 2);
+      html += ` <br><b>Validation domain:</b> tested only up to ${p.tmax} °C, but the bracket runs at 120 °C, where the hole edge yields (above ≈ ${(20 + DTY).toFixed(0)} °C in this model) — the prediction there (${Math.round(sim(120))} µε; truth ${Math.round(bigE)} µε) is an extrapolation and is not validated.`;
+    }
+    v.innerHTML = html;
+  }
+  function load(name) {
+    preset = name; const P = PRE[name];
+    Object.keys(P).forEach(k => { inp[k].el.value = P[k]; });
+    root.querySelectorAll("[data-p]").forEach(b => b.classList.toggle("primary", b.dataset.p === name));
+    draw();
+  }
+  root.querySelectorAll("[data-p]").forEach(b => b.addEventListener("click", () => load(b.dataset.p)));
+  $("vp-new").addEventListener("click", () => { seed++; draw(); });
+  load("bias");
+})();
+</script>
+</body>
+</html>

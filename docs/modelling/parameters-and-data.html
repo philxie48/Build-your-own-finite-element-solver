@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boundary conditions, parameters and data — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  /* anchor KaTeX's hidden MathML to its formula so it cannot widen the page from inside scroll boxes */
+  .katex { position: relative; }
+  .fig-card { padding: 10px; }
+  .fig-card svg { width: 100%; height: auto; display: block; }
+  .ptab td:first-child { font-weight: 600; white-space: nowrap; }
+  .bctab td:first-child { font-weight: 600; }
+  details { margin: .5em 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+  /* sensitivity widget */
+  .sa-grid { display: grid; grid-template-columns: minmax(0, 390px) minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 860px) { .sa-grid { grid-template-columns: minmax(0, 1fr); } }
+  .sa-ctrl { font-size: .86rem; overflow-x: auto; }
+  .sa-ctrl table { margin: 0; font-size: .84rem; }
+  .sa-ctrl td, .sa-ctrl th { padding: 4px 6px; vertical-align: middle; }
+  .sa-ctrl input[type=range] { width: 100%; min-width: 70px; accent-color: var(--c-model); }
+  .sa-ctrl output { font-family: var(--mono); font-size: .8rem; white-space: nowrap; }
+  .sa-ctrl .nom { font-family: var(--mono); font-size: .78rem; color: var(--ink-soft); white-space: nowrap; }
+  .sa-plots canvas { margin-bottom: 10px; }
+  @media (max-width: 520px) { .sa-ctrl td, .sa-ctrl th { padding: 4px 2px; } .sa-ctrl input[type=range] { min-width: 40px; width: 64px; } .sa-ctrl output, .sa-ctrl .nom { font-size: .72rem; } }
+  .sa-res { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 4px; }
+  .sa-res div { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: .8rem; color: var(--ink-soft); }
+  .sa-res b { display: block; font-size: 1.05rem; color: var(--ink); font-family: var(--font); }
+  .verdict { padding: 7px 11px; border-radius: 8px; font-size: .9rem; margin-top: 10px; }
+  .verdict.ok { background: #eaf6ee; border-left: 4px solid #2e9a4f; }
+  .verdict.mid { background: #fff6e5; border-left: 4px solid #e0a12f; }
+  .verdict.bad { background: #fbefe9; border-left: 4px solid #c4532f; }
+  .surr { font-size: .92rem; }
+  .surr .katex-display { margin: .35em 0; }
+</style>
+</head>
+<body data-root="../" data-page="m-data">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-model)">Modelling · Step 5</div>
+  <h1>Boundary conditions, parameters and data</h1>
+  <p class="lede">The equations are fixed; now they need numbers. Where is the part held, and how firmly? How hot does it
+    really get? Where does each material constant come from, and how wrong could it be? This step turns idealised boundary
+    conditions into defensible ones, traces every parameter to a source, and asks the decisive question: <b>which
+    uncertain input moves the answer most?</b> For the bracket the answer will be surprising — and it will put a first
+    number on the life.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#bcs">Boundary conditions: idealised vs real</a></li>
+    <li><a href="#ics">Initial conditions and the stress-free state</a></li>
+    <li><a href="#sources">Where each parameter comes from</a></li>
+    <li><a href="#tdep">Temperature dependence</a></li>
+    <li><a href="#uncertainty">Uncertainty and variability</a></li>
+    <li><a href="#sensitivity">Sensitivity analysis</a></li>
+    <li><a href="#surrogate">A surrogate model for the bracket's life</a></li>
+    <li><a href="#live">Live: tornado chart and Monte Carlo</a></li>
+    <li><a href="#check">Check yourself</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="bcs">1. Boundary conditions: idealised vs real</h2>
+  <p>A boundary condition is a model of everything outside your domain. Textbook conditions — “fixed”, “perfect contact”,
+    “insulated” — are limits that real joints only approach. Choose them as <b>bounds</b>, know which side of reality they
+    are on, and estimate how far away they are.</p>
+  <figure>
+    <div class="card fig-card"><svg viewBox="0 0 900 250" role="img" aria-label="Four ways to model the bolted end of the strap: rigid clamp, pin, bolt with clearance and friction, and an equivalent spring">
+      <defs>
+        <pattern id="pd-h" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="#8a92a3" stroke-width="1.6"/></pattern>
+        <marker id="pd-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c4532f"/></marker>
+      </defs>
+      <g font-family="Segoe UI, system-ui, sans-serif">
+        <!-- a: rigid clamp -->
+        <text x="112" y="24" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1d2330">(a) rigid clamp</text>
+        <rect x="20" y="90" width="150" height="40" fill="#e9c3a3" stroke="#4b5468"/>
+        <rect x="170" y="60" width="30" height="100" fill="url(#pd-h)" stroke="#4b5468"/>
+        <text x="112" y="185" text-anchor="middle" font-size="12" fill="#4b5468">u = 0 on the whole end</text>
+        <text x="112" y="203" text-anchor="middle" font-size="12" fill="#2e9a4f" font-weight="600">upper bound on stress</text>
+        <text x="112" y="221" text-anchor="middle" font-size="11.5" fill="#4b5468">linear, cheap, conservative</text>
+        <!-- b: pin -->
+        <text x="337" y="24" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1d2330">(b) pin in a tight hole</text>
+        <rect x="245" y="90" width="160" height="40" fill="#e9c3a3" stroke="#4b5468"/>
+        <circle cx="380" cy="110" r="12" fill="#6b7385" stroke="#1d2330"/>
+        <rect x="405" y="60" width="24" height="100" fill="url(#pd-h)" stroke="#4b5468"/>
+        <line x1="380" y1="110" x2="405" y2="110" stroke="#1d2330" stroke-width="3"/>
+        <text x="337" y="185" text-anchor="middle" font-size="12" fill="#4b5468">u = 0 at the bolt, rotation free</text>
+        <text x="337" y="203" text-anchor="middle" font-size="12" fill="#4b5468">load enters through the hole edge</text>
+        <text x="337" y="221" text-anchor="middle" font-size="11.5" fill="#4b5468">bearing raises the local K<tspan baseline-shift="sub" font-size="8">t</tspan></text>
+        <!-- c: bolt with clearance and friction -->
+        <text x="565" y="24" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1d2330">(c) bolt: preload, friction, clearance</text>
+        <rect x="475" y="90" width="160" height="40" fill="#e9c3a3" stroke="#4b5468"/>
+        <circle cx="600" cy="110" r="15" fill="#fff" stroke="#1d2330" stroke-width="1.5"/>
+        <circle cx="606" cy="110" r="10" fill="#6b7385" stroke="#1d2330"/>
+        <rect x="586" y="76" width="34" height="12" rx="2" fill="#8a92a3" stroke="#1d2330"/>
+        <rect x="635" y="60" width="24" height="100" fill="url(#pd-h)" stroke="#4b5468"/>
+        <text x="545" y="80" font-size="11" fill="#c4532f" text-anchor="middle">μ, preload</text>
+        <line x1="520" y1="146" x2="570" y2="146" stroke="#c4532f" stroke-width="2" marker-end="url(#pd-a)"/>
+        <text x="565" y="185" text-anchor="middle" font-size="12" fill="#4b5468">sticks until friction ≈ 2 kN is exceeded,</text>
+        <text x="565" y="203" text-anchor="middle" font-size="12" fill="#4b5468">then slips up to 0.2 mm, then bears</text>
+        <text x="565" y="221" text-anchor="middle" font-size="11.5" fill="#c4532f" font-weight="600">nonlinear contact — realistic, uncertain</text>
+        <!-- d: spring -->
+        <text x="790" y="24" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1d2330">(d) equivalent spring</text>
+        <rect x="700" y="90" width="120" height="40" fill="#e9c3a3" stroke="#4b5468"/>
+        <path d="M820 110 l8 -12 l10 24 l10 -24 l10 24 l10 -24 l8 12" fill="none" stroke="#1d2330" stroke-width="1.8"/>
+        <rect x="876" y="60" width="20" height="100" fill="url(#pd-h)" stroke="#4b5468"/>
+        <text x="790" y="185" text-anchor="middle" font-size="12" fill="#4b5468">joint + frame compliance lumped</text>
+        <text x="790" y="203" text-anchor="middle" font-size="12" fill="#4b5468">into one stiffness k<tspan baseline-shift="sub" font-size="8">j</tspan></text>
+        <text x="790" y="221" text-anchor="middle" font-size="11.5" fill="#4b5468">linear; k<tspan baseline-shift="sub" font-size="8">j</tspan> from a test or a sub-model</text>
+      </g>
+    </svg></div>
+    <figcaption>Four models of the same bolted end. (a) gives the largest thermal stress; (c) is closest to reality but
+      needs friction, preload and clearance — three of the least certain numbers in the whole problem.</figcaption>
+  </figure>
+  <table class="bctab">
+    <tr><th>Boundary</th><th>Idealisation</th><th>Reality</th><th>Size of the difference</th></tr>
+    <tr><td>Frame end, mechanical</td><td>fixed, $\mathbf u = \mathbf 0$</td><td>bolted to a frame that itself deforms</td>
+      <td>a frame deflection of only 0.05 mm releases 0.05/0.23 ≈ 20 % of the constrained expansion</td></tr>
+    <tr><td>Hole A, mechanical</td><td>rigid clamp</td><td>bolt with preload ≈ 10 kN, friction μ ≈ 0.1–0.4, clearance ≈ 0.2 mm</td>
+      <td>friction carries ≈ 2 kN; full constraint needs ≈ 24 kN (Step 1) → slip, then bearing on the hole edge</td></tr>
+    <tr><td>Hole A, thermal</td><td>$T = T_\text{comp}$ (perfect contact)</td><td>contact conductance $h_c\approx 10^3$–$10^4$ W/(m²K) over the clamped area ≈ 150 mm²</td>
+      <td>$h_c = 3000$: joint resistance $1/(h_cA) \approx 2.2$ K/W vs strap $L/(kA) = 0.1/(150\times1.5\times10^{-4})\approx 4.4$ K/W — a third of the temperature drop happens in the joint</td></tr>
+    <tr><td>Faces, thermal</td><td>insulated, or a fixed $h$</td><td>natural convection, $h$ varies with orientation and $\Delta T$</td>
+      <td>$h \approx 8$ W/(m²K) from the Ra correlation of <a href="simplifying.html#numbers">Step 4</a>; ±30 % is typical</td></tr>
+    <tr><td>Frame end, thermal</td><td>$T = 20$ °C</td><td>a large but not infinite heat sink, again through a joint</td><td>same contact-resistance argument</td></tr>
+  </table>
+  <p><b>Typical convection coefficients</b> (order of magnitude, W/(m²·K)): free convection in gases 2–25; free convection in
+    liquids 50–1000; forced convection in gases 25–250; forced convection in liquids 100–20&nbsp;000; boiling and
+    condensation 2500–100&nbsp;000. A correlation for your geometry narrows this to ±20–30 %; a measurement to ±10 %.</p>
+  <div class="callout warn"><p><b>Idealised BCs are not “neutral”.</b> “Fixed” at the frame end and “perfect contact” at the
+    hole both push the bracket's stress <em>up</em>; the real joint is softer and cooler. That is fine for a first,
+    conservative pass, but stacking several conservative choices can overstate the stress by tens of percent — and with
+    fatigue's steep stress–life curve, the life by an order of magnitude.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="ics">2. Initial conditions and the stress-free state</h2>
+  <ul>
+    <li><b>Temperature:</b> $T(\mathbf x, 0) = 20$ °C everywhere — the machine has been off overnight. For a cyclic process,
+      the initial condition matters only for the first cycle; after a few cycles the response becomes periodic.</li>
+    <li><b>Stress-free reference temperature $T_0$:</b> the temperature at which the bracket was bolted. Assembled at 20 °C:
+      $T_0 = 20$ °C. Assembled warm (during commissioning, say at 60 °C), the strap would be in <em>tension</em> when cold.
+      Thermal stress is proportional to $T - T_0$, so $T_0$ is a real model parameter.</li>
+    <li><b>Bolt preload:</b> an initial state (≈ 10 kN), applied as a first load step before any heating.</li>
+    <li><b>Residual stresses from manufacturing:</b> drilling or reaming the hole leaves a thin layer of residual stress;
+      cold-expanding the hole leaves a deliberate compressive layer that greatly improves fatigue life. Usually unknown,
+      usually omitted — and therefore an item on the assumption list.</li>
+  </ul>
+
+  <!-- ===================================================================== -->
+  <h2 id="sources">3. Where each parameter comes from</h2>
+  <p>Every number in the model has a source, and the source sets its uncertainty. Three kinds of source:</p>
+  <ul>
+    <li><b>Handbooks and standards</b> — elastic and thermal constants of common alloys, scatter a few percent. Specified
+      minimum strengths are <em>minima</em>: a real batch is usually 5–15 % stronger.</li>
+    <li><b>Experiments</b> — coupon tests (tensile, dilatometer, strain-controlled fatigue), joint tests (contact
+      conductance, friction), component tests. Expensive, specific, the gold standard.</li>
+    <li><b>Lower-level simulations</b> — elastic constants and thermal expansion from <a href="../levels/electronic.html">electronic-structure (DFT)</a> or
+      <a href="../levels/atomistic.html">atomistic</a> calculations; cyclic plasticity and short-crack behaviour from
+      <a href="../levels/mesoscale.html">mesoscale</a> crystal-plasticity models of the grains; $K_t$ or a joint stiffness from a
+      separate detailed <a href="../levels/continuum.html">continuum</a> sub-model. Useful when there are no data (a new alloy) or to understand scatter.</li>
+  </ul>
+  <table class="ptab">
+    <tr><th>Parameter</th><th>Bracket value</th><th>Source</th><th>Typical uncertainty</th></tr>
+    <tr><td>$E$, $\nu$</td><td>70 GPa, 0.33</td><td>handbook (or DFT/MD for a new alloy)</td><td>±2–3 %</td></tr>
+    <tr><td>$\alpha$</td><td>$23\times10^{-6}$ 1/K</td><td>handbook, dilatometry</td><td>±3 %</td></tr>
+    <tr><td>$k$, $\rho$, $c$</td><td>150 W/(m·K), 2700 kg/m³, 900 J/(kg·K)</td><td>handbook (k varies with temper: ±10 %)</td><td>±2–10 %</td></tr>
+    <tr><td>$h$ (faces)</td><td>≈ 8–10 W/(m²K)</td><td>correlation</td><td>±30 %</td></tr>
+    <tr><td>$h_c$ (joints)</td><td>$10^3$–$10^4$ W/(m²K)</td><td>experiment on the actual joint</td><td>factor 3</td></tr>
+    <tr><td>friction μ, preload</td><td>0.1–0.4; ≈ 10 kN</td><td>handbook ranges; torque–tension tests</td><td>factor 2; ±25 % for torque-controlled tightening</td></tr>
+    <tr><td>$K_t$ (open hole)</td><td>≈ 3</td><td>elasticity solution / FE sub-model</td><td>±5–10 % (finite width, bolt bearing raises it)</td></tr>
+    <tr><td>$\sigma_y$</td><td>275 MPa (6061-T6)</td><td>handbook minimum; cyclic value from tests</td><td>±5–10 %</td></tr>
+    <tr><td>fatigue constants</td><td>$\sigma_f'$, $b$, $\varepsilon_f'$, $c$</td><td>strain-controlled coupon tests</td><td>life scatter factor 2–10 at a given strain</td></tr>
+  </table>
+
+  <!-- ===================================================================== -->
+  <h2 id="tdep">4. Temperature dependence</h2>
+  <p>Between 20 and 120 °C, for an age-hardened aluminium alloy: $E$ falls by a few percent; $\alpha$ rises slightly
+    (≈ 23 → 24.5 × 10⁻⁶ 1/K); $k$, $\rho$, $c$ change by a few percent; the <b>yield strength falls by roughly 10 %</b>. Only
+    the last one matters for the bracket, because the hole yields at the hot end of the cycle — exactly where the strength is
+    lowest. Rule: include $p(T)$ when its change over the temperature range, multiplied by the sensitivity of the QoI to
+    $p$, exceeds your accuracy target. The sensitivity is what the rest of this page is about.</p>
+  <div class="callout"><p><b>Long exposure is different from temperature.</b> 6xxx-T6 alloys are aged at about 175 °C. Thousands
+    of hours at 120 °C can slowly over-age them and lower the strength further — a time-dependent property change that
+    handbook tables at temperature do not show.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="uncertainty">5. Uncertainty and variability</h2>
+  <p>Two different things hide behind “±”:</p>
+  <ul>
+    <li><b>Variability (aleatory uncertainty)</b> — real differences between nominally identical things: one bracket's
+      fatigue strength vs another's, one machine's warm-up vs another's. More tests do not remove it; they only measure its
+      spread. Fatigue is the extreme case: specimens tested at the <em>same</em> strain amplitude commonly fail at lives that
+      differ by a factor of 2–10 (standard deviation of $\log_{10}N$ typically 0.15–0.4).</li>
+    <li><b>Lack of knowledge (epistemic uncertainty)</b> — a number that has one true value which we do not know well: how
+      much of the expansion the bolted joint really prevents, the contact conductance of <em>this</em> joint. It can be
+      reduced by a measurement — which is exactly why it is worth finding out which one matters.</li>
+  </ul>
+  <div class="callout idea"><p><b>The decision needs a probability, not a number.</b> A design life of 22&nbsp;000 cycles with a
+    median prediction of 40&nbsp;000 is not “safe by a factor of 2” if the scatter band spans a factor of 100. Fatigue design
+    codes deal with this by designing to a lower-bound curve (for example mean minus two or three standard deviations) or by
+    demanding a life factor of 3–10.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="sensitivity">6. Sensitivity analysis</h2>
+  <p>A sensitivity tells you how much the QoI $Q$ moves when one input $p$ moves. Three common forms:</p>
+  <ul>
+    <li><b>One-at-a-time (OAT):</b> evaluate $Q$ at $p_\text{low}$ and $p_\text{high}$ with all other inputs at nominal; plot the
+      ranges as horizontal bars sorted by width — a <b>tornado chart</b>. Simple, honest, needs $2n+1$ model runs.</li>
+    <li><b>Local derivative</b> $\partial Q/\partial p$ at the nominal point — cheap (finite differences or adjoints), but
+      it has units and depends on how you scale $p$.</li>
+    <li><b>Elasticity</b> (normalised sensitivity)
+      $$S_p = \frac{\partial \ln Q}{\partial \ln p} = \frac{p}{Q}\,\frac{\partial Q}{\partial p},$$
+      “percent change of $Q$ per percent change of $p$”. Dimensionless, so different inputs can be compared. The
+      <b>importance</b> of an input is $|S_p|$ times its relative uncertainty: a huge sensitivity to a well-known
+      constant can matter less than a modest sensitivity to a badly known one.</li>
+  </ul>
+  <p>Local methods assume the response is smooth and that inputs do not interact. When they do (and fatigue near the yield
+    point does), use <b>global</b> methods — variance-based (Sobol) indices from Monte Carlo samples — which measure each
+    input's share of the output variance over the whole uncertainty range.</p>
+  <h3>Propagating uncertainty: Monte Carlo</h3>
+  <p>The most robust way to push input uncertainty through a model: draw $n$ random input sets from their distributions,
+    run the model for each, and look at the distribution of outputs. It works for any nonlinear model and any number of
+    inputs; the price is $n$ model runs. The statistical error of an estimated probability $P$ is
+    $\sqrt{P(1-P)/n}$: for $P \approx 0.3$ and $n = 4000$, about ±0.7 percentage points. For a full FE model at minutes per
+    run that is days of computing — which is why one builds a cheap <b>surrogate</b> first.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="surrogate">7. A surrogate model for the bracket's life</h2>
+  <div class="callout warn"><p><b>Illustrative, not a design calculation.</b> The chain below uses textbook relations
+    (Neuber's rule, a Ramberg–Osgood cyclic curve, the Coffin–Manson–Basquin strain–life law) and constants of the order
+    reported for 6xxx-T6 aluminium. It captures how the inputs combine, not the exact life of a real bracket — that needs
+    the FE model of the next steps and fatigue data for the actual alloy batch.</p></div>
+  <div class="surr">
+    <ol class="steps">
+      <li><strong>Nominal thermal stress</strong>$\sigma_\text{nom} = f\,E\,\alpha\,\Delta T$. The <b>restraint factor $f$</b>
+        is the fraction of the fully-constrained stress that actually develops in the hole region. $f = 1$ is the rigid-clamp
+        upper bound of Step 1. The temperature drop along the strap and in the joints, joint slip and frame compliance lower
+        it; the component's own thermal growth can raise it. Best guess $f = 0.8 \pm 12\,\%$ — the least known input.</li>
+      <li><strong>Elastic range at the hole</strong>$\Delta\sigma_e = K_t\,\sigma_\text{nom}$ (compressive peak at the top and bottom of
+        the hole when hot), with the open-hole estimate $K_t \approx 3$. Nominal: $3\times0.8\times161 \approx 386$ MPa — above
+        the yield strength, so the hole yields in compression on the first heating and goes into tension on cooling.</li>
+      <li><strong>Neuber's rule for the local strain range</strong> — the product of local stress and strain range equals its
+        elastic value, combined with the cyclic stress–strain curve (Ramberg–Osgood, cyclic yield $\sigma_y'$ at 0.2 % plastic
+        strain, $n' = 0.07$, Masing doubling):
+        $$\Delta\sigma\,\Delta\varepsilon = \frac{\Delta\sigma_e^2}{E},\qquad
+          \Delta\varepsilon = \frac{\Delta\sigma}{E} + 2\times0.002\left(\frac{\Delta\sigma}{2\sigma_y'}\right)^{1/n'}.$$</li>
+      <li><strong>Strain–life (Coffin–Manson–Basquin)</strong> with illustrative constants $\sigma_f' = 450$ MPa, $b = -0.08$,
+        $\varepsilon_f' = 0.35$, $c = -0.70$:
+        $$\frac{\Delta\varepsilon}{2} = \frac{\sigma_f'}{E}\,(2N_i)^{b} + \varepsilon_f'\,(2N_i)^{c}.$$
+        No mean-stress correction: the stabilised mean stress at the hole is compressive here ($\Delta\sigma_e/2 - \sigma_y' &lt; 0$),
+        so ignoring it is conservative.</li>
+      <li><strong>Material scatter</strong>: multiply $N_i$ by $10^{s z}$, $z$ standard normal, $s = 0.25$ (a ±1σ band of a
+        factor 1.8; ±2σ ≈ 10 from end to end).</li>
+    </ol>
+  </div>
+  <p><b>What to expect from the formulas.</b> In the elastic, high-cycle limit the Basquin term dominates and
+    $2N_i = \big(\Delta\sigma/2\sigma_f'\big)^{1/b}$ with $\Delta\sigma = K_t f E\alpha\Delta T$. So $K_t$, $f$, $E$, $\alpha$ and
+    $\Delta T$ all have the same elasticity $1/b = -12.5$, and $\sigma_f'$ has $+12.5$: a 10 % stress error is a factor
+    $1.1^{12.5}\approx 3$ in life. In the surrogate the plastic term and Neuber's correction soften this to about −9, still
+    enormous. Since the elasticities are nearly equal, the tornado ranking is set by the <b>uncertainties</b>.</p>
+  <p><b>The result</b> (nominal inputs, default uncertainties): deterministic life ≈ <b>3.6 × 10⁴ cycles</b>; Monte Carlo
+    <b>median ≈ 4 × 10⁴ cycles</b>, 90 % band roughly $3\times10^3$ to $1.3\times10^6$, and a <b>probability of about 35–40 % that
+    the life is below the required 22&nbsp;000 cycles</b>. With the rigid-clamp upper bound $f = 1$ the deterministic life
+    drops to ≈ 6 × 10³ cycles. Neither is a comfortable answer — and the widget shows what to do about it.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="live">8. Live: tornado chart and Monte Carlo</h2>
+  <div class="widget" id="sa">
+    <p class="widget-title">What controls the bracket's life?</p>
+    <p class="widget-sub">Set the ±1σ uncertainty of each input. Top: one-at-a-time tornado chart of the cycles to crack
+      initiation (log scale) with each input's elasticity $S$. Bottom: Monte Carlo histogram of the life (4000 samples) against
+      the required 22&nbsp;000 cycles. Try shrinking the uncertainty of the top bar — that is the measurement worth paying for —
+      and then try moving the nominal restraint factor, which stands in for a design change.</p>
+    <div class="sa-grid">
+      <div class="sa-ctrl">
+        <table id="sa-tab"></table>
+        <div class="controls">
+          <button class="btn primary" id="sa-resample">New random sample</button>
+          <button class="btn" id="sa-reset">Default uncertainties</button>
+          <button class="btn" id="sa-gauge">After a strain-gauge test (f ± 3 %)</button>
+        </div>
+      </div>
+      <div class="sa-plots">
+        <canvas id="sa-tornado" class="light"></canvas>
+        <canvas id="sa-hist" class="light"></canvas>
+        <div class="sa-res" id="sa-res"></div>
+        <div class="verdict" id="sa-verdict"></div>
+      </div>
+    </div>
+  </div>
+  <p>Things to try: (1) note that $f$ dominates although its elasticity is the same as that of $\alpha$ — because we know
+    $\alpha$ to 3 % and $f$ only to 12 %; (2) press “After a strain-gauge test” — measuring the actual strain near the hole
+    pins down $f$ and the 90 % band shrinks from about a factor 400 to a factor 90, yet the failure probability barely
+    moves (≈ 37 % → ≈ 34 %): the median is less than twice the requirement, so the remaining scatter of $K_t$, $\sigma_f'$
+    and the material still straddles 22&nbsp;000. Better knowledge sharpens the answer; only a redesign changes it; (3) set the material
+    scatter to zero and see how much of the spread is variability that no measurement on <em>this</em> bracket can remove;
+    (4) move the nominal $f$ to 1.0 (rigid clamp) and see the median fall to a few thousand cycles.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">9. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>Why is the rigid-clamp boundary condition called an upper bound for the thermal stress?</summary>
+      <p>Any real support (a slipping bolt, a deflecting frame) lets the strap expand a little, which can only reduce the
+        constrained thermal strain and hence the stress. The clamp prevents all of it.</p></details>
+    <details><summary>$\alpha$ and $f$ have the same elasticity in the surrogate. Why does $f$ dominate the tornado chart?</summary>
+      <p>Importance = elasticity × relative uncertainty. Both have $|S|\approx 9$, but $\alpha$ is known to ±3 % (bar ≈ a factor
+        $e^{0.27}\approx1.3$ each way) and $f$ to ±12 % (≈ a factor 3 each way).</p></details>
+    <details><summary>Your Monte Carlo with 500 samples gives $P_f = 0.36$. How precise is that?</summary>
+      <p>Standard error $\sqrt{0.36\times0.64/500}\approx 0.021$: the 95 % interval is roughly 0.32–0.40. To resolve a
+        $P_f$ of $10^{-3}$ to ±30 % you would need about $10^4$ failures-worth of samples — on the order of $10^7$ runs —
+        which is why rare-event methods (importance sampling, FORM/SORM) exist.</p></details>
+    <details><summary>Is the 0.25-decade fatigue scatter epistemic or aleatory? And the restraint factor $f$?</summary>
+      <p>Fatigue scatter is mainly aleatory (microstructure varies from part to part); more tests characterise it but do not
+        shrink it. $f$ is epistemic: this joint has one restraint factor, and a strain-gauge test on it can measure it.</p></details>
+    <details><summary>The bracket was bolted while the machine was at 60 °C. How does that change the boundary/initial data?</summary>
+      <p>The stress-free reference temperature becomes $T_0 = 60$ °C. The thermal load now swings from $-40$ K (tension when
+        cold) to $+60$ K (compression when hot): the same 100 K range, but a different mean stress — which the
+        mean-stress correction of a fatigue law would pick up.</p></details>
+  </div>
+
+  <h2 id="next">What comes next</h2>
+  <p>Inputs and their uncertainties are on the table. One question from Step 3 is still open: which physics feed back on
+    which — and is any coupling term large enough to deserve a two-way solve? <a href="coupling.html">Step 6: Coupling
+    decisions →</a></p>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* ===================== Surrogate life model: tornado + Monte Carlo ===================== */
+(function () {
+  const tab = document.getElementById("sa-tab");
+  if (!tab) return;
+  const REQ = 22000;
+  const NP = 0.07, B = -0.08, EF = 0.35, C = -0.70;     // illustrative cyclic / strain-life constants
+  const PAR = [
+    { id: "f", name: "restraint factor f", nom: 0.8, u: 12, umax: 30, show: v => v.toFixed(2), nomMin: 0.5, nomMax: 1.0 },
+    { id: "Kt", name: "K_t (open hole)", nom: 3.0, u: 8, umax: 20, show: v => v.toFixed(2) },
+    { id: "sf", name: "fatigue strength σ_f′", nom: 450, u: 8, umax: 20, show: v => v.toFixed(0) + " MPa" },
+    { id: "dT", name: "temperature swing ΔT", nom: 100, u: 5, umax: 20, show: v => v.toFixed(0) + " K" },
+    { id: "E", name: "Young's modulus E", nom: 70000, u: 3, umax: 15, show: v => (v / 1000).toFixed(0) + " GPa" },
+    { id: "al", name: "expansion α", nom: 23e-6, u: 3, umax: 15, show: v => (v * 1e6).toFixed(1) + "e-6" },
+    { id: "sy", name: "cyclic yield σ_y′", nom: 275, u: 7, umax: 20, show: v => v.toFixed(0) + " MPa" },
+  ];
+  const SCAT = { id: "sc", name: "material scatter (log₁₀ N)", u: 0.25, umax: 0.5 };
+  const NS = 4000;
+  let seed = 12345;
+
+  // ---- model ----
+  function life(p) {
+    const f = Math.min(Math.max(p.f, 0.05), 1.5);
+    const dse = p.Kt * f * p.E * p.al * p.dT;            // MPa
+    if (dse <= 0) return 1e10;
+    const g = ds => ds * (ds / p.E + 0.004 * Math.pow(ds / (2 * p.sy), 1 / NP)) - dse * dse / p.E;
+    let lo = 0, hi = dse;
+    for (let i = 0; i < 50; i++) { const m = 0.5 * (lo + hi); if (g(m) > 0) hi = m; else lo = m; }
+    const ds = 0.5 * (lo + hi);
+    const ea = 0.5 * (ds / p.E + 0.004 * Math.pow(ds / (2 * p.sy), 1 / NP));
+    const h = lx => { const x = Math.pow(10, lx); return p.sf / p.E * Math.pow(x, B) + EF * Math.pow(x, C) - ea; };
+    if (h(10) > 0) return 0.5e10;
+    let a = 0, b = 10;
+    if (h(0) < 0) return 0.5;
+    for (let i = 0; i < 50; i++) { const m = 0.5 * (a + b); if (h(m) > 0) a = m; else b = m; }
+    return 0.5 * Math.pow(10, 0.5 * (a + b));
+  }
+
+  // ---- UI table ----
+  const rows = PAR.concat([SCAT]);
+  let html = "<tr><th>input</th><th>nominal</th><th>±1σ</th><th></th></tr>";
+  rows.forEach(r => {
+    const isS = r === SCAT;
+    html += `<tr><td>${r.name}</td><td class="nom">${isS ? "—" : (r.id === "f" ? `<input type="range" id="sa-nom-f" min="0.5" max="1" step="0.01" value="0.8" style="width:52px" aria-label="nominal restraint factor"> <output id="sa-nom-f-out"></output>` : r.show(r.nom))}</td>` +
+      `<td><input type="range" id="sa-u-${r.id}" min="0" max="${r.umax}" step="${isS ? 0.01 : 0.5}" value="${r.u}" aria-label="uncertainty of ${r.name}"></td>` +
+      `<td><output id="sa-u-${r.id}-out"></output></td></tr>`;
+  });
+  tab.innerHTML = html;
+  const $ = id => document.getElementById(id);
+
+  // ---- plotting ----
+  const tc = $("sa-tornado"), hc = $("sa-hist");
+  let TW = 640, TH = 300, HW = 640, HH = 250, tctx, hctx;
+  function layout() {                                            // size the canvases to their container so labels stay legible on phones
+    const w = Math.round(Math.max(260, Math.min(640, tc.parentElement.clientWidth || 640)));
+    TW = HW = w; TH = w < 520 ? 320 : 300; HH = w < 520 ? 230 : 250;
+    tctx = Site.setupCanvas(tc, TW, TH); hctx = Site.setupCanvas(hc, HW, HH);
+  }
+  layout();
+  const LX0 = 2, LX1 = 8;                                       // log10 N axis range
+  function axisX(ctx, L, R, y, lab) {
+    ctx.strokeStyle = "#8a92a3"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke();
+    ctx.fillStyle = "#4b5468"; ctx.font = "11.5px Segoe UI, system-ui, sans-serif"; ctx.textAlign = "center";
+    for (let e = LX0; e <= LX1; e++) { const x = L + (e - LX0) / (LX1 - LX0) * (R - L); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 4); ctx.stroke(); ctx.fillText("10" + "⁰¹²³⁴⁵⁶⁷⁸⁹"[e], x, y + 16); }
+    ctx.fillText(lab, (L + R) / 2, y + 32);
+  }
+  function reqLine(ctx, L, R, T, Bt) {
+    const x = L + (Math.log10(REQ) - LX0) / (LX1 - LX0) * (R - L);
+    ctx.strokeStyle = "#b3261e"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, Bt); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#b3261e"; ctx.font = "bold 11.5px Segoe UI, system-ui, sans-serif"; ctx.textAlign = "left"; ctx.fillText("required 22 000", x + 5, T + 10);
+    return x;
+  }
+
+  let pending = false;
+  function schedule() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; update(); }); } }
+  function rng() { // mulberry32
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  }
+  function gauss() { let u = 0; while (u === 0) u = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng()); }
+  const fmtN = n => n >= 1e9 ? "> 10⁹" : n >= 1e6 ? (n / 1e6).toFixed(1) + " × 10⁶" : n >= 1e5 ? (n / 1e5).toFixed(1) + " × 10⁵" : n >= 1e4 ? (n / 1e4).toFixed(1) + " × 10⁴" : n >= 1e3 ? (n / 1e3).toFixed(1) + " × 10³" : n.toFixed(0);
+  let baseSeed = 12345;
+
+  function update() {
+    const nomF = +$("sa-nom-f").value; $("sa-nom-f-out").textContent = nomF.toFixed(2);
+    const nom = {}; PAR.forEach(p => { nom[p.id] = p.id === "f" ? nomF : p.nom; });
+    const u = {}; rows.forEach(r => { u[r.id] = +$("sa-u-" + r.id).value; $("sa-u-" + r.id + "-out").textContent = r === SCAT ? u[r.id].toFixed(2) : u[r.id].toFixed(1) + " %"; });
+    const N0 = life(nom);
+    // ---- tornado ----
+    const bars = PAR.map(p => {
+      const lo = Object.assign({}, nom), hi = Object.assign({}, nom);
+      lo[p.id] = nom[p.id] * (1 - u[p.id] / 100); hi[p.id] = nom[p.id] * (1 + u[p.id] / 100);
+      const a = Object.assign({}, nom), b = Object.assign({}, nom); a[p.id] *= 0.99; b[p.id] *= 1.01;
+      const S = (Math.log(life(b)) - Math.log(life(a))) / (Math.log(1.01) - Math.log(0.99));
+      const Nl = life(lo), Nh = life(hi);
+      return { name: p.name, a: Math.log10(Math.min(Nl, Nh)), b: Math.log10(Math.max(Nl, Nh)), S, lowIsHigh: Nl > Nh };
+    });
+    bars.push({ name: SCAT.name, a: Math.log10(N0) - u.sc, b: Math.log10(N0) + u.sc, S: null });
+    bars.sort((x, y) => (y.b - y.a) - (x.b - x.a));
+    const ctx = tctx; ctx.clearRect(0, 0, TW, TH); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, TW, TH);
+    const L = TW < 520 ? 150 : 196, R = TW - 16, T = 14, Bt = TH - 46, rowH = (Bt - T) / bars.length;
+    const X = lx => L + (Math.min(Math.max(lx, LX0), LX1) - LX0) / (LX1 - LX0) * (R - L);
+    reqLine(ctx, L, R, T - 4, Bt);
+    const x0 = X(Math.log10(N0));
+    bars.forEach((br, i) => {
+      const y = T + i * rowH + rowH * 0.18, hgt = rowH * 0.64;
+      // left part (shorter life) and right part (longer life) in different colours
+      ctx.fillStyle = "#e0682f"; ctx.fillRect(X(br.a), y, Math.max(0, x0 - X(br.a)), hgt);
+      ctx.fillStyle = "#2f6db5"; ctx.fillRect(x0, y, Math.max(0, X(br.b) - x0), hgt);
+      ctx.fillStyle = "#1d2330"; ctx.font = "12px Segoe UI, system-ui, sans-serif"; ctx.textAlign = "right";
+      ctx.fillText(br.name, L - 8, y + hgt / 2 + 1);
+      ctx.fillStyle = "#8a92a3"; ctx.font = "10.5px Segoe UI, system-ui, sans-serif";
+      ctx.fillText(br.S === null ? "×10^(±σ)" : "S = " + br.S.toFixed(1), L - 8, y + hgt / 2 + 12);
+    });
+    ctx.strokeStyle = "#1d2330"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x0, T - 4); ctx.lineTo(x0, Bt); ctx.stroke();
+    axisX(ctx, L, R, Bt, (TW < 520 ? "N_i, inputs one at a time at ±1σ" : "cycles to crack initiation N_i (one-at-a-time, inputs at ±1σ)"));
+    ctx.fillStyle = "#1d2330"; ctx.textAlign = "left"; ctx.font = "11px Segoe UI, system-ui, sans-serif";
+    // ---- Monte Carlo ----
+    seed = baseSeed;
+    const lN = new Float64Array(NS);
+    for (let i = 0; i < NS; i++) {
+      const p = {};
+      PAR.forEach(q => { let v = nom[q.id] * (1 + u[q.id] / 100 * gauss()); if (v <= 0) v = nom[q.id] * 1e-3; p[q.id] = v; });
+      lN[i] = Math.log10(life(p)) + u.sc * gauss();
+    }
+    const sorted = Float64Array.from(lN).sort();
+    const q = pr => sorted[Math.min(NS - 1, Math.floor(pr * NS))];
+    let fail = 0; const lreq = Math.log10(REQ); for (let i = 0; i < NS; i++) if (lN[i] < lreq) fail++;
+    const Pf = fail / NS, se = Math.sqrt(Pf * (1 - Pf) / NS);
+    // histogram
+    const NB = 60, cnt = new Array(NB).fill(0);
+    for (let i = 0; i < NS; i++) { const k = Math.floor((lN[i] - LX0) / (LX1 - LX0) * NB); cnt[Math.min(NB - 1, Math.max(0, k))]++; }
+    const cmax = Math.max(...cnt);
+    const h = hctx; h.clearRect(0, 0, HW, HH); h.fillStyle = "#fff"; h.fillRect(0, 0, HW, HH);
+    const hL = 40, hR = HW - 16, hT = 14, hB = HH - 46;
+    for (let k = 0; k < NB; k++) {
+      const xa = hL + k / NB * (hR - hL), xb = hL + (k + 1) / NB * (hR - hL);
+      const mid = LX0 + (k + 0.5) / NB * (LX1 - LX0);
+      const hh = cnt[k] / cmax * (hB - hT - 10);
+      h.fillStyle = mid < lreq ? "#e0682f" : "#9db4dc";
+      h.fillRect(xa + 0.5, hB - hh, xb - xa - 1, hh);
+    }
+    reqLine(h, hL, hR, hT - 4, hB);
+    const xm = hL + (q(0.5) - LX0) / (LX1 - LX0) * (hR - hL);
+    h.strokeStyle = "#1d2330"; h.lineWidth = 1.5; h.beginPath(); h.moveTo(xm, hT + 14); h.lineTo(xm, hB); h.stroke();
+    h.fillStyle = "#1d2330"; h.font = "11.5px Segoe UI, system-ui, sans-serif"; h.textAlign = "left"; h.fillText("median", xm + 4, hT + 44);
+    axisX(h, hL, hR, hB, "Monte Carlo: predicted N_i (" + NS + " samples)");
+    h.save(); h.translate(13, (hT + hB) / 2); h.rotate(-Math.PI / 2); h.textAlign = "center"; h.fillStyle = "#4b5468"; h.fillText("count", 0, 0); h.restore();
+    // readouts
+    const med = Math.pow(10, q(0.5));
+    $("sa-res").innerHTML =
+      `<div>deterministic (nominal)<b>${fmtN(N0)}</b></div>` +
+      `<div>Monte Carlo median<b>${fmtN(med)}</b></div>` +
+      `<div>5 % – 95 % of lives<b>${fmtN(Math.pow(10, q(0.05)))} – ${fmtN(Math.pow(10, q(0.95)))}</b></div>` +
+      `<div>P(N<sub>i</sub> &lt; 22 000)<b>${(100 * Pf).toFixed(1)} % ± ${(100 * se).toFixed(1)}</b></div>`;
+    const v = $("sa-verdict");
+    const top = bars[0].name;
+    if (Pf < 0.01) { v.className = "verdict ok"; v.innerHTML = `<b>Acceptable</b> on this surrogate: fewer than 1 in 100 brackets would crack before 22 000 cycles. Confirm with the full model and a component test.`; }
+    else if (Pf < 0.1) { v.className = "verdict mid"; v.innerHTML = `<b>Marginal.</b> A failure probability of ${(100 * Pf).toFixed(0)} % is too high for most products. The largest bar is <b>${top}</b> — reduce that uncertainty first.`; }
+    else { v.className = "verdict bad"; v.innerHTML = `<b>Not acceptable as it stands.</b> About ${Math.round(100 * Pf)} % of brackets would crack before 22 000 cycles. The largest bar is <b>${top}</b>: measure it (if it is lack of knowledge) or redesign — a thicker strap, a slotted hole that lets the strap expand, a cold-expanded hole.`; }
+  }
+
+  rows.forEach(r => $("sa-u-" + r.id).addEventListener("input", schedule));
+  $("sa-nom-f").addEventListener("input", schedule);
+  $("sa-resample").addEventListener("click", () => { baseSeed = (baseSeed * 1103515245 + 12345) % 2147483647; update(); });
+  function setU(map) { rows.forEach(r => { $("sa-u-" + r.id).value = map[r.id] !== undefined ? map[r.id] : r.u; }); }
+  $("sa-reset").addEventListener("click", () => { setU({}); $("sa-nom-f").value = 0.8; update(); });
+  $("sa-gauge").addEventListener("click", () => { setU({ f: 3 }); update(); });
+  let lastW = 0;
+  window.addEventListener("resize", () => { const w = tc.parentElement.clientWidth; if (Math.abs(w - lastW) > 20) { lastW = w; layout(); schedule(); } });
+  update();
+})();
+</script>
+</body>
+</html>

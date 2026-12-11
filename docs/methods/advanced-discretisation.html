@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spectral, DG, IGA &amp; BEM — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .82rem; color: var(--ink-soft); margin-top: 6px; }
+  .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+  .legend i.dash { background: repeating-linear-gradient(90deg, #1d2330 0 5px, transparent 5px 9px) !important; }
+  .readout.pre { white-space: pre-wrap; }
+  .controls select { font: inherit; font-size: .86rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; }
+  .usedat { margin: .4em 0 1em; font-size: .9rem; color: var(--ink-soft); }
+  .usedat .tag.some { opacity: .6; }
+  .pros { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 1em 0; }
+  .pros .card h4 { margin: 0 0 .3em; }
+  .pros .card ul { margin: 0; padding-left: 18px; }
+  .pros .card.plus { border-top: 4px solid #2e9a4f; }
+  .pros .card.minus { border-top: 4px solid #c4532f; }
+  .sw { font-size: .9rem; color: var(--ink-soft); }
+  .sw b { color: var(--ink); }
+  details { margin: .5em 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .mono { font-family: var(--mono); font-size: .85em; }
+  /* make wide display maths clip its hidden MathML copy inside its own scroll box (no page-wide overflow on phones) */
+  .katex-display, .page table { position: relative; }
+</style>
+</head>
+<body data-root="../" data-page="advanced-disc">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-fem)">Methods · Discretising fields</div>
+  <h1>Beyond FDM, FVM and FEM: spectral, DG, IGA and BEM</h1>
+  <p class="lede">The three workhorses are not the only ways to turn a field into numbers. Four other families each
+    change one assumption: <b>spectral</b> methods use global smooth basis functions and gain exponential accuracy;
+    <b>discontinuous Galerkin</b> lets the solution jump between elements and couples them with fluxes;
+    <b>isogeometric analysis</b> uses the CAD spline itself as the basis; and the <b>boundary element method</b>
+    meshes only the surface of the domain. Each is unbeatable on the right problem and awkward on the wrong one.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#spectral">Spectral &amp; pseudo-spectral</a></li>
+    <li><a href="#dg">Discontinuous Galerkin</a></li>
+    <li><a href="#iga">Isogeometric analysis</a></li>
+    <li><a href="#bem">Boundary element method</a></li>
+    <li><a href="#compare">Comparison &amp; check yourself</a></li>
+  </ol></div>
+
+  <p>All four are refinements of ideas from the <a href="fdm.html">finite difference</a>,
+    <a href="fvm.html">finite volume</a> and <a href="fem.html">finite element</a> pages: a choice of <em>basis</em>
+    (what functions represent the field) and a choice of <em>test</em> (which equations we ask it to satisfy). Read
+    those first if "weak form" or "stencil" are unfamiliar.</p>
+
+  <!-- ============================================================ SPECTRAL -->
+  <h2 id="spectral">1. Spectral and pseudo-spectral methods</h2>
+  <div class="usedat">Used at: <span class="tag elec">Electronic</span><span class="tag meso">Mesoscale</span><span class="tag cont some">Continuum (some codes)</span></div>
+  <p><b>The idea.</b> Finite differences approximate a derivative from a few neighbours. A spectral method uses
+    <em>every</em> grid point: it writes the field as a sum of global, infinitely smooth functions — sines and cosines
+    for periodic problems, Chebyshev polynomials otherwise — and differentiates those exactly. In Fourier space a
+    derivative is just a multiplication, $\partial_x \to \mathrm{i}k$, so the heavy lifting is two fast Fourier
+    transforms (FFTs). For smooth solutions the error falls <b>exponentially</b> with the number of points, not like
+    a fixed power $h^p$.</p>
+  <div class="flow">
+    <span class="node">samples $u_j$</span><span class="arrow">→ FFT →</span>
+    <span class="node">coefficients $\hat u_k$</span><span class="arrow">→ × $\mathrm{i}k$ →</span>
+    <span class="node">$\widehat{u'}_k$</span><span class="arrow">→ inverse FFT →</span>
+    <span class="node">$u'_j$ at every point</span>
+  </div>
+
+  <h3>The main process (Fourier, periodic domain $[0,2\pi)$)</h3>
+  <ol class="steps">
+    <li><strong>Choose a global basis and collocation points</strong>
+      $$u_N(x)=\sum_{k=-N/2}^{N/2-1}\hat u_k\,e^{\mathrm{i}kx},\qquad x_j=\frac{2\pi j}{N},\ j=0,\dots,N-1 .$$
+      The $N$ point values and the $N$ coefficients carry the same information.</li>
+    <li><strong>Transform to Fourier space</strong>
+      $$\hat u_k=\frac1N\sum_{j=0}^{N-1}u_j\,e^{-\mathrm{i}kx_j}\qquad(\text{FFT: } O(N\log N)\text{ instead of } O(N^2)).$$</li>
+    <li><strong>Differentiate by multiplication</strong>
+      $$\widehat{(\partial_x u)}_k=\mathrm{i}k\,\hat u_k,\qquad \widehat{(\nabla^2u)}_k=-|\mathbf k|^2\hat u_k .$$
+      Set the unmatched Nyquist mode $k=-N/2$ to zero for odd derivatives. Linear operators become <em>diagonal</em>:
+      solving $-\nabla^2u=f$ is one division per mode, $\hat u_k=\hat f_k/|\mathbf k|^2$.</li>
+    <li><strong>Treat nonlinear terms pseudo-spectrally</strong>
+      Products such as $u\,\partial_x u$ or $f'(c)$ are cheap pointwise in physical space but a convolution in Fourier space.
+      So: inverse FFT, multiply at the points, FFT back. This creates <b>aliasing</b> (below); remove it with the
+      <b>2/3 rule</b>: zero all modes with $|k|>N/3$ before multiplying.</li>
+    <li><strong>Advance in time</strong>
+      Stiff linear parts are diagonal, so treat them implicitly for free. The semi-implicit phase-field update is the
+      classic example:
+      $$\hat c_k^{\,n+1}=\frac{\hat c_k^{\,n}-\Delta t\,M|\mathbf k|^2\,\widehat{f'(c^n)}_k}{1+\Delta t\,M\kappa|\mathbf k|^4}.$$</li>
+    <li><strong>Non-periodic? Use Chebyshev</strong>
+      Points $x_j=\cos(\pi j/N)$ cluster at the ends (avoiding the Runge phenomenon), $T_n(\cos\theta)=\cos n\theta$
+      turns the problem into a cosine transform, and boundary conditions are imposed by replacing the first and last
+      equations ("boundary bordering") or by a Galerkin basis that satisfies them.</li>
+  </ol>
+
+  <div class="widget" id="sp">
+    <p class="widget-title">Spectral vs finite-difference differentiation</p>
+    <p class="widget-sub">Differentiate a periodic function on $N$ points with the 2nd-order central difference and with the
+      Fourier (FFT) derivative. Left: the derivatives at the current $N$; right: RMS error vs $N$ for all $N$ at once.
+      Switch to a function with a kink and watch the spectral advantage disappear.</p>
+    <div class="widget-row">
+      <canvas id="sp-fn" class="light"></canvas>
+      <canvas id="sp-err" class="light"></canvas>
+    </div>
+    <div class="legend">
+      <span><i style="background:#138a8a"></i>central difference $O(h^2)$</span>
+      <span><i style="background:#7b4bc4"></i>spectral (DFT)</span>
+      <span><i class="dash"></i>exact $f'$ / reference slope</span>
+      <span><i style="background:#c9c4b8"></i>$f$ itself</span>
+    </div>
+    <div class="controls">
+      <label>Function
+        <select id="sp-func">
+          <option value="smooth">smooth: exp(sin x)</option>
+          <option value="c1">kink in f′: sin(x−½)·|sin(x−½)|</option>
+          <option value="kink">kink in f: |sin(x−½)|</option>
+        </select></label>
+      <label>points N <input type="range" id="sp-n" min="4" max="128" step="2" value="16"><output id="sp-n-out"></output></label>
+    </div>
+    <div class="readout pre" id="sp-readout"></div>
+  </div>
+
+  <p><b>Why exponential?</b> For a function that is analytic in a strip around the real axis the Fourier coefficients
+    decay like $|\hat u_k|\sim e^{-\alpha|k|}$, and truncating at $N/2$ leaves an error of the same size. Every extra
+    point buys a constant <em>factor</em> of accuracy (the curve on the log–log plot bends down until it hits round-off
+    near $10^{-15}$). A finite-difference error is $Ch^p$: a straight line of slope $-p$. But if $f$ has a jump in its
+    $m$-th derivative, $|\hat u_k|\sim k^{-(m+1)}$ and spectral accuracy degrades to the same <em>algebraic</em> rate as
+    any other method — with global Gibbs oscillations as a bonus.</p>
+
+  <div class="widget" id="al">
+    <p class="widget-title">Aliasing on a coarse grid</p>
+    <p class="widget-sub">Eight sample points cannot tell $\sin(kx)$ from $\sin\big((k-8)x\big)$. Raise $k$ past the Nyquist
+      limit $N/2=4$ and the samples (dots) are reproduced by a lower, wrong wave (purple): its energy has been
+      folded back onto a resolved mode.</p>
+    <canvas id="al-c" class="light"></canvas>
+    <div class="controls">
+      <label>true wavenumber k <input type="range" id="al-k" min="1" max="15" step="1" value="3"><output id="al-k-out"></output></label>
+    </div>
+    <div class="readout pre" id="al-readout"></div>
+  </div>
+  <div class="callout idea"><b>The 2/3 rule in one line.</b> Multiplying two fields that contain modes up to $|k|\le K$
+    creates modes up to $2K$. On $N$ points a mode $k>N/2$ aliases to $k-N$. If we keep only $|k|\le K=N/3$, the aliases
+    of the product land at $|k|\ge N-2K=N/3$, i.e. exactly in the band we throw away. Equivalent alternative: pad to
+    $3N/2$ points before multiplying ("3/2 rule").</div>
+
+  <div class="pros">
+    <div class="card plus"><h4>Strengths</h4><ul>
+      <li>Exponential convergence for smooth solutions: a few dozen modes per direction can beat thousands of FD points.</li>
+      <li>Derivatives and linear solves are diagonal in Fourier space; FFTs are extremely fast and parallel.</li>
+      <li>No numerical dissipation or dispersion from the derivative itself — ideal for turbulence (DNS) and waves.</li>
+      <li>Natural for periodic crystals and microstructures: plane-wave DFT, FFT phase-field, FFT homogenisation.</li>
+    </ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul>
+      <li>Needs simple geometry: boxes, channels, spheres. Complex shapes need spectral <em>elements</em> instead.</li>
+      <li>Discontinuities (shocks, sharp interfaces, kinks) give Gibbs ringing and only algebraic convergence.</li>
+      <li>Global coupling: dense differentiation matrices for Chebyshev; all-to-all communication in parallel FFTs.</li>
+      <li>Strict time-step limits: Chebyshev clustering gives $\Delta t\sim N^{-2}$ for advection, $N^{-4}$ for diffusion if explicit.</li>
+    </ul></div>
+  </div>
+  <div class="callout warn"><b>Common pitfalls.</b>
+    (1) Forgetting to dealias the nonlinear term: the run is stable for a while, then energy piles up at the highest
+    wavenumbers and it blows up. (2) Using a non-periodic function in an FFT code — the implied jump at the box edge
+    pollutes every mode. (3) Wavenumber ordering: FFT libraries store $k=0,1,\dots,N/2-1,-N/2,\dots,-1$; getting this
+    wrong gives a derivative that is right only for the first half of the modes. (4) Forgetting that
+    $\mathbf k=2\pi\mathbf n/L$ for a box of length $L$, not $\mathbf n$.</div>
+  <p class="sw"><b>Typical software:</b> FFTW, Dedalus, Chebfun, shenfun, spectral DNS codes; plane-wave DFT codes
+    (Quantum ESPRESSO, VASP, ABINIT); FFT-based phase-field and micromechanics solvers (DAMASK spectral solver).</p>
+  <p class="sw"><b>Related:</b> plane-wave bases on the <a href="../levels/electronic.html">electronic level</a> and
+    <a href="electronic-methods.html">electronic-structure methods</a>; semi-implicit FFT phase-field on the
+    <a href="../levels/mesoscale.html">mesoscale level</a> and in the <a href="../projects/phase-field-solver.html">phase-field solver project</a>; order of accuracy on the <a href="fdm.html">FDM page</a>.</p>
+
+  <!-- ============================================================ DG -->
+  <h2 id="dg">2. Discontinuous Galerkin (DG)</h2>
+  <div class="usedat">Used at: <span class="tag cont some">Continuum (some codes)</span></div>
+  <p><b>The idea.</b> Take finite elements, but drop the requirement that the solution is continuous across element
+    faces. Inside each element the field is a polynomial of degree $p$; at the faces two different values meet, and —
+    exactly as in the <a href="fvm.html">finite volume method</a> — a <b>numerical flux</b> decides what crosses. DG is
+    "FVM with high-order polynomials in each cell" or "FEM with FVM-style coupling". Because elements only talk
+    through their faces, the mass matrix is block-diagonal and explicit time stepping is cheap; high polynomial order
+    gives very low numerical diffusion, which is what wave and advection problems need.</p>
+
+  <h3>The main process (1-D advection $u_t+a\,u_x=0$)</h3>
+  <ol class="steps">
+    <li><strong>Element-local polynomials</strong>
+      On element $K_e=[x_{e-1/2},x_{e+1/2}]$ of width $h$, with local coordinate $\xi\in[-1,1]$ and Legendre polynomials $P_m$:
+      $$u_h(x,t)\big|_{K_e}=\sum_{m=0}^{p}c^e_m(t)\,P_m(\xi).$$ No continuity is imposed between elements.</li>
+    <li><strong>Weak form on each element separately</strong>
+      Multiply by a test function $P_m$, integrate over $K_e$ only, integrate the flux term by parts:
+      $$\int_{K_e}P_m\,\partial_tu_h\,dx-\int_{K_e}a\,u_h\,\frac{dP_m}{dx}\,dx+\Big[\hat f\,P_m\Big]_{x_{e-1/2}}^{x_{e+1/2}}=0 .$$</li>
+    <li><strong>Numerical flux at the faces</strong>
+      At each face there are two traces $u^-$ (left) and $u^+$ (right). Upwinding takes the value the wind comes from:
+      $$\hat f=a\,u^-\ (a>0);\qquad\text{in general}\quad \hat f=\tfrac12\big(f(u^-)+f(u^+)\big)-\tfrac12\alpha\,(u^+-u^-).$$
+      For systems (Euler, shallow water, Maxwell) this is a Riemann solver, exactly as in FVM.</li>
+    <li><strong>Block-diagonal mass matrix</strong>
+      With Legendre polynomials $\int_{K_e}P_mP_n\,dx=\frac{h}{2m+1}\delta_{mn}$, so each coefficient has its own ODE:
+      $$\frac{dc^e_m}{dt}=\frac{2m+1}{h}\Big(a\sum_nS_{mn}c^e_n-\hat f_{e+1/2}+(-1)^m\hat f_{e-1/2}\Big),\quad S_{mn}=\int_{-1}^{1}P'_mP_n\,d\xi .$$</li>
+    <li><strong>Explicit time integration</strong>
+      Strong-stability-preserving Runge–Kutta (SSP-RK3) with $\Delta t\le \mathrm{CFL}\cdot h/\big(|a|(2p+1)\big)$:
+      higher order costs a smaller step, but each element still updates independently.</li>
+    <li><strong>Limit if there are shocks</strong>
+      Near discontinuities high-order polynomials overshoot (see the square pulse below). Slope limiters (minmod),
+      WENO reconstruction or artificial viscosity switch on only there. With $p=0$ the method <em>is</em> first-order
+      upwind finite volume.</li>
+  </ol>
+
+  <div class="widget" id="dg-w">
+    <p class="widget-title">DG advection: P0 vs P1 vs P2</p>
+    <p class="widget-sub">A Gaussian and a square pulse advect to the right on a periodic domain (exact solution dashed).
+      P0 smears the pulses within a few periods; P1 and P2 with the same number of elements keep them sharp. Note the
+      jumps between elements and the over/undershoots at the square edges (no limiter).</p>
+    <canvas id="dg-c" class="light"></canvas>
+    <div class="controls">
+      <label>Order
+        <select id="dg-p">
+          <option value="0">P0 (= upwind FV)</option>
+          <option value="1" selected>P1</option>
+          <option value="2">P2</option>
+        </select></label>
+      <label>elements K <input type="range" id="dg-k" min="8" max="80" step="1" value="24"><output id="dg-k-out"></output></label>
+      <label>Profile
+        <select id="dg-prof">
+          <option value="both">Gaussian + square</option>
+          <option value="gauss">Gaussian only</option>
+          <option value="square">square only</option>
+        </select></label>
+      <button class="btn primary" id="dg-play">Play</button>
+      <button class="btn" id="dg-reset">Reset</button>
+    </div>
+    <div class="readout pre" id="dg-readout"></div>
+  </div>
+
+  <div class="pros">
+    <div class="card plus"><h4>Strengths</h4><ul>
+      <li>Arbitrary high order on unstructured meshes, with local conservation like FVM.</li>
+      <li>Block-diagonal mass matrix: explicit stepping without a global solve; superb on GPUs.</li>
+      <li>Easy $hp$-adaptivity and non-conforming meshes (hanging nodes are just faces).</li>
+      <li>Low dissipation and dispersion: waves travel many wavelengths with little error.</li>
+    </ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul>
+      <li>More unknowns than continuous FEM for the same mesh and order (face nodes are duplicated).</li>
+      <li>Small explicit time steps ($\propto h/(2p+1)$); stiff for diffusion.</li>
+      <li>Shocks need limiters or artificial viscosity, which are fiddly to tune.</li>
+      <li>Elliptic (diffusion) terms need extra penalty terms (SIPG, LDG, BR2) with a parameter to choose.</li>
+    </ul></div>
+  </div>
+  <div class="callout warn"><b>Common pitfalls.</b>
+    (1) Using a central flux for pure advection: energy-conserving but unstable to spurious modes — use upwind or
+    Lax–Friedrichs. (2) Time step from the $p=0$ CFL limit: at $p=2$ the stable step is about five times smaller.
+    (3) Under-integrating nonlinear fluxes (aliasing again!), which destabilises high-order runs; use over-integration
+    or split forms. (4) Too small an interior-penalty parameter for diffusion: the scheme loses coercivity and blows up.</div>
+  <p class="sw"><b>Typical software:</b> deal.II, MFEM, Nektar++, FLEXI, Trixi.jl, NGSolve, PyFR.</p>
+  <p class="sw"><b>Related:</b> fluxes and Riemann problems on the <a href="fvm.html">FVM page</a>; weak forms on the
+    <a href="fem.html">FEM page</a>; Runge–Kutta and CFL on <a href="time-integration.html">time integration</a>.</p>
+
+  <!-- ============================================================ IGA -->
+  <h2 id="iga">3. Isogeometric analysis (IGA)</h2>
+  <div class="usedat">Used at: <span class="tag cont some">Continuum (some codes)</span></div>
+  <p><b>The idea.</b> Designers describe shapes in CAD with splines — B-splines and their rational version, NURBS. A
+    finite-element mesh then <em>approximates</em> that geometry with polygons, and the mesh generation is often the most
+    expensive human step of an analysis. Isogeometric analysis (Hughes, 2005) skips it: the spline basis that describes
+    the geometry is used directly as the finite-element basis for the unknown field. Geometry is exact at every
+    refinement level, and the basis functions are smoother than Lagrange elements ($C^{p-1}$ instead of $C^0$), which
+    helps for plates, shells, contact and phase-field fracture.</p>
+
+  <h3>The main process</h3>
+  <ol class="steps">
+    <li><strong>A knot vector</strong> is a non-decreasing list of parameter values
+      $\Xi=\{\xi_1\le\xi_2\le\dots\le\xi_{n+p+1}\}$. "Open" knot vectors repeat the end knots $p+1$ times so the curve
+      starts and ends at the first and last control point. Repeating an interior knot $r$ times lowers the continuity
+      there to $C^{p-r}$.</li>
+    <li><strong>B-spline basis by the Cox–de Boor recursion</strong>
+      $$N_{i,0}(\xi)=\begin{cases}1&\xi_i\le\xi<\xi_{i+1}\\0&\text{otherwise}\end{cases},\qquad
+        N_{i,p}=\frac{\xi-\xi_i}{\xi_{i+p}-\xi_i}N_{i,p-1}+\frac{\xi_{i+p+1}-\xi}{\xi_{i+p+1}-\xi_{i+1}}N_{i+1,p-1}.$$
+      They are non-negative, sum to one, and each is non-zero on only $p+1$ knot spans.</li>
+    <li><strong>NURBS for exact conics</strong>
+      With weights $w_i$: $\;R_i(\xi)=\dfrac{N_{i,p}(\xi)\,w_i}{\sum_jN_{j,p}(\xi)\,w_j},\qquad \mathbf x(\xi)=\sum_iR_i(\xi)\,\mathbf P_i.$
+      Circles, cylinders and spheres are represented exactly — impossible with polynomials.</li>
+    <li><strong>Isoparametric analysis</strong>
+      Use the same functions for the field, $u_h=\sum_iR_i\,u_i$, insert into the usual Galerkin weak form, and
+      integrate with Gauss quadrature knot span by knot span. The control-point values $u_i$ are the unknowns
+      (they are not, in general, point values of $u$).</li>
+    <li><strong>Refine without touching the geometry</strong>
+      <b>h</b>: insert knots; <b>p</b>: elevate the degree; <b>k-refinement</b>: elevate first, then insert knots, so the
+      new basis is both higher-order <em>and</em> $C^{p-1}$ smooth with far fewer unknowns than $C^0$ $p$-FEM.</li>
+  </ol>
+
+  <div class="widget" id="iga-w">
+    <p class="widget-title">B-spline basis functions and a spline curve</p>
+    <p class="widget-sub">Top: the basis functions $N_{i,p}(\xi)$ for an open uniform knot vector (knots marked ▲). Bottom: the
+      curve $\sum_i R_i\mathbf P_i$ — drag the control points; click one to select it and change its NURBS weight.
+      "Exact circle" loads the classic 9-point quadratic NURBS circle.</p>
+    <div class="widget-row">
+      <canvas id="iga-basis" class="light"></canvas>
+      <canvas id="iga-curve" class="light"></canvas>
+    </div>
+    <div class="controls">
+      <label>degree p <input type="range" id="iga-p" min="0" max="4" step="1" value="2"><output id="iga-p-out"></output></label>
+      <label>control points n <input type="range" id="iga-n" min="5" max="10" step="1" value="7"><output id="iga-n-out"></output></label>
+      <label>weight of selected <input type="range" id="iga-wt" min="0.1" max="4" step="0.05" value="1"><output id="iga-wt-out"></output></label>
+      <button class="btn" id="iga-circle">Exact circle (NURBS)</button>
+      <button class="btn" id="iga-reset">Reset</button>
+    </div>
+    <div class="readout pre" id="iga-readout"></div>
+  </div>
+  <p>Try degree 0 (piecewise constants: the "curve" is just the control points), degree 1 (the control polygon itself:
+    ordinary linear finite elements) and degree 3: moving one control point changes the curve only over $p+1$ knot
+    spans (<b>local support</b>), and the curve is $C^{p-1}$ smooth. In the circle preset, drag the middle weight
+    slider on a corner point away from $\sqrt2/2\approx0.707$ and the circle turns into another conic.</p>
+
+  <div class="pros">
+    <div class="card plus"><h4>Strengths</h4><ul>
+      <li>Exact CAD geometry at every refinement; no mesh-generation step for spline-represented parts.</li>
+      <li>Higher continuity: $C^1$ bases allow Kirchhoff–Love shells and fourth-order PDEs (Cahn–Hilliard) directly.</li>
+      <li>Better accuracy per degree of freedom than $C^0$ FEM; smoother stresses, better spectra in vibrations.</li>
+      <li>Natural fit for shape optimisation: design variables are the control points.</li>
+    </ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul>
+      <li>CAD describes surfaces (B-rep), but analysis needs volumes: trivariate spline volumes are hard to build.</li>
+      <li>Tensor-product structure: local refinement needs T-splines, THB-splines or LR-splines.</li>
+      <li>Trimmed CAD surfaces and multi-patch coupling need extra machinery (Nitsche, mortar).</li>
+      <li>Wider support → denser stiffness matrices and more expensive quadrature per element.</li>
+    </ul></div>
+  </div>
+  <div class="callout warn"><b>Common pitfalls.</b>
+    (1) Applying Dirichlet values directly to control variables in the interior of a boundary: control points are not
+    interpolatory, so use the end points only or a projection / weak (Nitsche) imposition. (2) Using standard
+    $(p+1)$-point Gauss rules on every span is more than needed but safe; using fewer points causes hourglass-like
+    instabilities. (3) Forgetting the rational derivative (quotient rule) for NURBS. (4) Assuming "exact geometry" means
+    exact solution — the field is still discretised and still converges at rate $p+1$ in $L^2$.</div>
+  <p class="sw"><b>Typical software:</b> GeoPDEs, PetIGA, G+Smo, Nutils, LS-DYNA (IGA shells), Tigar/tIGAr (FEniCS).</p>
+  <p class="sw"><b>Related:</b> the <a href="fem.html">finite element method</a> (IGA is FEM with a different basis);
+    phase-field fracture (which benefits from smooth bases) in the <a href="../projects/coupled-fracture.html">coupled fracture project</a>.</p>
+
+  <!-- ============================================================ BEM -->
+  <h2 id="bem">4. Boundary element method (BEM)</h2>
+  <div class="usedat">Used at: <span class="tag cont some">Continuum (some codes)</span></div>
+  <p><b>The idea.</b> For linear PDEs with constant coefficients we know the response to a point source in infinite
+    space — the <b>Green's function</b> or fundamental solution $G$. Any solution can then be written as a superposition
+    of sources placed only on the boundary. The unknowns live on the surface, so a 3-D problem becomes a 2-D one, and an
+    infinite exterior domain (air around an antenna, water around a ship, an infinite elastic half-space) costs nothing
+    extra: $G$ already decays correctly at infinity.</p>
+  <figure>
+    <img src="../assets/img/methods/bem_domain_vs_boundary.png" alt="Left: a triangulated domain around an obstacle truncated by an artificial outer boundary. Right: only the obstacle surface is divided into boundary panels." style="max-width:900px;width:100%">
+    <figcaption>Same exterior problem, two discretisations. A domain method needs the whole volume meshed and an
+      artificial outer boundary; BEM needs only panels on the obstacle surface.</figcaption>
+  </figure>
+
+  <h3>The main process (Laplace equation $\nabla^2u=0$)</h3>
+  <ol class="steps">
+    <li><strong>Fundamental solution</strong>
+      $$-\nabla^2G(\mathbf x,\mathbf y)=\delta(\mathbf x-\mathbf y):\qquad G=-\frac1{2\pi}\ln|\mathbf x-\mathbf y|\ \ (2\text{-D}),\qquad G=\frac{1}{4\pi|\mathbf x-\mathbf y|}\ \ (3\text{-D}).$$</li>
+    <li><strong>Boundary integral equation</strong>
+      Green's second identity turns the PDE into an equation on $\Gamma=\partial\Omega$ only:
+      $$c(\mathbf x)\,u(\mathbf x)=\int_\Gamma\Big[G(\mathbf x,\mathbf y)\,\frac{\partial u}{\partial n}(\mathbf y)-\frac{\partial G}{\partial n_y}(\mathbf x,\mathbf y)\,u(\mathbf y)\Big]d\Gamma_y,$$
+      with $c=\tfrac12$ on a smooth boundary. Simpler "indirect" form: write $u(\mathbf x)=\int_\Gamma G(\mathbf x,\mathbf y)\,\sigma(\mathbf y)\,d\Gamma_y$ with an unknown
+      surface density $\sigma$ (a single-layer potential).</li>
+    <li><strong>Discretise the boundary</strong> into $N$ panels with, e.g., constant $\sigma_j$ on each.</li>
+    <li><strong>Collocate</strong> the boundary condition at the panel midpoints $\mathbf x_i$:
+      $$\sum_{j=1}^{N}A_{ij}\,\sigma_j=g(\mathbf x_i),\qquad A_{ij}=\int_{\Gamma_j}G(\mathbf x_i,\mathbf y)\,d\Gamma_y .$$
+      Every panel influences every other one, so $A$ is <b>dense</b>. The self-term has an integrable singularity
+      ($\ln r$) and is integrated analytically.</li>
+    <li><strong>Solve</strong> the dense system: LU costs $O(N^3)$, storage $O(N^2)$. Large problems use GMRES with the
+      <b>fast multipole method</b> or hierarchical ($\mathcal H$-) matrices: far-away groups of panels are lumped into
+      multipole expansions, giving $O(N\log N)$ matrix–vector products.</li>
+    <li><strong>Post-process anywhere</strong> by evaluating the integral at any point — no interior mesh needed.</li>
+  </ol>
+
+  <div class="widget" id="bem-w">
+    <p class="widget-title">A 2-D boundary element solver</p>
+    <p class="widget-sub">Constant panels + midpoint collocation for $\nabla^2u=0$. <b>Interior</b>: boundary values of the
+      harmonic function $u=e^{2.5y}\sin(2.5x+0.6)$ are imposed and the computed interior field is compared with it.
+      <b>Exterior</b>: a conductor at potential $1$ in free space — the field fills the whole plane although only the
+      boundary was discretised.</p>
+    <canvas id="bem-c"></canvas>
+    <div class="controls">
+      <label>Problem
+        <select id="bem-prob">
+          <option value="int">interior (exact solution known)</option>
+          <option value="ext">exterior conductor (infinite domain)</option>
+        </select></label>
+      <label>Shape
+        <select id="bem-shape">
+          <option value="circle">circle</option>
+          <option value="square">square</option>
+          <option value="star" selected>star</option>
+        </select></label>
+      <label>panels N <input type="range" id="bem-n" min="8" max="160" step="4" value="48"><output id="bem-n-out"></output></label>
+    </div>
+    <div class="readout pre" id="bem-readout"></div>
+  </div>
+
+  <div class="pros">
+    <div class="card plus"><h4>Strengths</h4><ul>
+      <li>One dimension less to mesh: surfaces instead of volumes.</li>
+      <li>Infinite and semi-infinite domains are exact — no truncation, no absorbing layers.</li>
+      <li>High accuracy for surface quantities (charges, tractions, pressures) and for fields far away.</li>
+      <li>With FMM or $\mathcal H$-matrices, millions of unknowns: capacitance extraction, antenna and ship hydrodynamics.</li>
+    </ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul>
+      <li>Needs a known Green's function: linear, (piecewise) homogeneous problems only. Plasticity, nonlinear materials or
+        variable coefficients need extra domain integrals.</li>
+      <li>Dense, non-symmetric matrices; naive cost $O(N^2)$ memory and $O(N^3)$ time.</li>
+      <li>Singular and nearly-singular integrals need careful quadrature (field points close to the surface).</li>
+      <li>Thin structures and cracks need special formulations (hypersingular equations).</li>
+    </ul></div>
+  </div>
+  <div class="callout warn"><b>Common pitfalls.</b>
+    (1) Evaluating the field at points closer to the boundary than about one panel size with the same quadrature as far
+    away: large errors (visible as stripes near the boundary in the widget at small $N$). (2) In 2-D the single-layer
+    operator becomes singular when the domain's logarithmic capacity equals 1 (e.g. a circle of radius 1) — rescale the
+    geometry. (3) Exterior acoustic problems have spurious "irregular frequencies" at interior resonances; use the
+    Burton–Miller combined formulation. (4) Forgetting that cost grows as $N^2$–$N^3$: a fine BEM mesh can be slower than
+    a coarse FEM one.</div>
+  <p class="sw"><b>Typical software:</b> Bempp, COMSOL (boundary element interface), FastBEM, FastCap/FastHenry,
+    Capytaine and WAMIT (wave–body hydrodynamics), ExaFMM (fast multipole library).</p>
+  <p class="sw"><b>Related:</b> Green's functions and potentials on the <a href="../levels/continuum.html">continuum
+    level</a>; dense solvers and GMRES on <a href="linear-algebra.html">linear &amp; eigen solvers</a>; coupling BEM to
+    FEM in <a href="multiscale-coupling.html">multiscale coupling</a>.</p>
+
+  <!-- ============================================================ COMPARE -->
+  <h2 id="compare">5. Comparison</h2>
+  <table>
+    <tr><th>Method</th><th>Basis</th><th>Geometry</th><th>Convergence</th><th>Matrix</th><th>Best for</th><th>Avoid for</th></tr>
+    <tr><td><b>Spectral</b></td><td>global Fourier / Chebyshev</td><td>boxes, channels, spheres</td><td>exponential if smooth</td>
+      <td>diagonal in $k$ (Fourier); dense (Chebyshev)</td><td>turbulence DNS, phase field, plane-wave DFT</td><td>shocks, complex geometry</td></tr>
+    <tr><td><b>DG</b></td><td>local polynomials, discontinuous</td><td>any unstructured mesh</td><td>$O(h^{p+1})$</td>
+      <td>block-diagonal mass; sparse</td><td>waves, advection, compressible flow, aeroacoustics</td><td>pure diffusion on a budget</td></tr>
+    <tr><td><b>IGA</b></td><td>B-splines / NURBS, $C^{p-1}$</td><td>exact CAD (patches)</td><td>$O(h^{p+1})$, better per DOF</td>
+      <td>sparse, wider bandwidth</td><td>shells, shape optimisation, higher-order PDEs</td><td>messy volumetric CAD, local refinement</td></tr>
+    <tr><td><b>BEM</b></td><td>panels on the boundary</td><td>surface mesh only; infinite domains</td><td>$O(h^{p+1})$ on surface</td>
+      <td>dense (FMM/$\mathcal H$ to compress)</td><td>electrostatics, potential flow, acoustics, elastic half-spaces</td><td>nonlinear or heterogeneous materials</td></tr>
+  </table>
+
+  <div class="callout ok"><b>Check yourself.</b>
+    <details><summary>Why does the spectral error for exp(sin x) stop decreasing near $10^{-14}$?</summary>
+      It has reached round-off: the FFT sums $N$ terms of size $O(1)$ in double precision ($\varepsilon\approx10^{-16}$), and
+      multiplying by $k$ up to $N/2$ amplifies that slightly. No discretisation can beat it.</details>
+    <details><summary>With P0 elements, DG reduces to which scheme?</summary>
+      First-order upwind finite volume: one cell average per element, coupled through the upwind flux.</details>
+    <details><summary>A designer gives you a NURBS model of a cylinder. What is the first thing FEM must do that IGA does not?</summary>
+      Generate a mesh that approximates the curved surface by polygons (and re-mesh from CAD to refine). IGA uses the
+      NURBS directly, so the circle stays a circle at every refinement.</details>
+    <details><summary>Why can't BEM easily handle a plastically deforming solid?</summary>
+      There is no closed-form Green's function for a nonlinear, history-dependent material; the plastic region would
+      need its own domain integrals (and therefore a volume mesh), losing BEM's main advantage.</details>
+  </div>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+
+<script>
+/* ---------- shared plotting helper for this page ---------- */
+window.PK = (function () {
+  function niceStep(r, n) { const raw = r / (n || 5), p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p;
+    return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; }
+  function fmt(v) { return Math.abs(v) < 1e-12 ? "0" : String(+v.toPrecision(4)); }
+  function axes(c, o) {
+    const lx = v => o.xlog ? Math.log10(v) : v, ly = v => o.ylog ? Math.log10(v) : v;
+    const x0 = lx(o.xr[0]), x1 = lx(o.xr[1]), y0 = ly(o.yr[0]), y1 = ly(o.yr[1]);
+    const X = v => o.l + (lx(v) - x0) / (x1 - x0) * o.w;
+    const Y = v => o.t + (y1 - ly(v)) / (y1 - y0) * o.h;
+    c.save();
+    c.lineWidth = 1; c.strokeStyle = "#ebe8e0"; c.fillStyle = "#8a92a3"; c.font = "11px system-ui, sans-serif";
+    let xt = o.xticks;
+    if (!xt) { xt = []; if (o.xlog) { for (let e = Math.ceil(x0); e <= x1; e++) xt.push(Math.pow(10, e)); }
+      else { const s = niceStep(x1 - x0); for (let v = Math.ceil(x0 / s) * s; v <= x1 + 1e-9; v += s) xt.push(v); } }
+    let yt = o.yticks;
+    if (!yt) { yt = []; if (o.ylog) { const span = y1 - y0, st = span > 9 ? 2 : 1;
+        for (let e = Math.ceil(y0); e <= y1; e += st) yt.push(Math.pow(10, e)); }
+      else { const s = niceStep(y1 - y0); for (let v = Math.ceil(y0 / s) * s; v <= y1 + 1e-9; v += s) yt.push(v); } }
+    c.textAlign = "center"; c.textBaseline = "top";
+    xt.forEach(v => { const px = X(v); c.beginPath(); c.moveTo(px, o.t); c.lineTo(px, o.t + o.h); c.stroke();
+      c.fillText(o.xfmt ? o.xfmt(v) : (o.xlog ? "1e" + Math.round(Math.log10(v)) : fmt(v)), px, o.t + o.h + 5); });
+    c.textAlign = "right"; c.textBaseline = "middle";
+    yt.forEach(v => { const py = Y(v); c.beginPath(); c.moveTo(o.l, py); c.lineTo(o.l + o.w, py); c.stroke();
+      c.fillText(o.ylog ? "1e" + Math.round(Math.log10(v)) : fmt(v), o.l - 5, py); });
+    c.strokeStyle = "#b9b4a8"; c.strokeRect(o.l, o.t, o.w, o.h);
+    c.fillStyle = "#4b5468"; c.textAlign = "center"; c.textBaseline = "bottom";
+    if (o.xlabel) c.fillText(o.xlabel, o.l + o.w / 2, o.t + o.h + 32);
+    if (o.ylabel) { c.save(); c.translate(12, o.t + o.h / 2); c.rotate(-Math.PI / 2); c.textBaseline = "middle"; c.fillText(o.ylabel, 0, 0); c.restore(); }
+    if (o.title) { c.textAlign = "left"; c.textBaseline = "top"; c.font = "bold 12px system-ui, sans-serif"; c.fillStyle = o.titleColor || "#1d2330"; c.fillText(o.title, o.l, 4); }
+    c.restore();
+    return { X, Y, clip() { c.save(); c.beginPath(); c.rect(o.l, o.t, o.w, o.h); c.clip(); }, unclip() { c.restore(); } };
+  }
+  function poly(c, A, xs, ys, col, lw, dash) {
+    c.strokeStyle = col; c.lineWidth = lw || 1.6; c.setLineDash(dash || []); c.beginPath();
+    let pen = false;
+    for (let i = 0; i < xs.length; i++) {
+      const y = ys[i];
+      if (!isFinite(y)) { pen = false; continue; }
+      const px = A.X(xs[i]), py = A.Y(y);
+      if (pen) c.lineTo(px, py); else { c.moveTo(px, py); pen = true; }
+    }
+    c.stroke(); c.setLineDash([]);
+  }
+  return { axes, poly, fmt };
+})();
+</script>
+
+<script>
+/* ---------- Widget: spectral vs FD differentiation ---------- */
+(function () {
+  const cF = document.getElementById("sp-fn"), cE = document.getElementById("sp-err");
+  if (!cF || !cE) return;
+  const W = 480, H = 320;
+  const gF = Site.setupCanvas(cF, W, H), gE = Site.setupCanvas(cE, W, H);
+  const sel = document.getElementById("sp-func"), nIn = document.getElementById("sp-n");
+  const nOut = document.getElementById("sp-n-out"), ro = document.getElementById("sp-readout");
+  const CFD = "#138a8a", CSP = "#7b4bc4", TWO_PI = 2 * Math.PI, S = 0.5;
+  const FUN = {
+    smooth: { f: x => Math.exp(Math.sin(x)), d: x => Math.cos(x) * Math.exp(Math.sin(x)) },
+    c1: { f: x => { const s = Math.sin(x - S); return s * Math.abs(s); }, d: x => { const s = Math.sin(x - S); return 2 * Math.abs(s) * Math.cos(x - S); } },
+    kink: { f: x => Math.abs(Math.sin(x - S)), d: x => { const s = Math.sin(x - S); return (s > 0 ? 1 : s < 0 ? -1 : 0) * Math.cos(x - S); } },
+  };
+  let F = FUN.smooth, N = 16, sweep = null;
+
+  function sample(n) { const u = new Float64Array(n); for (let j = 0; j < n; j++) u[j] = F.f(TWO_PI * j / n); return u; }
+  function fdDeriv(u) {
+    const n = u.length, h = TWO_PI / n, d = new Float64Array(n);
+    for (let j = 0; j < n; j++) d[j] = (u[(j + 1) % n] - u[(j - 1 + n) % n]) / (2 * h);
+    return d;
+  }
+  // Plain O(N^2) DFT (an FFT computes exactly the same numbers in O(N log N)).
+  function specDeriv(u) {
+    const n = u.length, ct = new Float64Array(n), st = new Float64Array(n);
+    for (let q = 0; q < n; q++) { ct[q] = Math.cos(TWO_PI * q / n); st[q] = Math.sin(TWO_PI * q / n); }
+    const Dr = new Float64Array(n), Di = new Float64Array(n);
+    for (let m = 0; m < n; m++) {
+      let sr = 0, si = 0;
+      for (let j = 0; j < n; j++) { const q = (m * j) % n; sr += u[j] * ct[q]; si -= u[j] * st[q]; }
+      const k = m < n / 2 ? m : (m === n / 2 ? 0 : m - n);   // FFT ordering; Nyquist mode zeroed
+      Dr[m] = -k * si; Di[m] = k * sr;                         // multiply by i k
+    }
+    const d = new Float64Array(n);
+    for (let j = 0; j < n; j++) {
+      let s = 0;
+      for (let m = 0; m < n; m++) { const q = (m * j) % n; s += Dr[m] * ct[q] - Di[m] * st[q]; }
+      d[j] = s / n;
+    }
+    return d;
+  }
+  function rms(d, n) { let s = 0; for (let j = 0; j < n; j++) { const e = d[j] - F.d(TWO_PI * j / n); s += e * e; } return Math.sqrt(s / n); }
+  const NLIST = [];
+  for (let n = 4; n <= 64; n += 2) NLIST.push(n);
+  for (let n = 72; n <= 256; n += 8) NLIST.push(n);
+  function computeSweep() {
+    sweep = { fd: [], sp: [] };
+    NLIST.forEach(n => { const u = sample(n); sweep.fd.push(rms(fdDeriv(u), n)); sweep.sp.push(rms(specDeriv(u), n)); });
+  }
+
+  function drawFn(dfd, dsp) {
+    const c = gF; c.clearRect(0, 0, W, H);
+    let ya = Infinity, yb = -Infinity;
+    for (let i = 0; i <= 200; i++) { const x = TWO_PI * i / 200; [F.f(x), F.d(x)].forEach(v => { ya = Math.min(ya, v); yb = Math.max(yb, v); }); }
+    const pad = 0.15 * (yb - ya);
+    const A = PK.axes(c, { l: 44, t: 24, w: W - 58, h: H - 60, xr: [0, TWO_PI], yr: [ya - pad, yb + pad],
+      xticks: [0, Math.PI / 2, Math.PI, 1.5 * Math.PI, TWO_PI], xfmt: v => ["0", "π/2", "π", "3π/2", "2π"][Math.round(v / (Math.PI / 2))],
+      xlabel: "x", title: "N = " + N + " points" });
+    A.clip();
+    const xs = [], yf = [], yd = [];
+    for (let i = 0; i <= 400; i++) { const x = TWO_PI * i / 400; xs.push(x); yf.push(F.f(x)); yd.push(F.d(x)); }
+    PK.poly(c, A, xs, yf, "#c9c4b8", 2);
+    PK.poly(c, A, xs, yd, "#1d2330", 1.3, [5, 4]);
+    const gx = []; for (let j = 0; j <= N; j++) gx.push(TWO_PI * j / N);
+    const wrap = a => { const b = Array.from(a); b.push(a[0]); return b; };
+    PK.poly(c, A, gx, wrap(dfd), CFD, 1.6);
+    PK.poly(c, A, gx, wrap(dsp), CSP, 1.6);
+    const dot = (x, y, col) => { c.fillStyle = col; c.beginPath(); c.arc(A.X(x), A.Y(y), 3.2, 0, 2 * Math.PI); c.fill(); };
+    for (let j = 0; j < N; j++) { dot(gx[j], dfd[j], CFD); dot(gx[j], dsp[j], CSP); }
+    A.unclip();
+  }
+  function drawErr() {
+    const c = gE; c.clearRect(0, 0, W, H);
+    const A = PK.axes(c, { l: 52, t: 24, w: W - 66, h: H - 60, xr: [4, 256], yr: [1e-16, 10], xlog: true, ylog: true,
+      xticks: [4, 8, 16, 32, 64, 128, 256], xfmt: v => String(v), xlabel: "number of points N", ylabel: "RMS error of f′",
+      title: "error vs N (log–log)" });
+    A.clip();
+    // reference slope -2 and machine epsilon
+    PK.poly(c, A, [8, 256], [1e-2, 1e-2 * Math.pow(8 / 256, 2)], "#1d2330", 1, [5, 4]);
+    c.fillStyle = "#1d2330"; c.font = "11px system-ui, sans-serif"; c.fillText("slope −2", A.X(60), A.Y(1e-2 * Math.pow(8 / 60, 2)) + 14);
+    PK.poly(c, A, [4, 256], [2.2e-16, 2.2e-16], "#c4532f", 1, [2, 3]);
+    c.fillStyle = "#c4532f"; c.fillText("machine ε", A.X(90), A.Y(2.2e-16) - 8);
+    const clampv = v => Math.max(v, 1.2e-16);
+    PK.poly(c, A, NLIST, sweep.fd.map(clampv), CFD, 2);
+    PK.poly(c, A, NLIST, sweep.sp.map(clampv), CSP, 2);
+    c.strokeStyle = "#2f5bd3"; c.lineWidth = 1.2; c.beginPath(); c.moveTo(A.X(N), A.Y(10)); c.lineTo(A.X(N), A.Y(1e-16)); c.stroke();
+    A.unclip();
+  }
+  function draw() {
+    const u = sample(N), dfd = fdDeriv(u), dsp = specDeriv(u);
+    drawFn(dfd, dsp); drawErr();
+    const efd = rms(dfd, N), esp = rms(specDeriv(u), N);
+    // least-squares slope of log(error) vs log(N) for N = 32 … 256
+    const rate = a => { let sx = 0, sy = 0, sxx = 0, sxy = 0, m = 0;
+      NLIST.forEach((n, i) => { if (n < 32) return; const x = Math.log(n), y = Math.log(a[i]); sx += x; sy += y; sxx += x * x; sxy += x * y; m++; });
+      return -(m * sxy - sx * sy) / (m * sxx - sx * sx); };
+    ro.textContent = "N = " + N + "   RMS error: central difference " + efd.toExponential(2) + "   spectral " + esp.toExponential(2) + "\n" +
+      "fitted algebraic rate over N = 32…256 (error ∝ N^−rate):  FD ≈ " + rate(sweep.fd).toFixed(2) + "   spectral ≈ " +
+      (sweep.sp[NLIST.indexOf(32)] < 1e-12 ? "∞ (exponential: already at round-off by N = 32)" : rate(sweep.sp).toFixed(2));
+  }
+  sel.addEventListener("change", () => { F = FUN[sel.value]; computeSweep(); draw(); });
+  computeSweep();
+  Site.bindRange(nIn, nOut, v => String(v), v => { N = v; draw(); });
+})();
+</script>
+
+<script>
+/* ---------- Widget: aliasing ---------- */
+(function () {
+  const cv = document.getElementById("al-c");
+  if (!cv) return;
+  const W = 900, H = 240, g = Site.setupCanvas(cv, W, H);
+  const kIn = document.getElementById("al-k"), kOut = document.getElementById("al-k-out"), ro = document.getElementById("al-readout");
+  const N = 8, TWO_PI = 2 * Math.PI;
+  function draw(k) {
+    g.clearRect(0, 0, W, H);
+    const A = PK.axes(g, { l: 40, t: 14, w: W - 54, h: H - 48, xr: [0, TWO_PI], yr: [-1.35, 1.35],
+      xticks: [0, Math.PI / 2, Math.PI, 1.5 * Math.PI, TWO_PI], xfmt: v => ["0", "π/2", "π", "3π/2", "2π"][Math.round(v / (Math.PI / 2))],
+      yticks: [-1, 0, 1] });
+    // aliased wavenumber
+    let ka = ((k + N / 2) % N + N) % N - N / 2;
+    // sin(kx) sampled: if alias lands on -N/2 (Nyquist), samples are zero
+    const xs = [], yt = [], ya = [];
+    for (let i = 0; i <= 600; i++) {
+      const x = TWO_PI * i / 600; xs.push(x); yt.push(Math.sin(k * x));
+      ya.push(Math.abs(ka) === N / 2 ? 0 : Math.sin(ka * x));
+    }
+    A.clip();
+    PK.poly(g, A, xs, yt, "#c9c4b8", 1.6);
+    PK.poly(g, A, xs, ya, "#7b4bc4", 2.4);
+    g.fillStyle = "#1d2330";
+    for (let j = 0; j < N; j++) { const x = TWO_PI * j / N; g.beginPath(); g.arc(A.X(x), A.Y(Math.sin(k * x)), 5, 0, TWO_PI); g.fill(); }
+    A.unclip();
+    const resolved = k < N / 2;
+    ro.textContent = "true wave sin(" + k + "x) (grey) sampled at N = 8 points (dots)\n" +
+      (resolved ? "k < N/2 = 4: resolved — the grid sees the right wave." :
+       k === N / 2 || Math.abs(ka) === N / 2 ? "k is a multiple of the Nyquist number: every sample is 0 — the wave is invisible." :
+       "k ≥ N/2: aliased — the samples are identical to sin(" + ka + "x) (purple). k and k − 8m are indistinguishable.");
+  }
+  Site.bindRange(kIn, kOut, v => String(v), draw);
+})();
+</script>
+
+<script>
+/* ---------- Widget: DG advection ---------- */
+(function () {
+  const cv = document.getElementById("dg-c");
+  if (!cv) return;
+  const W = 900, H = 330, g = Site.setupCanvas(cv, W, H);
+  const pSel = document.getElementById("dg-p"), kIn = document.getElementById("dg-k"), kOut = document.getElementById("dg-k-out");
+  const prSel = document.getElementById("dg-prof"), bPlay = document.getElementById("dg-play"), bReset = document.getElementById("dg-reset");
+  const ro = document.getElementById("dg-readout");
+  const a = 1;
+  let p = 1, K = 24, h = 1 / K, c, t = 0, playing = false, visible = false, raf = 0;
+  const COL = ["#c4532f", "#2f5bd3", "#2e9a4f"];
+
+  function u0(x) {
+    x = x - Math.floor(x);
+    const prof = prSel.value;
+    let v = 0;
+    if (prof !== "square") v += Math.exp(-Math.pow((x - 0.25) / 0.045, 2));
+    if (prof !== "gauss" && x > 0.55 && x < 0.8) v += 1;
+    return v;
+  }
+  function legendre(m, xi) { return m === 0 ? 1 : m === 1 ? xi : 0.5 * (3 * xi * xi - 1); }
+  // 3-point Gauss rule on 16 sub-intervals per element: accurate projection even for the square pulse
+  const GP = [-Math.sqrt(0.6), 0, Math.sqrt(0.6)], GW = [5 / 9, 8 / 9, 5 / 9], NSUB = 16;
+  function quad(e, fn) {  // integral over xi in [-1,1] of fn(xi, x)
+    let s = 0;
+    for (let q = 0; q < NSUB; q++) {
+      const a0 = -1 + 2 * q / NSUB, hw = 1 / NSUB;
+      for (let r = 0; r < 3; r++) { const xi = a0 + hw * (1 + GP[r]); s += GW[r] * hw * fn(xi, (e + 0.5 * (xi + 1)) * h); }
+    }
+    return s;
+  }
+  function init() {
+    p = +pSel.value; K = +kIn.value; h = 1 / K; t = 0;
+    c = new Float64Array(K * (p + 1));
+    for (let e = 0; e < K; e++) for (let m = 0; m <= p; m++)
+      c[e * (p + 1) + m] = (2 * m + 1) / 2 * quad(e, (xi, x) => u0(x) * legendre(m, xi));
+  }
+  // semi-discrete right-hand side: dc/dt = L(c)
+  function L(cc, out) {
+    const np = p + 1;
+    for (let e = 0; e < K; e++) {
+      const o = e * np, ol = ((e - 1 + K) % K) * np;
+      let uR = 0, uLn = 0;
+      for (let m = 0; m < np; m++) { uR += cc[o + m]; uLn += cc[ol + m]; }   // P_m(1) = 1
+      const fR = a * uR, fL = a * uLn;                                      // upwind flux (a > 0)
+      for (let m = 0; m < np; m++) {
+        let vol = 0;
+        for (let n = 0; n < m; n++) if ((m + n) % 2 === 1) vol += 2 * cc[o + n];   // S_mn = 2 if n<m, m+n odd
+        out[o + m] = (2 * m + 1) / h * (a * vol - fR + (m % 2 ? -1 : 1) * fL);
+      }
+    }
+  }
+  let k1, u1, u2;
+  function step(dt) {
+    const n = c.length;
+    if (!k1 || k1.length !== n) { k1 = new Float64Array(n); u1 = new Float64Array(n); u2 = new Float64Array(n); }
+    L(c, k1); for (let i = 0; i < n; i++) u1[i] = c[i] + dt * k1[i];
+    L(u1, k1); for (let i = 0; i < n; i++) u2[i] = 0.75 * c[i] + 0.25 * (u1[i] + dt * k1[i]);
+    L(u2, k1); for (let i = 0; i < n; i++) c[i] = c[i] / 3 + 2 / 3 * (u2[i] + dt * k1[i]);
+    t += dt;
+  }
+  const FRAME_T = 1 / 180;   // one period = 180 frames (3 s at 60 fps)
+  function advance() {
+    const dtMax = 0.8 * h / (a * (2 * p + 1)), ns = Math.ceil(FRAME_T / dtMax), dt = FRAME_T / ns;
+    for (let s = 0; s < ns; s++) step(dt);
+  }
+  function uh(e, xi) { let v = 0; for (let m = 0; m <= p; m++) v += c[e * (p + 1) + m] * legendre(m, xi); return v; }
+
+  function draw() {
+    g.clearRect(0, 0, W, H);
+    const A = PK.axes(g, { l: 40, t: 22, w: W - 54, h: H - 52, xr: [0, 1], yr: [-0.35, 1.35], yticks: [0, 0.5, 1],
+      title: "P" + p + " DG, K = " + K + " elements, " + (K * (p + 1)) + " unknowns — t = " + t.toFixed(2) + " periods", titleColor: COL[p] });
+    A.clip();
+    // element boundaries
+    g.strokeStyle = "#f0ede6"; g.lineWidth = 1;
+    for (let e = 0; e <= K; e++) { const px = A.X(e * h); g.beginPath(); g.moveTo(px, A.Y(-0.35)); g.lineTo(px, A.Y(1.35)); g.stroke(); }
+    const xs = [], ys = [];
+    for (let i = 0; i <= 600; i++) { const x = i / 600; xs.push(x); ys.push(u0(x - a * t)); }
+    PK.poly(g, A, xs, ys, "#1d2330", 1.2, [5, 4]);
+    g.strokeStyle = COL[p]; g.lineWidth = 2.2;
+    const ns = p === 0 ? 1 : 10;
+    for (let e = 0; e < K; e++) {
+      g.beginPath();
+      for (let s = 0; s <= ns; s++) {
+        const xi = -1 + 2 * s / ns, px = A.X((e + 0.5 * (xi + 1)) * h), py = A.Y(uh(e, xi));
+        if (s) g.lineTo(px, py); else g.moveTo(px, py);
+      }
+      g.stroke();
+    }
+    A.unclip();
+    // error and extrema
+    let err = 0, mn = Infinity, mx = -Infinity;
+    for (let e = 0; e < K; e++) {
+      err += h / 2 * quad(e, (xi, x) => { const d = uh(e, xi) - u0(x - a * t); return d * d; });
+      for (let s = 0; s <= 8; s++) { const v = uh(e, -1 + s / 4); mn = Math.min(mn, v); mx = Math.max(mx, v); }
+    }
+    ro.textContent = "t = " + t.toFixed(2) + " periods   L2 error = " + Math.sqrt(err).toExponential(2) + "    min u_h = " + mn.toFixed(3) + "   max u_h = " + mx.toFixed(3) +
+      "   (exact range 0 … 1)\n" + "Δt = " + (0.8 * h / (2 * p + 1)).toExponential(2) + "  (CFL 0.8/(2p+1), SSP-RK3)" +
+      (p > 0 ? "   overshoot near the square edges = Gibbs-type oscillation: a limiter would remove it" : "   P0 = first-order upwind finite volume");
+  }
+  function loop() {
+    raf = 0;
+    if (!playing || !visible) return;
+    advance(); draw();
+    if (t >= 20 - 1e-9) { playing = false; bPlay.textContent = "Play"; }
+    raf = requestAnimationFrame(loop);
+  }
+  function kick() { if (playing && visible && !raf) raf = requestAnimationFrame(loop); }
+  bPlay.addEventListener("click", () => { if (t >= 20 - 1e-9) { init(); } playing = !playing; bPlay.textContent = playing ? "Pause" : "Play"; kick(); });
+  bReset.addEventListener("click", () => { init(); draw(); });
+  pSel.addEventListener("change", () => { init(); draw(); });
+  prSel.addEventListener("change", () => { init(); draw(); });
+  Site.bindRange(kIn, kOut, v => String(v), () => { init(); draw(); });
+  Site.whenVisible(document.getElementById("dg-w"), () => { visible = true; kick(); }, () => { visible = false; });
+})();
+</script>
+
+<script>
+/* ---------- Widget: B-spline / NURBS basis and curve ---------- */
+(function () {
+  const cB = document.getElementById("iga-basis"), cC = document.getElementById("iga-curve");
+  if (!cB || !cC) return;
+  const W = 480, HB = 300, HC = 300;
+  const gB = Site.setupCanvas(cB, W, HB), gC = Site.setupCanvas(cC, W, HC);
+  const pIn = document.getElementById("iga-p"), pOut = document.getElementById("iga-p-out");
+  const nIn = document.getElementById("iga-n"), nOut = document.getElementById("iga-n-out");
+  const wIn = document.getElementById("iga-wt"), wOut = document.getElementById("iga-wt-out");
+  const ro = document.getElementById("iga-readout");
+  const PAL = ["#c4532f", "#2f5bd3", "#2e9a4f", "#7b4bc4", "#d9822b", "#138a8a", "#b8456b", "#4652c9", "#8a6d1f", "#1d2330"];
+  let p = 2, n = 7, knots, P, w, selected = -1, circle = false, drag = -1;
+
+  function openUniform(n, p) {
+    const k = [];
+    for (let i = 0; i <= p; i++) k.push(0);
+    const inner = n - p - 1;
+    for (let i = 1; i <= inner; i++) k.push(i / (inner + 1));
+    for (let i = 0; i <= p; i++) k.push(1);
+    return k;
+  }
+  function defaultPoints(n) {
+    const pts = [];
+    for (let i = 0; i < n; i++) { const s = i / (n - 1); pts.push([0.1 + 0.8 * s, 0.5 + (i % 2 ? 0.25 : -0.22) * (i === 0 || i === n - 1 ? 0.4 : 1)]); }
+    return pts;
+  }
+  // Cox–de Boor: all basis functions of degree p at xi (0/0 := 0)
+  function basis(xi) {
+    const m = knots.length - 1, N0 = new Float64Array(m);
+    const x = Math.min(xi, 1 - 1e-12);
+    for (let i = 0; i < m; i++) N0[i] = (knots[i] <= x && x < knots[i + 1]) ? 1 : 0;
+    let Nk = N0;
+    for (let d = 1; d <= p; d++) {
+      const Nn = new Float64Array(m - d);
+      for (let i = 0; i < m - d; i++) {
+        const d1 = knots[i + d] - knots[i], d2 = knots[i + d + 1] - knots[i + 1];
+        Nn[i] = (d1 > 0 ? (x - knots[i]) / d1 * Nk[i] : 0) + (d2 > 0 ? (knots[i + d + 1] - x) / d2 * Nk[i + 1] : 0);
+      }
+      Nk = Nn;
+    }
+    return Nk;   // length n
+  }
+  function rational(xi) {
+    const N = basis(xi); let s = 0;
+    for (let i = 0; i < N.length; i++) s += N[i] * w[i];
+    const R = new Float64Array(N.length);
+    for (let i = 0; i < N.length; i++) R[i] = s > 0 ? N[i] * w[i] / s : 0;
+    return R;
+  }
+  function setUniform(keepPts) {
+    circle = false; knots = openUniform(n, p);
+    if (!keepPts || !P || P.length !== n) P = defaultPoints(n);
+    w = new Array(n).fill(1);
+  }
+  function setCircle() {
+    circle = true; p = 2; n = 9;
+    pIn.value = 2; pOut.textContent = "2"; nIn.value = 9; nOut.textContent = "9";
+    knots = [0, 0, 0, .25, .25, .5, .5, .75, .75, 1, 1, 1];
+    const r = 0.36, cx = 0.5, cy = 0.5, s2 = Math.SQRT1_2;
+    const U = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1], [1, 0]];
+    P = U.map(q => [cx + r * q[0], cy + r * q[1]]);
+    w = [1, s2, 1, s2, 1, s2, 1, s2, 1];
+    selected = 1; wIn.value = s2; wOut.textContent = s2.toFixed(3);
+  }
+
+  const BX = { l: 36, t: 24, w: W - 50, h: HB - 64 };
+  function drawBasis() {
+    const c = gB; c.clearRect(0, 0, W, HB);
+    const A = PK.axes(c, Object.assign({ xr: [0, 1], yr: [0, 1.08], yticks: [0, 0.5, 1], xlabel: "parameter ξ",
+      title: (circle || w.some(v => v !== 1) ? "NURBS basis R" : "B-spline basis N") + "ᵢ,ₚ   (p = " + p + ")" }, BX));
+    const S = 400, xs = [], Y = [];
+    for (let i = 0; i < n; i++) Y.push([]);
+    for (let s = 0; s <= S; s++) { const xi = s / S; xs.push(xi); const R = rational(xi); for (let i = 0; i < n; i++) Y[i].push(R[i]); }
+    A.clip();
+    for (let i = 0; i < n; i++) {
+      if (p === 0) {   // draw steps without vertical joins
+        c.strokeStyle = PAL[i % PAL.length]; c.lineWidth = i === selected ? 3.2 : 2;
+        c.beginPath(); c.moveTo(A.X(knots[i]), A.Y(1)); c.lineTo(A.X(knots[i + 1]), A.Y(1)); c.stroke();
+      } else PK.poly(c, A, xs, Y[i], PAL[i % PAL.length], i === selected ? 3.2 : 1.8);
+    }
+    A.unclip();
+    // knot markers with multiplicity
+    const uniq = [];
+    knots.forEach(k => { const u = uniq.find(q => Math.abs(q.k - k) < 1e-12); if (u) u.m++; else uniq.push({ k, m: 1 }); });
+    c.fillStyle = "#1d2330"; c.font = "10px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "bottom";
+    uniq.forEach(q => { const px = A.X(q.k), py = BX.t + BX.h;
+      c.beginPath(); c.moveTo(px, py - 1); c.lineTo(px - 5, py + 7); c.lineTo(px + 5, py + 7); c.closePath(); c.fill();
+      if (q.m > 1) c.fillText("×" + q.m, px + (q.k > 0.98 ? -10 : q.k < 0.02 ? 10 : 0), py - 3); });
+    return uniq;
+  }
+  const CX = { l: 10, t: 10, w: W - 20, h: HC - 20 };
+  function toPx(q) { const s = Math.min(CX.w, CX.h); return [CX.l + (CX.w - s) / 2 + q[0] * s, CX.t + (1 - q[1]) * s]; }
+  function fromPx(x, y) { const s = Math.min(CX.w, CX.h); return [(x - CX.l - (CX.w - s) / 2) / s, 1 - (y - CX.t) / s]; }
+  function curvePoint(xi) { const R = rational(xi); let x = 0, y = 0; for (let i = 0; i < n; i++) { x += R[i] * P[i][0]; y += R[i] * P[i][1]; } return [x, y]; }
+  function drawCurve() {
+    const c = gC; c.clearRect(0, 0, W, HC);
+    // control polygon
+    c.strokeStyle = "#c9c4b8"; c.lineWidth = 1.2; c.setLineDash([4, 3]); c.beginPath();
+    P.forEach((q, i) => { const s = toPx(q); if (i) c.lineTo(s[0], s[1]); else c.moveTo(s[0], s[1]); }); c.stroke(); c.setLineDash([]);
+    // curve, coloured span by span
+    const spans = [];
+    for (let i = 0; i < knots.length - 1; i++) if (knots[i + 1] > knots[i]) spans.push([knots[i], knots[i + 1]]);
+    if (p === 0) {
+      c.fillStyle = "#1d2330";
+      spans.forEach(sp => { const q = curvePoint(0.5 * (sp[0] + sp[1])), s = toPx(q); c.beginPath(); c.arc(s[0], s[1], 4, 0, 2 * Math.PI); c.fill(); });
+    } else {
+      spans.forEach((sp, si) => {
+        c.strokeStyle = si % 2 ? "#1d2330" : "#4b5468"; c.lineWidth = 3; c.beginPath();
+        for (let s = 0; s <= 60; s++) { const q = curvePoint(sp[0] + (sp[1] - sp[0]) * s / 60), px = toPx(q); if (s) c.lineTo(px[0], px[1]); else c.moveTo(px[0], px[1]); }
+        c.stroke();
+      });
+      // knot images on the curve
+      c.fillStyle = "#fff"; c.strokeStyle = "#1d2330"; c.lineWidth = 1.2;
+      spans.forEach(sp => { const s = toPx(curvePoint(sp[0])); c.beginPath(); c.arc(s[0], s[1], 2.6, 0, 2 * Math.PI); c.fill(); c.stroke(); });
+    }
+    // control points
+    c.font = "10px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+    P.forEach((q, i) => {
+      const s = toPx(q), rr = 6 + 2.5 * Math.min(2, Math.sqrt(w[i]));
+      c.fillStyle = PAL[i % PAL.length]; c.beginPath(); c.arc(s[0], s[1], rr, 0, 2 * Math.PI); c.fill();
+      if (i === selected) { c.strokeStyle = "#1d2330"; c.lineWidth = 2; c.beginPath(); c.arc(s[0], s[1], rr + 3, 0, 2 * Math.PI); c.stroke(); }
+      c.fillStyle = "#fff"; c.fillText(String(i), s[0], s[1]);
+    });
+  }
+  function readout(uniq) {
+    const interior = uniq.filter(q => q.k > 0 && q.k < 1);
+    let cont = interior.length ? interior.map(q => "C" + (p - q.m < 0 ? "⁻¹" : String(p - q.m)) + "@" + q.k.toFixed(2)).join(" ") : "(no interior knots: a single Bézier segment)";
+    let txt = "knot vector Ξ = [" + knots.map(k => +k.toFixed(3)).join(", ") + "]   (n + p + 1 = " + knots.length + " knots)\n" +
+      "continuity at interior knots: " + cont + "\n";
+    if (circle) {
+      let dev = 0;
+      for (let s = 0; s <= 400; s++) { const q = curvePoint(s / 400); dev = Math.max(dev, Math.abs(Math.hypot(q[0] - 0.5, q[1] - 0.5) - 0.36)); }
+      txt += "max |distance from centre − radius| = " + dev.toExponential(1) + (dev < 1e-9 ? "  → an exact circle (round-off only)" : "  → no longer a circle");
+    } else txt += "selected point: " + (selected >= 0 ? selected + ", weight " + w[selected].toFixed(2) + " (weights ≠ 1 make the basis rational: NURBS)" : "none (click a control point)");
+    ro.textContent = txt;
+  }
+  function draw() { const uniq = drawBasis(); drawCurve(); readout(uniq); }
+
+  function evPos(e) { const b = cC.getBoundingClientRect(); return [(e.clientX - b.left) * W / b.width, (e.clientY - b.top) * HC / b.height]; }
+  cC.style.touchAction = "none"; cC.style.cursor = "grab";
+  cC.addEventListener("pointerdown", e => {
+    const m = evPos(e); let best = -1, bd = 18 * 18;
+    P.forEach((q, i) => { const s = toPx(q), d = (s[0] - m[0]) ** 2 + (s[1] - m[1]) ** 2; if (d < bd) { bd = d; best = i; } });
+    if (best >= 0) { drag = best; selected = best; wIn.value = w[best]; wOut.textContent = w[best].toFixed(2);
+      try { cC.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } draw(); }
+  });
+  cC.addEventListener("pointermove", e => {
+    if (drag < 0) return;
+    const m = evPos(e), q = fromPx(m[0], m[1]);
+    P[drag] = [Math.max(0, Math.min(1, q[0])), Math.max(0, Math.min(1, q[1]))];
+    if (circle && (drag === 0 || drag === n - 1)) { P[0] = P[drag].slice(); P[n - 1] = P[drag].slice(); }
+    draw();
+  });
+  const endDrag = () => { drag = -1; };
+  cC.addEventListener("pointerup", endDrag); cC.addEventListener("pointercancel", endDrag);
+
+  Site.bindRange(pIn, pOut, v => String(v), v => {
+    if (circle) { p = v; n = P.length; setUniform(true); if (selected >= n) selected = -1; draw(); return; }
+    p = Math.min(v, n - 1); if (p !== v) { pIn.value = p; pOut.textContent = String(p); }
+    knots = openUniform(n, p); if (!P) setUniform(false); draw();
+  });
+  Site.bindRange(nIn, nOut, v => String(v), v => {
+    n = v; if (p > n - 1) { p = n - 1; pIn.value = p; pOut.textContent = String(p); }
+    selected = -1; setUniform(false); draw();
+  });
+  Site.bindRange(wIn, wOut, v => v.toFixed(2), v => { if (selected >= 0) { w[selected] = v; if (circle && (selected === 0 || selected === n - 1)) { w[0] = v; w[n - 1] = v; } draw(); } });
+  document.getElementById("iga-circle").addEventListener("click", () => { setCircle(); draw(); });
+  document.getElementById("iga-reset").addEventListener("click", () => {
+    p = 2; n = 7; pIn.value = 2; pOut.textContent = "2"; nIn.value = 7; nOut.textContent = "7";
+    selected = -1; wIn.value = 1; wOut.textContent = "1.00"; P = null; setUniform(false); draw();
+  });
+  setUniform(false); draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget: 2-D boundary element solver ---------- */
+(function () {
+  const cv = document.getElementById("bem-c");
+  if (!cv) return;
+  const W = 900, H = 480, g = Site.setupCanvas(cv, W, H);
+  const probSel = document.getElementById("bem-prob"), shapeSel = document.getElementById("bem-shape");
+  const nIn = document.getElementById("bem-n"), nOut = document.getElementById("bem-n-out"), ro = document.getElementById("bem-readout");
+  const TWO_PI = 2 * Math.PI;
+  const uex = (x, y) => Math.exp(2.5 * y) * Math.sin(2.5 * x + 0.6);
+  // geometry: field window [-1.3,1.3] x [-0.62,0.62]*... keep aspect of canvas
+  const XR = 1.1, YR = XR * H / W;
+  const off = document.createElement("canvas");
+  const RX = 300, RY = Math.round(RX * H / W);
+  off.width = RX; off.height = RY;
+  const og = off.getContext("2d"), img = og.createImageData(RX, RY);
+
+  function boundary(shape, N) {
+    const pts = [];
+    for (let j = 0; j < N; j++) {
+      const t = TWO_PI * j / N;
+      if (shape === "circle") pts.push([0.45 * Math.cos(t), 0.45 * Math.sin(t)]);
+      else if (shape === "star") { const r = 0.42 * (1 + 0.28 * Math.cos(5 * t)); pts.push([r * Math.cos(t), r * Math.sin(t)]); }
+      else {  // square of side 0.8, walked by arc length
+        const s = 4 * j / N, side = Math.floor(s), f = s - side, a = 0.4;
+        const P = [[a, -a + 2 * a * f], [a - 2 * a * f, a], [-a, a - 2 * a * f], [-a + 2 * a * f, -a]];
+        pts.push(P[side]);
+      }
+    }
+    return pts;
+  }
+  const G4 = [[-0.8611363116, 0.3478548451], [-0.3399810436, 0.6521451549], [0.3399810436, 0.6521451549], [0.8611363116, 0.3478548451]];
+  const G2 = [[-0.5773502692, 1], [0.5773502692, 1]];
+  function solve() {
+    const N = +nIn.value, pts = boundary(shapeSel.value, N), ext = probSel.value === "ext";
+    const pan = [];
+    for (let j = 0; j < N; j++) {
+      const a = pts[j], b = pts[(j + 1) % N];
+      pan.push({ a, b, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], L: Math.hypot(b[0] - a[0], b[1] - a[1]) });
+    }
+    const t0 = performance.now();
+    // dense collocation matrix A_ij = ∫_panel j G(x_i, y) ds,  G = -ln r / 2π
+    const A = new Float64Array(N * N), rhs = new Float64Array(N);
+    for (let i = 0; i < N; i++) {
+      const x = pan[i].m;
+      for (let j = 0; j < N; j++) {
+        const P = pan[j];
+        if (i === j) { A[i * N + j] = -P.L / TWO_PI * (Math.log(P.L / 2) - 1); continue; }
+        let s = 0;
+        for (const [gx, gw] of G4) {
+          const yx = P.m[0] + 0.5 * gx * (P.b[0] - P.a[0]), yy = P.m[1] + 0.5 * gx * (P.b[1] - P.a[1]);
+          s += gw * Math.log(Math.hypot(x[0] - yx, x[1] - yy));
+        }
+        A[i * N + j] = -s * P.L / 2 / TWO_PI;
+      }
+      rhs[i] = ext ? 1 : uex(x[0], x[1]);
+    }
+    // Gaussian elimination with partial pivoting (dense LU)
+    const sig = rhs.slice();
+    for (let k = 0; k < N; k++) {
+      let piv = k, best = Math.abs(A[k * N + k]);
+      for (let i = k + 1; i < N; i++) { const v = Math.abs(A[i * N + k]); if (v > best) { best = v; piv = i; } }
+      if (piv !== k) { for (let j = 0; j < N; j++) { const tmp = A[k * N + j]; A[k * N + j] = A[piv * N + j]; A[piv * N + j] = tmp; }
+        const tb = sig[k]; sig[k] = sig[piv]; sig[piv] = tb; }
+      const d = A[k * N + k];
+      for (let i = k + 1; i < N; i++) {
+        const f = A[i * N + k] / d; if (f === 0) continue;
+        for (let j = k; j < N; j++) A[i * N + j] -= f * A[k * N + j];
+        sig[i] -= f * sig[k];
+      }
+    }
+    for (let i = N - 1; i >= 0; i--) { let s = sig[i]; for (let j = i + 1; j < N; j++) s -= A[i * N + j] * sig[j]; sig[i] = s / A[i * N + i]; }
+    const tSolve = performance.now() - t0;
+    // potential anywhere: u(x) = Σ σ_j ∫ G ds   (2-point Gauss per panel: cheap, inaccurate within ~1 panel of Γ)
+    const qx = [], qy = [], qw = [];
+    pan.forEach((P, j) => G2.forEach(([gx, gw]) => {
+      qx.push(P.m[0] + 0.5 * gx * (P.b[0] - P.a[0])); qy.push(P.m[1] + 0.5 * gx * (P.b[1] - P.a[1])); qw.push(-gw * P.L / 2 / TWO_PI * sig[j]);
+    }));
+    const nq = qx.length;
+    const pot = (x, y) => { let s = 0; for (let q = 0; q < nq; q++) { const dx = x - qx[q], dy = y - qy[q]; s += qw[q] * 0.5 * Math.log(dx * dx + dy * dy + 1e-14); } return s; };
+    function inside(x, y) {  // ray casting
+      let inn = false;
+      for (let j = 0, k = N - 1; j < N; k = j++) {
+        const a = pts[j], b = pts[k];
+        if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) inn = !inn;
+      }
+      return inn;
+    }
+    // field image
+    const F = new Float64Array(RX * RY), IN = new Uint8Array(RX * RY);
+    let mn = Infinity, mx = -Infinity;
+    for (let r = 0; r < RY; r++) for (let q = 0; q < RX; q++) {
+      const x = -XR + 2 * XR * (q + 0.5) / RX, y = YR - 2 * YR * (r + 0.5) / RY, k = r * RX + q;
+      IN[k] = inside(x, y) ? 1 : 0;
+      if (!ext && !IN[k]) continue;
+      const v = pot(x, y); F[k] = v;
+      if (v < mn) mn = v; if (v > mx) mx = v;
+    }
+    if (!ext) { mn = Infinity; mx = -Infinity; for (let k = 0; k < RX * RY; k++) if (IN[k]) { const v = uex(-XR + 2 * XR * ((k % RX) + 0.5) / RX, YR - 2 * YR * (Math.floor(k / RX) + 0.5) / RY); mn = Math.min(mn, v); mx = Math.max(mx, v); } }
+    const span = (mx - mn) || 1, levels = 14;
+    const lev = k => Math.floor((F[k] - mn) / span * levels);
+    for (let k = 0; k < RX * RY; k++) {
+      let rgb;
+      if (!ext && !IN[k]) rgb = [235, 232, 224];
+      else {
+        const tt = (F[k] - mn) / span, col = Site.colormap(tt);
+        const q = k % RX, r = (k - q) / RX, L0 = lev(k);
+        // contour line where the level index changes between neighbouring pixels
+        const edge = (q + 1 < RX && (ext || IN[k + 1]) && lev(k + 1) !== L0) || (r + 1 < RY && (ext || IN[k + RX]) && lev(k + RX) !== L0);
+        const line = edge ? 0.72 : 1;
+        rgb = [col[0] * line, col[1] * line, col[2] * line];
+      }
+      img.data[4 * k] = rgb[0]; img.data[4 * k + 1] = rgb[1]; img.data[4 * k + 2] = rgb[2]; img.data[4 * k + 3] = 255;
+    }
+    og.putImageData(img, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.imageSmoothingEnabled = true; g.drawImage(off, 0, 0, W, H);
+    // panels
+    const toX = x => (x + XR) / (2 * XR) * W, toY = y => (YR - y) / (2 * YR) * H;
+    g.strokeStyle = "#ffffff"; g.lineWidth = 2.5; g.beginPath();
+    pts.forEach((q, j) => { if (j) g.lineTo(toX(q[0]), toY(q[1])); else g.moveTo(toX(q[0]), toY(q[1])); }); g.closePath(); g.stroke();
+    g.fillStyle = "#c4532f";
+    pts.forEach(q => { g.beginPath(); g.arc(toX(q[0]), toY(q[1]), 2.6, 0, TWO_PI); g.fill(); });
+    g.fillStyle = "rgba(255,255,255,.85)"; g.fillRect(8, 8, 250, 22);
+    g.fillStyle = "#1d2330"; g.font = "12px system-ui, sans-serif"; g.textBaseline = "middle"; g.textAlign = "left";
+    g.fillText(ext ? "potential u (conductor at u = 1)" : "computed u inside the domain", 14, 19);
+    // readout
+    let txt = "N = " + N + " panels → dense " + N + " × " + N + " matrix (" + (N * N) + " entries), LU solved in " + tSolve.toFixed(1) + " ms\n";
+    if (ext) {
+      let Q = 0; pan.forEach((P, j) => { Q += sig[j] * P.L; });
+      txt += "total charge per unit length Q = Σ σⱼ Lⱼ = " + Q.toFixed(4) + "   (far away u ≈ −(Q/2π) ln r: the exterior needs no mesh at all)";
+    } else {
+      let e = 0, cnt = 0;
+      for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) {
+        const x = a * 0.07, y = b * 0.07;
+        if (!inside(x, y)) continue;
+        e = Math.max(e, Math.abs(pot(x, y) - uex(x, y))); cnt++;
+      }
+      txt += "max error at " + cnt + " interior test points = " + e.toExponential(2) + "   (double N and it drops by roughly 10×)";
+    }
+    ro.textContent = txt;
+  }
+  let pending = false;
+  function schedule() { if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; solve(); }); }
+  probSel.addEventListener("change", schedule); shapeSel.addEventListener("change", schedule);
+  Site.bindRange(nIn, nOut, v => String(v), schedule);
+})();
+</script>
+</body>
+</html>

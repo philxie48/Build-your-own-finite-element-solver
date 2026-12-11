@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meshless, particle &amp; lattice Boltzmann methods — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .readout.pre { white-space: pre-wrap; }
+  .controls select { font: inherit; font-size: .86rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .usedat { margin: .4em 0 1em; font-size: .9rem; color: var(--ink-soft); }
+  .usedat .tag.some { opacity: .6; }
+  .pros { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 1em 0; }
+  .pros .card h4 { margin: 0 0 .3em; }
+  .pros .card ul { margin: 0; padding-left: 18px; }
+  .pros .card.plus { border-top: 4px solid #2e9a4f; }
+  .pros .card.minus { border-top: 4px solid #c4532f; }
+  .sw { font-size: .9rem; color: var(--ink-soft); }
+  .sw b { color: var(--ink); }
+  details { margin: .5em 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .cycle { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 1.2em 0; }
+  .cycle .card { padding: 10px 12px; }
+  .cycle svg { width: 100%; height: auto; display: block; }
+  .cycle h4 { margin: .2em 0 .2em; font-size: .95rem; }
+  .cycle p { margin: 0; font-size: .85rem; color: var(--ink-soft); }
+  .katex-display, .page table { position: relative; }
+</style>
+</head>
+<body data-root="../" data-page="meshless">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-fem)">Methods · Discretising fields</div>
+  <h1>Meshless, particle and lattice Boltzmann methods</h1>
+  <p class="lede">Meshes are wonderful until the material splashes, fragments, cracks into pieces or deforms so much
+    that the elements turn inside out. The methods on this page avoid that by letting <b>particles carry the field</b>
+    (SPH, peridynamics, the material point method) or by replacing the continuum equations with a simple
+    <b>kinetic model on a fixed lattice</b> (lattice Boltzmann). Each trades some accuracy or efficiency for robustness
+    in exactly the situations where mesh-based methods struggle.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#sph">Smoothed particle hydrodynamics</a></li>
+    <li><a href="#peridynamics">Peridynamics</a></li>
+    <li><a href="#mpm">Material point method</a></li>
+    <li><a href="#lbm">Lattice Boltzmann</a></li>
+    <li><a href="#compare">Comparison &amp; check yourself</a></li>
+  </ol></div>
+
+  <p>These are <em>discretisation</em> methods for continuum fields, even though they use particles. Do not confuse
+    them with molecular dynamics, where particles are real atoms (see the <a href="../levels/atomistic.html">atomistic
+    level</a>): an SPH particle is a blob of fluid carrying density, velocity and pressure, and the interaction rules
+    come from the continuum equations, not from an interatomic potential.</p>
+
+  <!-- ============================================================ SPH -->
+  <h2 id="sph">1. Smoothed particle hydrodynamics (SPH)</h2>
+  <div class="usedat">Used at: <span class="tag cont some">Continuum (some codes)</span><span class="tag meso some">Mesoscale (some codes)</span></div>
+  <p><b>The idea.</b> Represent a fluid (or solid) by particles that move with the material. Any field is recovered by
+    smearing the particle values with a bell-shaped <b>kernel</b> $W$ of width $h$ (the smoothing length): a
+    particle's density is a weighted count of the mass around it, and gradients come from differentiating the
+    kernel — no mesh, no connectivity. Because particles go wherever the material goes, free surfaces, splashing and
+    breakup are handled automatically. SPH was invented in 1977 for astrophysics (exploding and colliding stars) and is
+    now used for sloshing tanks, wave impact, high-velocity impact and casting.</p>
+
+  <h3>The main process (weakly compressible SPH)</h3>
+  <ol class="steps">
+    <li><strong>Kernel interpolation</strong>
+      $$A(\mathbf x)\approx\sum_j\frac{m_j}{\rho_j}A_j\,W(\mathbf x-\mathbf x_j,h),\qquad
+        \nabla A(\mathbf x)\approx\sum_j\frac{m_j}{\rho_j}A_j\,\nabla W(\mathbf x-\mathbf x_j,h).$$
+      $W$ integrates to one and vanishes beyond $2h$ (here the Wendland C2 kernel), so each particle sees ~20–30
+      neighbours in 2-D, found with a cell list.</li>
+    <li><strong>Density by summation</strong>
+      $$\rho_i=\sum_jm_j\,W_{ij}\qquad(\text{or evolve } d\rho_i/dt \text{ with the continuity equation}).$$</li>
+    <li><strong>Pressure from a stiff equation of state</strong> (weak compressibility instead of solving a Poisson equation):
+      $$p_i=\frac{\rho_0c_0^2}{\gamma}\left[\left(\frac{\rho_i}{\rho_0}\right)^{\gamma}-1\right],\qquad\gamma=7,\quad c_0\gtrsim10\,v_{\max}$$
+      so density varies by only ~1 %.</li>
+    <li><strong>Momentum in symmetric form</strong> (conserves linear and angular momentum pairwise):
+      $$\frac{d\mathbf v_i}{dt}=-\sum_jm_j\left(\frac{p_i}{\rho_i^2}+\frac{p_j}{\rho_j^2}+\Pi_{ij}\right)\nabla_iW_{ij}+\mathbf g,$$
+      with $\Pi_{ij}$ a small artificial viscosity that damps particle noise.</li>
+    <li><strong>Integrate and move the particles</strong>
+      Symplectic Euler or leapfrog, $\mathbf v_i\mathrel{+}=\Delta t\,\mathbf a_i,\ \mathbf x_i\mathrel{+}=\Delta t\,\mathbf v_i$ with
+      the acoustic CFL limit $\Delta t\le0.2\,h/c_0$ — usually tiny.</li>
+    <li><strong>Boundaries</strong> are layers of fixed particles (here three layers whose pressure follows from their own
+      density) or mirrored ghost particles; free surfaces need no treatment at all.</li>
+  </ol>
+
+  <div class="widget" id="sph-w">
+    <p class="widget-title">SPH dam break</p>
+    <p class="widget-sub">440 fluid particles (weakly compressible, Wendland kernel, three layers of wall particles in grey).
+      The water column collapses, runs along the floor, hits the right wall and plunges back. Colour = speed or pressure.
+      Shown in slow motion; the solver takes ~25 small steps per frame.</p>
+    <canvas id="sph-c"></canvas>
+    <div class="controls">
+      <button class="btn primary" id="sph-play">Play</button>
+      <button class="btn" id="sph-reset">Reset</button>
+      <label>Colour by
+        <select id="sph-col">
+          <option value="speed">speed</option>
+          <option value="p">pressure</option>
+        </select></label>
+      <label>artificial viscosity α <input type="range" id="sph-alpha" min="0.02" max="0.3" step="0.01" value="0.08"><output id="sph-alpha-out"></output></label>
+    </div>
+    <div class="readout pre" id="sph-readout"></div>
+  </div>
+
+  <div class="pros">
+    <div class="card plus"><h4>Strengths</h4><ul>
+      <li>Free surfaces, splashing, fragmentation and multiple bodies with no special treatment.</li>
+      <li>Lagrangian: advection is exact, material history travels with the particles.</li>
+      <li>Simple to code and to parallelise (GPUs reach $10^8$ particles).</li>
+      <li>Works for fluids, soils, explosives and hypervelocity impact.</li>
+    </ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul>
+      <li>Low accuracy: noisy pressure, kernel truncation at boundaries, consistency only with corrections.</li>
+      <li>Weak compressibility forces tiny time steps ($c_0\ge10v_{\max}$).</li>
+      <li>Wall boundary conditions are not natural and are an active research topic.</li>
+      <li><b>Tensile instability</b>: under tension particles clump in pairs (bad for solids); needs artificial stress or
+        kernel corrections.</li>
+    </ul></div>
+  </div>
+  <div class="callout warn"><b>Common pitfalls.</b>
+    (1) Too small $h/\Delta x$: too few neighbours and the kernel sums are noisy; use $h\approx1.2$–$1.5\,\Delta x$.
+    (2) Sound speed too low to save time steps: density errors of 10 % and spurious compressibility. (3) Negative
+    pressures at the free surface (density deficit) make particles clump — clamp or use a background pressure with care.
+    (4) Particle penetration through walls with one layer of boundary particles: use layers covering the full kernel
+    support. (5) Reporting a pressure history from one particle: SPH pressure is noisy; average over a small region.</div>
+  <p class="sw"><b>Typical software:</b> DualSPHysics, SPHinXsys, PySPH, GPUSPH, LS-DYNA (SPH), Abaqus (SPH), SWIFT/GADGET (astrophysics).</p>
+  <p class="sw"><b>Related:</b> the finite-volume view of the same fluid equations on the <a href="fvm.html">FVM page</a>;
+    time-step limits on <a href="time-integration.html">time integration</a>; particle neighbour lists, as in
+    <a href="../levels/atomistic.html">molecular dynamics</a>.</p>
+
+  <!-- ============================================================ PERIDYNAMICS -->
+  <h2 id="peridynamics">2. Peridynamics</h2>
+  <div class="usedat">Used at: <span class="tag cont some">Continuum (some codes)</span><span class="tag meso some">Mesoscale (some codes)</span></div>
+  <p><b>The idea.</b> Classical continuum mechanics is built on derivatives ($\nabla\cdot\boldsymbol\sigma$), and
+    derivatives do not exist across a crack — so FEM needs special crack-tip elements, remeshing or enrichment to follow a
+    crack. Peridynamics (Silling, 2000) replaces the derivative by an <b>integral</b>: every material point interacts
+    with all points within a finite distance $\delta$, the <b>horizon</b>, through <b>bonds</b>. A bond that is
+    stretched too far breaks, permanently. Cracks are simply surfaces where all bonds have broken — they nucleate,
+    grow, branch and merge on their own, with no crack-tracking algorithm.</p>
+
+  <h3>The main process (bond-based, prototype micro-elastic brittle material)</h3>
+  <ol class="steps">
+    <li><strong>Nonlocal equation of motion</strong>
+      $$\rho\,\ddot{\mathbf u}(\mathbf x,t)=\int_{\mathcal H_{\mathbf x}}\mathbf f\big(\mathbf u(\mathbf x',t)-\mathbf u(\mathbf x,t),\,\mathbf x'-\mathbf x\big)\,dV_{x'}+\mathbf b(\mathbf x,t),$$
+      where $\mathcal H_{\mathbf x}$ is the disc (sphere) of radius $\delta$ around $\mathbf x$. No spatial derivative appears.</li>
+    <li><strong>Bond stretch</strong> for a bond $\boldsymbol\xi=\mathbf x'-\mathbf x$ with relative displacement $\boldsymbol\eta$:
+      $$s=\frac{|\boldsymbol\xi+\boldsymbol\eta|-|\boldsymbol\xi|}{|\boldsymbol\xi|}.$$</li>
+    <li><strong>Pairwise force</strong> — a linear spring per bond, along the deformed bond:
+      $$\mathbf f=c\,s\,\mu(\boldsymbol\xi,t)\,\frac{\boldsymbol\xi+\boldsymbol\eta}{|\boldsymbol\xi+\boldsymbol\eta|},\qquad
+        c=\frac{9E}{\pi t\,\delta^3}\ (\text{2-D plane stress}),\quad c=\frac{18K}{\pi\delta^4}\ (\text{3-D}).$$
+      $c$ is chosen so that, for smooth deformations, the model reproduces the elastic energy of the classical continuum.
+      (Bond-based models fix Poisson's ratio at 1/3 in 2-D, 1/4 in 3-D; state-based peridynamics removes this limit.)</li>
+    <li><strong>Bond breaking</strong>
+      $$\mu(\boldsymbol\xi,t)=\begin{cases}1 & s(t')<s_0\ \text{ for all } t'\le t\\ 0&\text{otherwise}\end{cases},\qquad
+        s_0=\sqrt{\frac{4\pi G_c}{9E\delta}}\ \ (\text{2-D}),$$
+      linking the critical stretch to the measurable fracture energy $G_c$.</li>
+    <li><strong>Discretise</strong> the body into nodes with volumes $V_j$ on a grid of spacing $\Delta x$ (typically
+      $\delta\approx3\Delta x$) and replace the integral by a sum over bonds:
+      $\rho\ddot{\mathbf u}_i=\sum_j\mathbf f_{ij}V_j+\mathbf b_i$. Integrate explicitly (velocity Verlet), or with adaptive
+      dynamic relaxation for quasi-static loading.</li>
+    <li><strong>Damage field</strong> for post-processing:
+      $\varphi_i=1-\dfrac{\sum_j\mu_{ij}V_j}{\sum_jV_j}$ — about 0.5 on a crack face.</li>
+  </ol>
+
+  <div class="widget" id="pd">
+    <p class="widget-title">Peridynamic plate with an edge notch</p>
+    <p class="widget-sub">40 × 40 nodes, horizon $\delta=3.015\,\Delta x$ (up to 28 bonds per node, ~21 000 bonds). The top and
+      bottom three rows are pulled apart slowly. Nearest-neighbour bonds are drawn coloured by stretch $s/s_0$
+      (blue = compressed, red = near breaking); broken bonds disappear and nodes darken with damage. Right: the
+      reaction force at the grips — linear loading, a peak, then a sudden drop as the crack runs. Displacements are
+      magnified.</p>
+    <canvas id="pd-c"></canvas>
+    <div class="controls">
+      <button class="btn primary" id="pd-play">Play</button>
+      <button class="btn" id="pd-reset">Reset</button>
+      <label>critical stretch s₀ <input type="range" id="pd-s0" min="0.004" max="0.03" step="0.001" value="0.01"><output id="pd-s0-out"></output></label>
+      <label>notch length <input type="range" id="pd-notch" min="0" max="20" step="1" value="12"><output id="pd-notch-out"></output></label>
+      <label>steps / frame <input type="range" id="pd-speed" min="1" max="20" step="1" value="6"><output id="pd-speed-out"></output></label>
+    </div>
+    <div class="readout pre" id="pd-readout"></div>
+  </div>
+  <p>Set the notch length to 0: the plate still fails, but where? Without a stress concentration the first bond to
+    break is wherever the dynamics happen to give the largest stretch (usually near a grip corner). Change $s_0$: the
+    peak force scales roughly with $s_0$ — a tougher material.</p>
+
+  <div class="pros">
+    <div class="card plus"><h4>Strengths</h4><ul>
+      <li>Crack initiation, growth, branching and coalescence emerge naturally — no crack tracking or remeshing.</li>
+      <li>Same equations hold on and off the crack: fragmentation, impact and spalling are routine.</li>
+      <li>The horizon gives a length scale: dispersion of short waves, size effects.</li>
+      <li>Simple explicit implementation; bonds are independent and parallelise well.</li>
+    </ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul>
+      <li>Expensive: ~30 (2-D) to ~120 (3-D) bonds per node instead of a few neighbours.</li>
+      <li>Surface effect: nodes near free surfaces miss bonds and are too soft unless corrected.</li>
+      <li>Boundary conditions must be applied over a layer of thickness $\delta$, not on a surface.</li>
+      <li>Bond-based model fixes Poisson's ratio; quantitative accuracy needs state-based models and calibration.</li>
+    </ul></div>
+  </div>
+  <div class="callout warn"><b>Common pitfalls.</b>
+    (1) Changing $\Delta x$ without keeping $m=\delta/\Delta x$ (≈3) fixed, or changing $\delta$ without rescaling $c$ and
+    $s_0$: results then change for the wrong reasons. (2) Loading too fast in an explicit run that is meant to be
+    quasi-static — the "fracture" is a stress wave. (3) Grid-aligned cracks: on a regular grid cracks prefer the
+    grid directions; perturb the grid or use a larger $m$. (4) Forgetting the surface correction when comparing
+    stiffness to an elasticity solution.</div>
+  <p class="sw"><b>Typical software:</b> Peridigm, PeriLab, LAMMPS (PERI package), EMU, PeriPy, Abaqus/LS-DYNA user implementations.</p>
+  <p class="sw"><b>Related:</b> phase-field and cohesive-zone fracture on the <a href="../levels/mesoscale.html">mesoscale</a>
+    and <a href="../levels/continuum.html">continuum</a> levels; <a href="../projects/coupled-fracture.html">coupled fracture project</a>;
+    explicit dynamics on <a href="time-integration.html">time integration</a>.</p>
+
+  <!-- ============================================================ MPM -->
+  <h2 id="mpm">3. Material point method (MPM)</h2>
+  <div class="usedat">Used at: <span class="tag cont some">Continuum (some codes)</span></div>
+  <p><b>The idea.</b> Combine the best of particles and grids. <b>Particles</b> (material points) carry everything that
+    must move with the material — mass, velocity, deformation gradient, stress, history variables. A <b>background
+    grid</b>, which never deforms, is used only as a scratch pad to solve the momentum equation each step: transfer to
+    the grid, solve there with ordinary FEM-like shape functions, transfer back, throw the grid away. Because the grid
+    is reset every step it can never tangle, so MPM handles enormous deformation: landslides, snow avalanches
+    (Disney's <i>Frozen</i>), soil penetration, metal cutting and granular flows. Contact between bodies is automatic
+    through the shared grid.</p>
+
+  <div class="cycle" id="mpm-cycle">
+    <div class="card">
+      <svg viewBox="0 0 220 180" role="img" aria-label="Particles carrying state on a background grid">
+        <g stroke="#e2ded4" stroke-width="1">
+          <path d="M20 20V160M60 20V160M100 20V160M140 20V160M180 20V160M20 20H200M20 60H200M20 100H200M20 140H200"/>
+        </g>
+        <g fill="#2f5bd3">
+          <circle cx="72" cy="74" r="5"/><circle cx="88" cy="70" r="5"/><circle cx="76" cy="90" r="5"/><circle cx="93" cy="88" r="5"/>
+          <circle cx="110" cy="76" r="5"/><circle cx="114" cy="93" r="5"/><circle cx="128" cy="84" r="5"/>
+        </g>
+        <g stroke="#c4532f" stroke-width="2" fill="none" marker-end="url(#mpmA)">
+          <path d="M93 88l18 14"/><path d="M114 93l18 14"/><path d="M76 90l18 14"/>
+        </g>
+        <defs><marker id="mpmA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c4532f"/></marker>
+          <marker id="mpmB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2e9a4f"/></marker>
+          <marker id="mpmC" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7b4bc4"/></marker></defs>
+        <text x="110" y="176" font-size="11" text-anchor="middle" fill="#4b5468">particles: x, v, m, V, F, σ</text>
+      </svg>
+      <h4>0 · Particles carry the state</h4>
+      <p>Mass, velocity, deformation gradient $\mathbf F_p$, stress and history live on the material points.</p>
+    </div>
+    <div class="card">
+      <svg viewBox="0 0 220 180" role="img" aria-label="Particle to grid transfer">
+        <g stroke="#e2ded4" stroke-width="1">
+          <path d="M20 20V160M60 20V160M100 20V160M140 20V160M180 20V160M20 20H200M20 60H200M20 100H200M20 140H200"/>
+        </g>
+        <g stroke="#2e9a4f" stroke-width="1.8" marker-end="url(#mpmB)">
+          <path d="M93 88L64 64"/><path d="M93 88L100 64"/><path d="M93 88L136 64"/><path d="M93 88L64 98"/>
+          <path d="M93 88L136 98"/><path d="M93 88L64 136"/><path d="M93 88L100 136"/><path d="M93 88L136 136"/>
+        </g>
+        <g fill="#1d2330"><circle cx="60" cy="60" r="4"/><circle cx="100" cy="60" r="4"/><circle cx="140" cy="60" r="4"/>
+          <circle cx="60" cy="100" r="4"/><circle cx="100" cy="100" r="6"/><circle cx="140" cy="100" r="4"/>
+          <circle cx="60" cy="140" r="4"/><circle cx="100" cy="140" r="4"/><circle cx="140" cy="140" r="4"/></g>
+        <circle cx="93" cy="88" r="6" fill="#2f5bd3"/>
+        <text x="110" y="176" font-size="11" text-anchor="middle" fill="#4b5468">weights w_ip to 3×3 nodes</text>
+      </svg>
+      <h4>1 · P2G: particle → grid</h4>
+      <p>Scatter mass and momentum with shape-function weights: $m_i=\sum_pw_{ip}m_p$, $(m\mathbf v)_i=\sum_pw_{ip}m_p\mathbf v_p$; internal force $\mathbf f_i=-\sum_pV_p\boldsymbol\sigma_p\nabla w_{ip}$.</p>
+    </div>
+    <div class="card">
+      <svg viewBox="0 0 220 180" role="img" aria-label="Momentum update on the grid">
+        <g stroke="#e2ded4" stroke-width="1">
+          <path d="M20 20V160M60 20V160M100 20V160M140 20V160M180 20V160M20 20H200M20 60H200M20 100H200M20 140H200"/>
+        </g>
+        <g fill="#1d2330"><circle cx="60" cy="60" r="4"/><circle cx="100" cy="60" r="4"/><circle cx="140" cy="60" r="4"/>
+          <circle cx="60" cy="100" r="4"/><circle cx="100" cy="100" r="4"/><circle cx="140" cy="100" r="4"/>
+          <circle cx="60" cy="140" r="4"/><circle cx="100" cy="140" r="4"/><circle cx="140" cy="140" r="4"/></g>
+        <g stroke="#c4532f" stroke-width="2" marker-end="url(#mpmA)">
+          <path d="M60 60l14 12"/><path d="M100 60l16 12"/><path d="M140 60l14 14"/><path d="M60 100l14 13"/><path d="M100 100l17 14"/>
+          <path d="M140 100l15 15"/><path d="M60 140l12 6"/><path d="M100 140l14 6"/><path d="M140 140l13 6"/>
+        </g>
+        <path d="M20 158H200" stroke="#1d2330" stroke-width="3"/>
+        <text x="110" y="176" font-size="11" text-anchor="middle" fill="#4b5468">solve on grid + apply BCs</text>
+      </svg>
+      <h4>2 · Grid update</h4>
+      <p>$\mathbf v_i^{n+1}=\mathbf v_i+\Delta t\,(\mathbf f_i+m_i\mathbf g)/m_i$. Walls and contact are applied to grid velocities.</p>
+    </div>
+    <div class="card">
+      <svg viewBox="0 0 220 180" role="img" aria-label="Grid to particle transfer and particle motion">
+        <g stroke="#e2ded4" stroke-width="1" stroke-dasharray="4 3">
+          <path d="M20 20V160M60 20V160M100 20V160M140 20V160M180 20V160M20 20H200M20 60H200M20 100H200M20 140H200"/>
+        </g>
+        <g stroke="#7b4bc4" stroke-width="1.8" marker-end="url(#mpmC)">
+          <path d="M60 60L89 84"/><path d="M100 60L94 82"/><path d="M140 60L99 84"/><path d="M60 100L87 92"/>
+          <path d="M140 100L100 91"/><path d="M60 140L89 95"/><path d="M100 140L95 96"/><path d="M140 140L99 95"/>
+        </g>
+        <circle cx="93" cy="88" r="6" fill="#c9c4b8"/>
+        <circle cx="111" cy="102" r="6" fill="#2f5bd3"/>
+        <path d="M93 88L108 100" stroke="#2f5bd3" stroke-width="1.5" stroke-dasharray="2 2"/>
+        <text x="110" y="176" font-size="11" text-anchor="middle" fill="#4b5468">interpolate back, move, reset grid</text>
+      </svg>
+      <h4>3 · G2P: grid → particle</h4>
+      <p>$\mathbf v_p=\sum_iw_{ip}\mathbf v_i$, $\nabla\mathbf v_p=\sum_i\mathbf v_i\nabla w_{ip}^{\mathsf T}$, $\mathbf F_p\leftarrow(\mathbf I+\Delta t\nabla\mathbf v_p)\mathbf F_p$, $\mathbf x_p\mathrel{+}=\Delta t\,\mathbf v_p$. Then wipe the grid.</p>
+    </div>
+  </div>
+
+  <h3>The main process</h3>
+  <ol class="steps">
+    <li><strong>Initialise particles</strong> by filling the body with 2×2 (2-D) or 2×2×2 (3-D) points per grid cell,
+      each with mass $m_p=\rho V_p$, velocity, $\mathbf F_p=\mathbf I$.</li>
+    <li><strong>P2G</strong> with B-spline (or linear / GIMP) weights $w_{ip}=N_i(\mathbf x_p)$; APIC/MLS variants also
+      transfer an affine velocity matrix $\mathbf C_p$ so that angular momentum is conserved.</li>
+    <li><strong>Grid momentum update</strong> (explicit, or implicit with a Newton solve on the grid nodes):
+      $$m_i\frac{\mathbf v_i^{n+1}-\mathbf v_i^n}{\Delta t}=-\sum_pV_p\,\boldsymbol\sigma_p\nabla w_{ip}+m_i\mathbf g .$$</li>
+    <li><strong>G2P</strong>: update particle velocity, velocity gradient, deformation gradient, position.</li>
+    <li><strong>Constitutive update on particles</strong>: $\boldsymbol\sigma_p=\boldsymbol\sigma(\mathbf F_p,\text{history})$ —
+      any FEM material model (neo-Hookean, Drucker–Prager, snow plasticity) plugs in here.</li>
+  </ol>
+
+  <div class="widget" id="mpm-w">
+    <p class="widget-title">MLS-MPM: a falling elastic block</p>
+    <p class="widget-sub">529 material points (corotated elastic, 2×2 per cell) on a 96 × 48 background grid (faint lines;
+      nodes that received mass this step are dotted). The block is thrown, hits the floor and the wall, and wobbles —
+      the grid stays square no matter how the material deforms. Colour = volume change $J-1$.</p>
+    <canvas id="mpm-c"></canvas>
+    <div class="controls">
+      <button class="btn primary" id="mpm-play">Play</button>
+      <button class="btn" id="mpm-reset">Reset</button>
+      <label>Young's modulus E <input type="range" id="mpm-e" min="200" max="4000" step="50" value="1000"><output id="mpm-e-out"></output></label>
+      <label><input type="checkbox" id="mpm-grid" checked> show grid nodes</label>
+    </div>
+    <div class="readout pre" id="mpm-readout"></div>
+  </div>
+
+  <div class="pros">
+    <div class="card plus"><h4>Strengths</h4><ul>
+      <li>Extreme deformation without mesh distortion; history variables stay on the material.</li>
+      <li>Automatic, non-penetrating contact through the shared grid; self-contact and fragmentation for free.</li>
+      <li>Any constitutive model from FEM can be used; implicit versions exist.</li>
+      <li>Great for granular media, soils, snow, foams and multiphase porous media.</li>
+    </ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul>
+      <li>Less accurate than FEM for small deformation; converges slowly.</li>
+      <li><b>Cell-crossing error</b> with linear weights (force jumps when a particle crosses a cell edge) — use B-spline or GIMP/CPDI.</li>
+      <li>Numerical dissipation from PIC transfers (FLIP is noisy; APIC/MLS balance the two).</li>
+      <li>Boundary conditions on the material surface are not aligned with the grid.</li>
+    </ul></div>
+  </div>
+  <div class="callout warn"><b>Common pitfalls.</b>
+    (1) Linear hat functions plus large motion: noisy stresses from cell crossing. (2) Dividing by tiny grid masses at
+    the edge of the body — skip nodes with $m_i\approx0$. (3) Too few particles per cell: the body "fractures"
+    numerically when particles separate by more than a cell. (4) Explicit MPM inherits the CFL limit
+    $\Delta t<\Delta x/c$ of the stiffest material.</div>
+  <p class="sw"><b>Typical software:</b> Uintah, Anura3D, CB-Geo MPM, Karamelo, Taichi (MPM examples), MPM in LS-DYNA and Abaqus-like research codes.</p>
+  <p class="sw"><b>Related:</b> shape functions and weak forms on the <a href="fem.html">FEM page</a>; large-deformation
+    kinematics in <a href="../projects/nonlinear-fem.html">nonlinear FEM project</a>; constitutive models on the
+    <a href="../levels/continuum.html">continuum level</a>.</p>
+
+  <!-- ============================================================ LBM -->
+  <h2 id="lbm">4. Lattice Boltzmann method (LBM)</h2>
+  <div class="usedat">Used at: <span class="tag cont some">Continuum (some codes)</span><span class="tag meso some">Mesoscale (some codes)</span></div>
+  <p><b>The idea.</b> Instead of discretising the Navier–Stokes equations, simulate a caricature of the molecules.
+    On every lattice node keep a handful of <b>particle distribution functions</b> $f_i$: how much fluid is moving
+    with each of a few discrete velocities $\mathbf c_i$ (9 in 2-D: rest, 4 axis, 4 diagonal — "D2Q9"). Each time step,
+    the populations <b>collide</b> (relax towards a local equilibrium) and <b>stream</b> to the neighbouring node in
+    their direction. That's all — yet the density and momentum obey the Navier–Stokes equations at low Mach number.
+    Both steps are local and trivially parallel, walls are a simple "bounce-back" rule, and complicated geometry such as
+    porous rock costs nothing extra.</p>
+
+  <h3>The main process (D2Q9, BGK collision, lattice units $\Delta x=\Delta t=1$)</h3>
+  <ol class="steps">
+    <li><strong>Lattice and velocities</strong>
+      $$\mathbf c_0=(0,0),\ \mathbf c_{1..4}=(\pm1,0),(0,\pm1),\ \mathbf c_{5..8}=(\pm1,\pm1);\qquad w_0=\tfrac49,\ w_{1..4}=\tfrac19,\ w_{5..8}=\tfrac1{36}.$$</li>
+    <li><strong>Macroscopic moments</strong>
+      $$\rho=\sum_if_i,\qquad\rho\mathbf u=\sum_if_i\,\mathbf c_i .$$</li>
+    <li><strong>Equilibrium</strong> (a truncated Maxwell–Boltzmann distribution, $c_s^2=1/3$):
+      $$f_i^{\mathrm{eq}}=w_i\,\rho\left[1+3\,\mathbf c_i\!\cdot\mathbf u+\tfrac92(\mathbf c_i\!\cdot\mathbf u)^2-\tfrac32|\mathbf u|^2\right].$$</li>
+    <li><strong>Collide</strong> (Bhatnagar–Gross–Krook, single relaxation time $\tau$):
+      $$f_i^{*}=f_i-\frac{1}{\tau}\big(f_i-f_i^{\mathrm{eq}}\big).$$</li>
+    <li><strong>Stream</strong> along the lattice links:
+      $$f_i(\mathbf x+\mathbf c_i,\,t+1)=f_i^{*}(\mathbf x,t).$$</li>
+    <li><strong>Boundaries</strong>: bounce-back (reverse every population arriving at a solid node) gives no-slip walls;
+      inlet by imposing $f^{\mathrm{eq}}(\rho,\mathbf u_0)$; outlet by copying from the neighbour.</li>
+    <li><strong>Relaxation time ↔ viscosity</strong> (Chapman–Enskog expansion):
+      $$\nu=c_s^2\left(\tau-\tfrac12\right)=\frac{2\tau-1}{6},\qquad\mathrm{Re}=\frac{u_0D}{\nu}.$$
+      $\tau\to\tfrac12$ means vanishing viscosity — and instability. Errors scale like $\mathrm{Ma}^2=(u/c_s)^2$, so keep $u\lesssim0.1$.</li>
+  </ol>
+
+  <div class="widget" id="lbm-w">
+    <p class="widget-title">D2Q9 lattice Boltzmann: flow past a cylinder</p>
+    <p class="widget-sub">200 × 80 lattice, inlet speed $u_0=0.1$, cylinder diameter $D=18$ (bounce-back), periodic top/bottom.
+      Above $\mathrm{Re}\approx47$ the wake becomes unsteady and sheds a von Kármán vortex street. A probe behind the
+      cylinder measures the shedding frequency → Strouhal number $\mathrm{St}=fD/u_0$ (experiments: ≈0.16–0.2 for
+      Re = 60–200). If the run becomes unstable it is reset automatically.</p>
+    <canvas id="lbm-c"></canvas>
+    <div class="controls">
+      <button class="btn primary" id="lbm-play">Play</button>
+      <button class="btn" id="lbm-reset">Reset</button>
+      <label>Reynolds number <input type="range" id="lbm-re" min="20" max="200" step="5" value="120"><output id="lbm-re-out"></output></label>
+      <label>Show
+        <select id="lbm-show">
+          <option value="vort">vorticity</option>
+          <option value="speed">speed</option>
+        </select></label>
+    </div>
+    <div class="readout pre" id="lbm-readout"></div>
+  </div>
+
+  <div class="pros">
+    <div class="card plus"><h4>Strengths</h4><ul>
+      <li>Extremely simple, local, explicit update: ideal for GPUs (billions of node updates per second).</li>
+      <li>Complex geometry for free: porous media from CT scans are just solid/fluid flags.</li>
+      <li>Natural extensions to multiphase and multicomponent flow (Shan–Chen, colour gradient), thermal flows, suspensions.</li>
+      <li>Pressure comes from the equation of state — no Poisson solve.</li>
+    </ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul>
+      <li>Weakly compressible: small time steps tied to the lattice sound speed; low-Mach only (standard models).</li>
+      <li>BGK becomes unstable as $\tau\to\tfrac12$ (high Re on coarse lattices); needs MRT/TRT/entropic/cumulant collisions.</li>
+      <li>Uniform Cartesian lattices; local refinement and curved walls need extra care.</li>
+      <li>Memory hungry: 9 (2-D) or 19–27 (3-D) values per node.</li>
+    </ul></div>
+  </div>
+  <div class="callout warn"><b>Common pitfalls.</b>
+    (1) Choosing physical units first and ending up with $u_{\text{lattice}}>0.1$ or $\tau<0.51$: convert through Re and Ma,
+    not by hand. (2) Bounce-back walls sit half-way between nodes — the effective diameter differs from the voxel
+    count. (3) Too high blockage or periodic boundaries influence the wake (here the cylinders are 4.4 D apart).
+    (4) Reading pressure as $p=\rho c_s^2$ but forgetting that $\rho$ fluctuates only by $O(\mathrm{Ma}^2)$ — plot
+    $\rho-\bar\rho$.</div>
+  <p class="sw"><b>Typical software:</b> Palabos, OpenLB, waLBerla, TCLB, XFlow, SIMULIA PowerFLOW, ProLB.</p>
+  <p class="sw"><b>Related:</b> Navier–Stokes with finite volumes on the <a href="fvm.html">FVM page</a>;
+    porous-media and homogenisation ideas on the <a href="../levels/mesoscale.html">mesoscale level</a>;
+    kinetic theory and particles on the <a href="../levels/atomistic.html">atomistic level</a>.</p>
+
+  <!-- ============================================================ COMPARE -->
+  <h2 id="compare">5. Comparison</h2>
+  <table>
+    <tr><th>Method</th><th>What is discretised</th><th>Mesh</th><th>Best for</th><th>Main weakness</th><th>Time stepping</th></tr>
+    <tr><td><b>SPH</b></td><td>material as moving particles with kernels</td><td>none</td>
+      <td>free-surface flow, splashing, impact, fragmentation</td><td>noise, boundaries, tensile instability</td><td>explicit, acoustic CFL</td></tr>
+    <tr><td><b>Peridynamics</b></td><td>nodes connected by breakable bonds within a horizon</td><td>none (grid of nodes)</td>
+      <td>fracture: initiation, branching, fragmentation</td><td>cost per node, surface effect, calibration</td><td>explicit or dynamic relaxation</td></tr>
+    <tr><td><b>MPM</b></td><td>particles carry state; momentum solved on a reset grid</td><td>background grid only</td>
+      <td>huge deformation of solids, soils, snow, granular flow</td><td>cell-crossing noise, accuracy at small strain</td><td>explicit (or implicit on grid)</td></tr>
+    <tr><td><b>LBM</b></td><td>discrete-velocity distributions on a lattice</td><td>Cartesian lattice</td>
+      <td>low-Mach flow in complex geometry, porous media, multiphase</td><td>stability at high Re, low Mach only</td><td>explicit, local</td></tr>
+  </table>
+
+  <div class="callout ok"><b>Check yourself.</b>
+    <details><summary>In the SPH dam break, why is the sound speed set to ~10× the maximum flow speed rather than the real 1500 m/s?</summary>
+      The time step is limited by $h/c_0$. A real sound speed would need ~100× more steps; with $c_0=10v_{\max}$ the density
+      still varies by only ~1 % (it scales like $(v/c_0)^2$), which is "incompressible enough".</details>
+    <details><summary>What would happen in the peridynamic plate if bonds could not break?</summary>
+      It would be a (nonlocal) linear elastic plate: stresses concentrate at the notch tip but nothing fails, and the
+      force–displacement curve stays a straight line.</details>
+    <details><summary>Why does MPM not suffer from mesh tangling?</summary>
+      The grid is only used within a single step and is reset (undeformed) afterwards; all history is on the particles.</details>
+    <details><summary>In the LBM widget, what is $\tau$ at Re = 100, and what happens to $\tau$ as Re grows?</summary>
+      $\nu=u_0D/\mathrm{Re}=0.1\cdot18/100=0.018$, so $\tau=3\nu+\tfrac12=0.554$. As Re grows $\tau\to\tfrac12$ and BGK
+      loses stability; you then need a finer lattice (larger $D$) or a better collision operator.</details>
+  </div>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+
+<script>
+/* ---------- Widget: SPH dam break (weakly compressible SPH) ---------- */
+(function () {
+  const cv = document.getElementById("sph-c");
+  if (!cv) return;
+  const W = 900, H = 450, g = Site.setupCanvas(cv, W, H);
+  const bPlay = document.getElementById("sph-play"), bReset = document.getElementById("sph-reset");
+  const colSel = document.getElementById("sph-col"), aIn = document.getElementById("sph-alpha"), aOut = document.getElementById("sph-alpha-out");
+  const ro = document.getElementById("sph-readout");
+  // physical set-up (SI units)
+  const BW = 1.2, BH = 0.6, dx = 0.02, h = 1.3 * dx, R = 2 * h, R2 = R * R;
+  const RHO0 = 1000, c0 = 25, GAM = 7, GRAV = 9.81, m = RHO0 * dx * dx;
+  const dt = 0.2 * h / c0, SUB = 24;
+  const ak = 7 / (4 * Math.PI * h * h);
+  const Wk = r => { const q = r / h; if (q >= 2) return 0; const a = 1 - 0.5 * q; return ak * a * a * a * a * (2 * q + 1); };
+  const dWk = r => { const q = r / h; if (q >= 2) return 0; const a = 1 - 0.5 * q; return -5 * ak * q * a * a * a / h; };
+  let alpha = 0.08, rho0 = RHO0, Bp;
+  // calibrate the rest density to the kernel sum on the initial lattice (no initial pressure pulse)
+  (function () { let s = 0; for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) s += m * Wk(Math.hypot(a, b) * dx); rho0 = s; Bp = rho0 * c0 * c0 / GAM; })();
+
+  let N, nF, X, Y, VX, VY, RHO, P, AX, AY, t = 0, steps = 0, resets = 0;
+  // cell list
+  const X0 = -4 * dx, Y0 = -4 * dx, NCX = Math.ceil((BW + 8 * dx) / R) + 1, NCY = Math.ceil((BH + 8 * dx) / R) + 1;
+  const cellStart = new Int32Array(NCX * NCY + 1);
+  let cellOf, order;
+  function init() {
+    const px = [], py = [];
+    for (let j = 0; j < 22; j++) for (let i = 0; i < 20; i++) { px.push((i + 0.5) * dx); py.push((j + 0.5) * dx); }
+    nF = px.length;
+    const nx = Math.round(BW / dx), ny = Math.round(BH / dx);
+    for (let l = 0; l < 3; l++) {
+      for (let i = -3; i < nx + 3; i++) { px.push((i + 0.5) * dx); py.push(-(l + 0.5) * dx); }
+      for (let j = 0; j < ny; j++) { px.push(-(l + 0.5) * dx); py.push((j + 0.5) * dx); px.push(BW + (l + 0.5) * dx); py.push((j + 0.5) * dx); }
+    }
+    N = px.length;
+    X = Float64Array.from(px); Y = Float64Array.from(py);
+    VX = new Float64Array(N); VY = new Float64Array(N); RHO = new Float64Array(N).fill(rho0); P = new Float64Array(N);
+    AX = new Float64Array(N); AY = new Float64Array(N); cellOf = new Int32Array(N); order = new Int32Array(N);
+    t = 0; steps = 0;
+  }
+  function cellIndex(x, y) {
+    let cx = Math.floor((x - X0) / R), cy = Math.floor((y - Y0) / R);
+    cx = cx < 0 ? 0 : cx >= NCX ? NCX - 1 : cx; cy = cy < 0 ? 0 : cy >= NCY ? NCY - 1 : cy;
+    return cy * NCX + cx;
+  }
+  function buildCells() {
+    cellStart.fill(0);
+    for (let i = 0; i < N; i++) { const c = cellIndex(X[i], Y[i]); cellOf[i] = c; cellStart[c + 1]++; }
+    for (let c = 0; c < NCX * NCY; c++) cellStart[c + 1] += cellStart[c];
+    const fill = cellStart.slice(0, NCX * NCY);
+    for (let i = 0; i < N; i++) order[fill[cellOf[i]]++] = i;
+  }
+  function forNeighbours(i, fn) {
+    const c = cellOf[i], cx = c % NCX, cy = (c - cx) / NCX;
+    for (let yy = Math.max(0, cy - 1); yy <= Math.min(NCY - 1, cy + 1); yy++)
+      for (let xx = Math.max(0, cx - 1); xx <= Math.min(NCX - 1, cx + 1); xx++) {
+        const cc = yy * NCX + xx;
+        for (let k = cellStart[cc]; k < cellStart[cc + 1]; k++) fn(order[k]);
+      }
+  }
+  function step() {
+    buildCells();
+    // 1. density by summation (fluid and wall particles), 2. pressure from the Tait EOS (clamped at 0)
+    for (let i = 0; i < N; i++) {
+      let s = 0; const xi = X[i], yi = Y[i];
+      forNeighbours(i, j => { const dxx = xi - X[j], dyy = yi - Y[j], r2 = dxx * dxx + dyy * dyy; if (r2 < R2) s += m * Wk(Math.sqrt(r2)); });
+      RHO[i] = s;
+      const pr = Bp * (Math.pow(s / rho0, GAM) - 1);
+      P[i] = pr > 0 ? pr : 0;
+    }
+    // 3. accelerations of fluid particles
+    for (let i = 0; i < nF; i++) {
+      let ax = 0, ay = -GRAV; const xi = X[i], yi = Y[i], vxi = VX[i], vyi = VY[i], pi_ = P[i] / (RHO[i] * RHO[i]);
+      forNeighbours(i, j => {
+        if (j === i) return;
+        const rx = xi - X[j], ry = yi - Y[j], r2 = rx * rx + ry * ry;
+        if (r2 >= R2 || r2 < 1e-12) return;
+        const r = Math.sqrt(r2), dw = dWk(r);
+        let term = pi_ + P[j] / (RHO[j] * RHO[j]);
+        const vr = (vxi - VX[j]) * rx + (vyi - VY[j]) * ry;
+        if (vr < 0) { const mu = h * vr / (r2 + 0.01 * h * h); term += -alpha * c0 * mu / (0.5 * (RHO[i] + RHO[j])); }
+        const f = -m * term * dw / r;
+        ax += f * rx; ay += f * ry;
+      });
+      AX[i] = ax; AY[i] = ay;
+    }
+    // 4. symplectic Euler + safety clamp at the box
+    const lo = 0.25 * dx;
+    for (let i = 0; i < nF; i++) {
+      VX[i] += dt * AX[i]; VY[i] += dt * AY[i];
+      X[i] += dt * VX[i]; Y[i] += dt * VY[i];
+      if (X[i] < lo) { X[i] = lo; if (VX[i] < 0) VX[i] *= -0.3; }
+      if (X[i] > BW - lo) { X[i] = BW - lo; if (VX[i] > 0) VX[i] *= -0.3; }
+      if (Y[i] < lo) { Y[i] = lo; if (VY[i] < 0) VY[i] *= -0.3; }
+      if (Y[i] > BH - lo) { Y[i] = BH - lo; if (VY[i] > 0) VY[i] *= -0.3; }
+    }
+    t += dt; steps++;
+  }
+  const S = Math.min((W - 20) / (BW + 6 * dx), (H - 20) / (BH + 6 * dx));
+  const OX = (W - S * (BW + 6 * dx)) / 2 + 3 * dx * S, OY = H - (H - S * (BH + 6 * dx)) / 2 - 3 * dx * S;
+  function draw() {
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = "#0f1320"; g.fillRect(0, 0, W, H);
+    const rr = Math.max(2, 0.55 * dx * S);
+    g.fillStyle = "#59607a";
+    for (let i = nF; i < N; i++) g.fillRect(OX + X[i] * S - rr * 0.8, OY - Y[i] * S - rr * 0.8, rr * 1.6, rr * 1.6);
+    const byP = colSel.value === "p", pmax = RHO0 * GRAV * 0.44 * 1.5;
+    let vmax = 0, rhoErr = 0;
+    for (let i = 0; i < nF; i++) {
+      const sp = Math.hypot(VX[i], VY[i]); vmax = Math.max(vmax, sp);
+      rhoErr = Math.max(rhoErr, Math.abs(RHO[i] / rho0 - 1) * (P[i] > 0 ? 1 : 0));
+      const c = Site.colormap(byP ? P[i] / pmax : sp / 3.2);
+      g.fillStyle = "rgb(" + (c[0] | 0) + "," + (c[1] | 0) + "," + (c[2] | 0) + ")";
+      g.beginPath(); g.arc(OX + X[i] * S, OY - Y[i] * S, rr, 0, 2 * Math.PI); g.fill();
+    }
+    g.fillStyle = "#c3cadb"; g.font = "12px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "top";
+    g.fillText("t = " + t.toFixed(3) + " s", 14, 10);
+    ro.textContent = "particles: " + nF + " fluid + " + (N - nF) + " wall   h = " + (h * 1000).toFixed(0) + " mm   c₀ = " + c0 + " m/s   Δt = " +
+      (dt * 1e3).toFixed(3) + " ms   steps = " + steps + "\n" + "max speed = " + vmax.toFixed(2) + " m/s (√(2gH) ≈ 2.94)   max compression |ρ/ρ₀ − 1| = " +
+      (100 * rhoErr).toFixed(1) + " %   automatic resets: " + resets;
+    return vmax;
+  }
+  let playing = false, visible = false, raf = 0;
+  function loop() {
+    raf = 0;
+    if (!playing || !visible) return;
+    for (let s = 0; s < SUB; s++) step();
+    const vmax = draw();
+    if (!(vmax < 15)) { resets++; init(); draw(); }          // blow-up guard (also catches NaN)
+    if (t > 6) { playing = false; bPlay.textContent = "Play"; }
+    raf = requestAnimationFrame(loop);
+  }
+  function kick() { if (playing && visible && !raf) raf = requestAnimationFrame(loop); }
+  bPlay.addEventListener("click", () => { if (t > 6) { init(); } playing = !playing; bPlay.textContent = playing ? "Pause" : "Play"; kick(); });
+  bReset.addEventListener("click", () => { init(); draw(); });
+  colSel.addEventListener("change", draw);
+  Site.bindRange(aIn, aOut, v => v.toFixed(2), v => { alpha = v; });
+  Site.whenVisible(document.getElementById("sph-w"), () => { visible = true; kick(); }, () => { visible = false; });
+  init(); buildCells(); step(); t = 0; steps = 0; draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget: bond-based peridynamics, edge-notched plate ---------- */
+(function () {
+  const cv = document.getElementById("pd-c");
+  if (!cv) return;
+  const W = 900, H = 440, g = Site.setupCanvas(cv, W, H);
+  const bPlay = document.getElementById("pd-play"), bReset = document.getElementById("pd-reset");
+  const s0In = document.getElementById("pd-s0"), s0Out = document.getElementById("pd-s0-out");
+  const nIn = document.getElementById("pd-notch"), nOut = document.getElementById("pd-notch-out");
+  const spIn = document.getElementById("pd-speed"), spOut = document.getElementById("pd-speed-out");
+  const ro = document.getElementById("pd-readout");
+  const NX = 40, NY = 40, NN = NX * NY, DELTA = 3.015, E = 1, RHO = 1, V = 1;
+  const C = 9 * E / (Math.PI * DELTA * DELTA * DELTA);   // micro-modulus, 2-D plane stress, thickness 1
+  const DT = 0.5, DAMP = 0.02, V0 = 5e-4, GRIP = 3, MAG = 8;
+  let s0 = 0.01, notch = 12, spf = 6;
+  let ux, uy, vx, vy, fx, fy, bi, bj, bL, alive, nb, nb0, broken, stretch, t, hist, nbInit, done;
+  const isGrip = i => { const iy = (i / NX) | 0; return iy < GRIP ? -1 : iy >= NY - GRIP ? 1 : 0; };
+
+  function init() {
+    const BI = [], BJ = [], BL = [];
+    const m = Math.ceil(DELTA);
+    for (let iy = 0; iy < NY; iy++) for (let ix = 0; ix < NX; ix++) {
+      const i = iy * NX + ix;
+      for (let b = 0; b <= m; b++) for (let a = -m; a <= m; a++) {
+        if (b === 0 && a <= 0) continue;
+        const L = Math.hypot(a, b); if (L > DELTA) continue;
+        const jx = ix + a, jy = iy + b; if (jx < 0 || jx >= NX || jy >= NY) continue;
+        BI.push(i); BJ.push(jy * NX + jx); BL.push(L);
+      }
+    }
+    nb = BI.length; bi = Int32Array.from(BI); bj = Int32Array.from(BJ); bL = Float64Array.from(BL);
+    alive = new Uint8Array(nb).fill(1); stretch = new Float32Array(nb);
+    // pre-notch: cut every bond that crosses the segment y = NY/2 − 0.5, x < notch − 0.5
+    const yc = NY / 2 - 0.5;
+    nbInit = new Int32Array(NN);
+    for (let k = 0; k < nb; k++) {
+      const xi = bi[k] % NX, yi = (bi[k] / NX) | 0, xj = bj[k] % NX, yj = (bj[k] / NX) | 0;
+      if ((yi - yc) * (yj - yc) < 0) { const xc = xi + (yc - yi) * (xj - xi) / (yj - yi); if (xc < notch - 0.5) alive[k] = 0; }
+    }
+    for (let k = 0; k < nb; k++) if (alive[k]) { nbInit[bi[k]]++; nbInit[bj[k]]++; }
+    nb0 = new Int32Array(NN);   // all geometric bonds (for the damage index)
+    for (let k = 0; k < nb; k++) { nb0[bi[k]]++; nb0[bj[k]]++; }
+    ux = new Float64Array(NN); uy = new Float64Array(NN); vx = new Float64Array(NN); vy = new Float64Array(NN);
+    fx = new Float64Array(NN); fy = new Float64Array(NN);
+    // start with the uniform strain-rate velocity field: no shock wave from the grips
+    for (let i = 0; i < NN; i++) { const iy = (i / NX) | 0; vy[i] = V0 * (2 * iy / (NY - 1) - 1); }
+    broken = 0; t = 0; hist = []; done = false;
+  }
+  function step() {
+    fx.fill(0); fy.fill(0);
+    for (let k = 0; k < nb; k++) {
+      if (!alive[k]) continue;
+      const i = bi[k], j = bj[k];
+      const ex = (j % NX) - (i % NX) + ux[j] - ux[i], ey = ((j / NX) | 0) - ((i / NX) | 0) + uy[j] - uy[i];
+      const l = Math.sqrt(ex * ex + ey * ey), s = (l - bL[k]) / bL[k];
+      if (s > s0) { alive[k] = 0; broken++; stretch[k] = s; continue; }   // irreversible bond breaking
+      stretch[k] = s;
+      const f = C * s * V / l;                                           // force density per unit target volume
+      fx[i] += f * ex * V; fy[i] += f * ey * V; fx[j] -= f * ex * V; fy[j] -= f * ey * V;
+    }
+    let reaction = 0;
+    for (let i = 0; i < NN; i++) {
+      const gp = isGrip(i);
+      if (gp) {
+        if (gp > 0) reaction -= fy[i];
+        vx[i] = 0; ux[i] = 0; vy[i] = gripVel(i); uy[i] = gripVel(i) * (t + DT);   // grips follow the uniform-strain field
+        continue;
+      }
+      vx[i] = (vx[i] + DT * fx[i] / RHO) * (1 - DAMP * DT);
+      vy[i] = (vy[i] + DT * fy[i] / RHO) * (1 - DAMP * DT);
+      ux[i] += DT * vx[i]; uy[i] += DT * vy[i];
+    }
+    t += DT;
+    return reaction;
+  }
+  // grip rows move with the uniform-strain velocity field: v = ±V0 at the outer edges
+  function gripVel(i) { const iy = (i / NX) | 0; return V0 * (2 * iy / (NY - 1) - 1); }
+
+  const PL = { x: 50, y: 40, s: 300 / NX };
+  function drawPlate() {
+    const ox = PL.x, oy = PL.y, sc = PL.s;
+    const px = i => ox + ((i % NX) + MAG * ux[i]) * sc, py = i => oy + (NY - 1 - ((i / NX) | 0) - MAG * uy[i]) * sc;
+    // nearest-neighbour bonds coloured by stretch
+    const BINS = 9, paths = [];
+    for (let b = 0; b < BINS; b++) paths.push(new Path2D());
+    for (let k = 0; k < nb; k++) {
+      if (!alive[k] || bL[k] > 1.01) continue;
+      let q = Math.round((Math.max(-1, Math.min(1, stretch[k] / s0)) + 1) / 2 * (BINS - 1));
+      const i = bi[k], j = bj[k], p = paths[q];
+      p.moveTo(px(i), py(i)); p.lineTo(px(j), py(j));
+    }
+    g.lineWidth = 1.6;
+    for (let b = 0; b < BINS; b++) { const c = Site.diverging(2 * b / (BINS - 1) - 1); g.strokeStyle = "rgb(" + (c[0] | 0) + "," + (c[1] | 0) + "," + (c[2] | 0) + ")"; g.stroke(paths[b]); }
+    // nodes coloured by damage
+    const alv = new Int32Array(NN);
+    for (let k = 0; k < nb; k++) if (alive[k]) { alv[bi[k]]++; alv[bj[k]]++; }
+    let maxD = 0;
+    for (let i = 0; i < NN; i++) {
+      const d = 1 - alv[i] / nb0[i]; maxD = Math.max(maxD, d);
+      const gp = isGrip(i);
+      if (gp) g.fillStyle = "#59607a";
+      else if (d < 0.02) g.fillStyle = "#e6e9f0";
+      else { const c = Site.colormap(0.35 + 1.3 * d); g.fillStyle = "rgb(" + (c[0] | 0) + "," + (c[1] | 0) + "," + (c[2] | 0) + ")"; }
+      g.fillRect(px(i) - 1.8, py(i) - 1.8, 3.6, 3.6);
+    }
+    g.fillStyle = "#c3cadb"; g.font = "12px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "top";
+    g.fillText("displacements × " + MAG + "   (grips: grey rows)", ox, 10);
+  }
+  function drawPlot() {
+    const L = 470, T = 40, PW = 400, PH = 330;
+    g.strokeStyle = "#3a4158"; g.lineWidth = 1; g.strokeRect(L, T, PW, PH);
+    g.fillStyle = "#c3cadb"; g.font = "12px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "top";
+    g.fillText("applied strain (grip separation / height)", L + PW / 2, T + PH + 8);
+    g.save(); g.translate(L - 14, T + PH / 2); g.rotate(-Math.PI / 2); g.fillText("reaction force at top grip", 0, -8); g.restore();
+    if (!hist.length) return;
+    const xm = 3 * s0, ym = Math.max(1e-9, ...hist.map(q => q[1])) * 1.15;
+    g.strokeStyle = "#f4884a"; g.lineWidth = 2; g.beginPath();
+    hist.forEach((q, k) => { const X = L + Math.min(q[0] / xm, 1) * PW, Y = T + PH - Math.max(0, q[1]) / ym * PH; if (k) g.lineTo(X, Y); else g.moveTo(X, Y); });
+    g.stroke();
+    g.setLineDash([4, 4]); g.strokeStyle = "#6c7590"; const xs = L + s0 / xm * PW;
+    g.beginPath(); g.moveTo(xs, T); g.lineTo(xs, T + PH); g.stroke(); g.setLineDash([]);
+    g.fillStyle = "#8a92a3"; g.textAlign = "left"; g.fillText("strain = s₀", xs + 4, T + 4);
+  }
+  function draw() {
+    g.fillStyle = "#0f1320"; g.fillRect(0, 0, W, H);
+    drawPlate(); drawPlot();
+    const strain = 2 * V0 * t / (NY - 1);
+    const peak = hist.length ? Math.max(...hist.map(q => q[1])) : 0;
+    ro.textContent = "t = " + t.toFixed(0) + "   applied strain ≈ " + (strain * 100).toFixed(2) + " %   bonds: " + nb + " total, " + broken +
+      " broken by loading" + "\nhorizon δ = 3.015 Δx   micro-modulus c = 9E/(πδ³) = " + C.toFixed(4) + "   peak reaction = " + peak.toFixed(3) +
+      (done ? "   — plate fully separated" : "");
+  }
+  let playing = false, visible = false, raf = 0;
+  function loop() {
+    raf = 0;
+    if (!playing || !visible) return;
+    let r = 0;
+    for (let s = 0; s < spf; s++) r = step();
+    const strain = 2 * V0 * t / (NY - 1);
+    hist.push([strain, r]);
+    const peak = Math.max(...hist.map(q => q[1]));
+    if (!done && broken > 0 && r < 0.03 * peak && strain > s0) done = true;
+    if (strain > 3 * s0 || !isFinite(r)) { playing = false; bPlay.textContent = "Play"; }
+    draw();
+    raf = requestAnimationFrame(loop);
+  }
+  function kick() { if (playing && visible && !raf) raf = requestAnimationFrame(loop); }
+  bPlay.addEventListener("click", () => {
+    if (2 * V0 * t / (NY - 1) > 3 * s0) init();
+    playing = !playing; bPlay.textContent = playing ? "Pause" : "Play"; kick();
+  });
+  bReset.addEventListener("click", () => { init(); draw(); });
+  Site.bindRange(s0In, s0Out, v => v.toFixed(3), v => { s0 = v; init(); draw(); });
+  Site.bindRange(nIn, nOut, v => v + " Δx", v => { notch = v; init(); draw(); });
+  Site.bindRange(spIn, spOut, v => String(v), v => { spf = v; });
+  Site.whenVisible(document.getElementById("pd"), () => { visible = true; kick(); }, () => { visible = false; });
+  init(); draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget: MLS-MPM falling elastic block ---------- */
+(function () {
+  const cv = document.getElementById("mpm-c");
+  if (!cv) return;
+  const W = 900, H = 450, g = Site.setupCanvas(cv, W, H);
+  const bPlay = document.getElementById("mpm-play"), bReset = document.getElementById("mpm-reset");
+  const eIn = document.getElementById("mpm-e"), eOut = document.getElementById("mpm-e-out"), gridChk = document.getElementById("mpm-grid");
+  const ro = document.getElementById("mpm-readout");
+  // domain [0,2] x [0,1], grid spacing 1/48
+  const NGX = 96, NGY = 48, DX = 1 / 48, INV = 48, DT = 1e-4, SUB = 25, GRAV = 20, NU = 0.2, PVOL = (DX * 0.5) * (DX * 0.5), PRHO = 1, PM = PVOL * PRHO;
+  let E = 1000, mu, la;
+  const setE = v => { E = v; mu = E / (2 * (1 + NU)); la = E * NU / ((1 + NU) * (1 - 2 * NU)); };
+  setE(E);
+  let n, px, py, pvx, pvy, F, Cm, t, resets = 0;
+  const gm = new Float64Array((NGX + 1) * (NGY + 1)), gvx = new Float64Array(gm.length), gvy = new Float64Array(gm.length);
+  function init() {
+    const xs = [], ys = [];
+    const side = 0.24, x0 = 0.25, y0 = 0.55, k = Math.round(side / (DX / 2));
+    for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) { xs.push(x0 + (i + 0.5) * DX / 2); ys.push(y0 + (j + 0.5) * DX / 2); }
+    n = xs.length; px = Float64Array.from(xs); py = Float64Array.from(ys);
+    pvx = new Float64Array(n).fill(1.6); pvy = new Float64Array(n).fill(-0.5);
+    F = new Float64Array(4 * n); Cm = new Float64Array(4 * n);
+    for (let p = 0; p < n; p++) { F[4 * p] = 1; F[4 * p + 3] = 1; }
+    t = 0;
+  }
+  function substep() {
+    gm.fill(0); gvx.fill(0); gvy.fill(0);
+    const S = NGY + 1;
+    // P2G (MLS-MPM, quadratic B-splines)
+    for (let p = 0; p < n; p++) {
+      const gx = px[p] * INV, gy = py[p] * INV, bx = Math.floor(gx - 0.5), by = Math.floor(gy - 0.5), fx = gx - bx, fy = gy - by;
+      const wx = [0.5 * (1.5 - fx) ** 2, 0.75 - (fx - 1) ** 2, 0.5 * (fx - 0.5) ** 2];
+      const wy = [0.5 * (1.5 - fy) ** 2, 0.75 - (fy - 1) ** 2, 0.5 * (fy - 0.5) ** 2];
+      const a = F[4 * p], b = F[4 * p + 1], c = F[4 * p + 2], d = F[4 * p + 3];
+      const J = a * d - b * c;
+      // polar decomposition F = R S (2-D closed form)
+      const th = Math.atan2(c - b, a + d), co = Math.cos(th), si = Math.sin(th);
+      const r00 = co, r01 = -si, r10 = si, r11 = co;
+      // fixed-corotated / neo-Hookean-like Kirchhoff stress: 2 mu (F - R) F^T + la (J - 1) J I
+      const m00 = a - r00, m01 = b - r01, m10 = c - r10, m11 = d - r11;
+      let s00 = 2 * mu * (m00 * a + m01 * b) + la * (J - 1) * J, s01 = 2 * mu * (m00 * c + m01 * d);
+      let s10 = 2 * mu * (m10 * a + m11 * b), s11 = 2 * mu * (m10 * c + m11 * d) + la * (J - 1) * J;
+      const k = -DT * PVOL * 4 * INV * INV;
+      const A00 = k * s00 + PM * Cm[4 * p], A01 = k * s01 + PM * Cm[4 * p + 1], A10 = k * s10 + PM * Cm[4 * p + 2], A11 = k * s11 + PM * Cm[4 * p + 3];
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+        const nx = bx + i, ny = by + j; if (nx < 0 || ny < 0 || nx > NGX || ny > NGY) continue;
+        const w = wx[i] * wy[j], dpx = (i - fx) * DX, dpy = (j - fy) * DX, id = nx * S + ny;
+        gm[id] += w * PM;
+        gvx[id] += w * (PM * pvx[p] + A00 * dpx + A01 * dpy);
+        gvy[id] += w * (PM * pvy[p] + A10 * dpx + A11 * dpy);
+      }
+    }
+    // grid update: momentum → velocity, gravity, separating walls
+    for (let i = 0; i <= NGX; i++) for (let j = 0; j <= NGY; j++) {
+      const id = i * S + j; if (gm[id] <= 0) continue;
+      let vx = gvx[id] / gm[id], vy = gvy[id] / gm[id] - DT * GRAV;
+      if (i < 3 && vx < 0) vx = 0; if (i > NGX - 3 && vx > 0) vx = 0;
+      if (j < 3 && vy < 0) { vy = 0; vx *= 0.9; } if (j > NGY - 3 && vy > 0) vy = 0;
+      gvx[id] = vx; gvy[id] = vy;
+    }
+    // G2P
+    for (let p = 0; p < n; p++) {
+      const gx = px[p] * INV, gy = py[p] * INV, bx = Math.floor(gx - 0.5), by = Math.floor(gy - 0.5), fx = gx - bx, fy = gy - by;
+      const wx = [0.5 * (1.5 - fx) ** 2, 0.75 - (fx - 1) ** 2, 0.5 * (fx - 0.5) ** 2];
+      const wy = [0.5 * (1.5 - fy) ** 2, 0.75 - (fy - 1) ** 2, 0.5 * (fy - 0.5) ** 2];
+      let vx = 0, vy = 0, c00 = 0, c01 = 0, c10 = 0, c11 = 0;
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+        const nx = bx + i, ny = by + j; if (nx < 0 || ny < 0 || nx > NGX || ny > NGY) continue;
+        const w = wx[i] * wy[j], id = nx * S + ny, gvxv = gvx[id], gvyv = gvy[id], dpx = i - fx, dpy = j - fy;
+        vx += w * gvxv; vy += w * gvyv;
+        c00 += 4 * INV * w * gvxv * dpx; c01 += 4 * INV * w * gvxv * dpy; c10 += 4 * INV * w * gvyv * dpx; c11 += 4 * INV * w * gvyv * dpy;
+      }
+      pvx[p] = vx; pvy[p] = vy; Cm[4 * p] = c00; Cm[4 * p + 1] = c01; Cm[4 * p + 2] = c10; Cm[4 * p + 3] = c11;
+      px[p] += DT * vx; py[p] += DT * vy;
+      const a = F[4 * p], b = F[4 * p + 1], c = F[4 * p + 2], d = F[4 * p + 3];
+      F[4 * p] = (1 + DT * c00) * a + DT * c01 * c; F[4 * p + 1] = (1 + DT * c00) * b + DT * c01 * d;
+      F[4 * p + 2] = DT * c10 * a + (1 + DT * c11) * c; F[4 * p + 3] = DT * c10 * b + (1 + DT * c11) * d;
+    }
+    t += DT;
+  }
+  const SC = Math.min((W - 20) / 2, (H - 20) / 1), OX = (W - 2 * SC) / 2, OY = H - (H - SC) / 2;
+  function draw() {
+    g.fillStyle = "#0f1320"; g.fillRect(0, 0, W, H);
+    g.strokeStyle = "rgba(195,202,219,0.08)"; g.lineWidth = 1; g.beginPath();
+    for (let i = 0; i <= NGX; i++) { g.moveTo(OX + i * DX * SC, OY); g.lineTo(OX + i * DX * SC, OY - SC); }
+    for (let j = 0; j <= NGY; j++) { g.moveTo(OX, OY - j * DX * SC); g.lineTo(OX + 2 * SC, OY - j * DX * SC); }
+    g.stroke();
+    g.strokeStyle = "#59607a"; g.lineWidth = 2; g.strokeRect(OX + 2 * DX * SC, OY - (NGY - 2) * DX * SC, (NGX - 4) * DX * SC, (NGY - 4) * DX * SC);
+    if (gridChk.checked) {
+      g.fillStyle = "rgba(254,188,43,0.75)";
+      const S = NGY + 1;
+      for (let i = 0; i <= NGX; i++) for (let j = 0; j <= NGY; j++) if (gm[i * S + j] > 0) g.fillRect(OX + i * DX * SC - 1.5, OY - j * DX * SC - 1.5, 3, 3);
+    }
+    let Jmin = 1, Jmax = 1, vmax = 0;
+    const rr = Math.max(1.6, 0.28 * DX * SC);
+    for (let p = 0; p < n; p++) {
+      const J = F[4 * p] * F[4 * p + 3] - F[4 * p + 1] * F[4 * p + 2];
+      Jmin = Math.min(Jmin, J); Jmax = Math.max(Jmax, J); vmax = Math.max(vmax, Math.hypot(pvx[p], pvy[p]));
+      const c = Site.diverging((J - 1) / 0.03);
+      g.fillStyle = "rgb(" + (c[0] | 0) + "," + (c[1] | 0) + "," + (c[2] | 0) + ")";
+      g.beginPath(); g.arc(OX + px[p] * SC, OY - py[p] * SC, rr, 0, 2 * Math.PI); g.fill();
+    }
+    g.fillStyle = "#c3cadb"; g.font = "12px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "top";
+    g.fillText("t = " + t.toFixed(3) + "   blue = compressed, red = stretched", OX + 8, OY - SC + 6);
+    ro.textContent = "material points: " + n + "   grid: " + NGX + " × " + NGY + " cells   Δt = " + DT.toExponential(0) + " (" + SUB + " substeps / frame)\n" +
+      "E = " + E + "   p-wave speed ≈ " + Math.sqrt((la + 2 * mu) / PRHO).toFixed(1) + " → CFL Δt < Δx/c = " + (DX / Math.sqrt((la + 2 * mu) / PRHO)).toExponential(1) +
+      "   J range [" + Jmin.toFixed(3) + ", " + Jmax.toFixed(3) + "]   max speed " + vmax.toFixed(2) + "   resets: " + resets;
+    return vmax;
+  }
+  let playing = false, visible = false, raf = 0;
+  function loop() {
+    raf = 0;
+    if (!playing || !visible) return;
+    for (let s = 0; s < SUB; s++) substep();
+    const vmax = draw();
+    if (!(vmax < 50)) { resets++; init(); draw(); }
+    if (t > 4) { playing = false; bPlay.textContent = "Play"; }
+    raf = requestAnimationFrame(loop);
+  }
+  function kick() { if (playing && visible && !raf) raf = requestAnimationFrame(loop); }
+  bPlay.addEventListener("click", () => { if (t > 4) init(); playing = !playing; bPlay.textContent = playing ? "Pause" : "Play"; kick(); });
+  bReset.addEventListener("click", () => { init(); draw(); });
+  gridChk.addEventListener("change", draw);
+  Site.bindRange(eIn, eOut, v => String(v), v => { setE(v); });
+  Site.whenVisible(document.getElementById("mpm-w"), () => { visible = true; kick(); }, () => { visible = false; });
+  init(); draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget: D2Q9 lattice Boltzmann, flow past a cylinder ---------- */
+(function () {
+  const cv = document.getElementById("lbm-c");
+  if (!cv) return;
+  const W = 900, H = 360, g = Site.setupCanvas(cv, W, H);
+  const bPlay = document.getElementById("lbm-play"), bReset = document.getElementById("lbm-reset");
+  const reIn = document.getElementById("lbm-re"), reOut = document.getElementById("lbm-re-out"), showSel = document.getElementById("lbm-show");
+  const ro = document.getElementById("lbm-readout");
+  const NX = 200, NY = 80, N = NX * NY, U0 = 0.1, D = 18, CXC = 50, CYC = NY / 2 - 0.3, SPF = 12;
+  const EX = [0, 1, 0, -1, 0, 1, -1, -1, 1], EY = [0, 0, 1, 0, -1, 1, 1, -1, -1];
+  const WQ = [4 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 36, 1 / 36, 1 / 36, 1 / 36], OPP = [0, 3, 4, 1, 2, 7, 8, 5, 6];
+  let f = new Float32Array(9 * N), fn = new Float32Array(9 * N);
+  const solid = new Uint8Array(N), rho = new Float32Array(N), ux = new Float32Array(N), uy = new Float32Array(N);
+  for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) if ((x - CXC) ** 2 + (y - CYC) ** 2 < (D / 2) ** 2) solid[y * NX + x] = 1;
+  const feqIn = new Float32Array(9);
+  for (let q = 0; q < 9; q++) { const cu = EX[q] * U0; feqIn[q] = WQ[q] * (1 + 3 * cu + 4.5 * cu * cu - 1.5 * U0 * U0); }
+  let Re = 120, tau, omega, steps = 0, resets = 0, probe = [], crossings = [];
+  const setRe = v => { Re = v; const nu = U0 * D / Re; tau = 3 * nu + 0.5; omega = 1 / tau; };
+  setRe(Re);
+  function init() {
+    for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) {
+      const i = y * NX + x;
+      const vx = solid[i] ? 0 : U0, vy = solid[i] ? 0 : 0.01 * U0 * Math.sin(2 * Math.PI * x / NX) * (x > CXC ? 1 : 0);
+      for (let q = 0; q < 9; q++) { const cu = EX[q] * vx + EY[q] * vy; f[q * N + i] = WQ[q] * (1 + 3 * cu + 4.5 * cu * cu - 1.5 * (vx * vx + vy * vy)); }
+    }
+    steps = 0; probe = []; crossings = [];
+  }
+  const PX = Math.round(CXC + 2 * D), PY = Math.round(NY / 2);
+  let lastProbe = 0;
+  function step() {
+    // collide (BGK) on fluid nodes, bounce-back on solid nodes
+    for (let i = 0; i < N; i++) {
+      if (solid[i]) {
+        for (let q = 1; q <= 8; q++) { if (OPP[q] < q) continue; const a = f[q * N + i]; f[q * N + i] = f[OPP[q] * N + i]; f[OPP[q] * N + i] = a; }
+        rho[i] = 1; ux[i] = 0; uy[i] = 0; continue;
+      }
+      let r = 0, mx = 0, my = 0;
+      for (let q = 0; q < 9; q++) { const v = f[q * N + i]; r += v; mx += v * EX[q]; my += v * EY[q]; }
+      const vx = mx / r, vy = my / r, usq = 1.5 * (vx * vx + vy * vy);
+      rho[i] = r; ux[i] = vx; uy[i] = vy;
+      for (let q = 0; q < 9; q++) {
+        const cu = 3 * (EX[q] * vx + EY[q] * vy), fe = WQ[q] * r * (1 + cu + 0.5 * cu * cu - usq), k = q * N + i;
+        f[k] += omega * (fe - f[k]);
+      }
+    }
+    // stream (pull), periodic in y; inlet = equilibrium at u0, outlet = zero gradient
+    for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) {
+      const i = y * NX + x;
+      for (let q = 0; q < 9; q++) {
+        let xs = x - EX[q]; const ys = (y - EY[q] + NY) % NY;
+        if (xs < 0) { fn[q * N + i] = feqIn[q]; continue; }
+        if (xs >= NX) xs = NX - 1;
+        fn[q * N + i] = f[q * N + ys * NX + xs];
+      }
+    }
+    for (let y = 0; y < NY; y++) for (let q = 0; q < 9; q++) fn[q * N + y * NX + NX - 1] = fn[q * N + y * NX + NX - 2];
+    const tmp = f; f = fn; fn = tmp;
+    steps++;
+    // Strouhal probe: upward zero crossings of v behind the cylinder
+    const v = uy[PY * NX + PX];
+    if (steps > 4000 && lastProbe < 0 && v >= 0) crossings.push(steps);
+    lastProbe = v;
+  }
+  const off = document.createElement("canvas"); off.width = NX; off.height = NY;
+  const og = off.getContext("2d"), img = og.createImageData(NX, NY);
+  function draw() {
+    const vort = showSel.value === "vort";
+    let umax = 0;
+    for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) {
+      const i = y * NX + x, k = 4 * ((NY - 1 - y) * NX + x);
+      let c;
+      if (solid[i]) c = [90, 96, 120];
+      else if (vort) {
+        const xp = Math.min(NX - 1, x + 1), xm = Math.max(0, x - 1), yp = (y + 1) % NY, ym = (y - 1 + NY) % NY;
+        const w = (uy[y * NX + xp] - uy[y * NX + xm]) / (xp - xm) - (ux[yp * NX + x] - ux[ym * NX + x]) / 2;
+        c = Site.diverging(w / 0.025);
+      } else { const s = Math.hypot(ux[i], uy[i]); c = Site.colormap(s / (1.6 * U0)); }
+      const s2 = Math.hypot(ux[i], uy[i]); if (s2 > umax) umax = s2;
+      img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = 255;
+    }
+    og.putImageData(img, 0, 0);
+    g.imageSmoothingEnabled = true; g.drawImage(off, 0, 0, W, H);
+    // probe marker
+    g.strokeStyle = "#1d2330"; g.lineWidth = 1.5; g.beginPath(); g.arc((PX + 0.5) * W / NX, (NY - 0.5 - PY) * H / NY, 5, 0, 2 * Math.PI); g.stroke();
+    let st = "—";
+    if (crossings.length >= 3) { const a = crossings[crossings.length - 1], b = crossings[Math.max(0, crossings.length - 6)], per = (a - b) / (Math.min(crossings.length, 6) - 1); st = (D / per / U0).toFixed(3) + "  (period " + per.toFixed(0) + " steps)"; }
+    ro.textContent = "Re = " + Re + "   ν = u₀D/Re = " + (U0 * D / Re).toFixed(4) + "   τ = 3ν + ½ = " + tau.toFixed(3) + "   steps = " + steps +
+      "   Ma = u₀/c_s = " + (U0 * Math.sqrt(3)).toFixed(2) + "\n" + "Strouhal number St = fD/u₀ = " + st + (steps < 4000 ? "   (measured after the start-up transient)" : "") +
+      "   max |u| = " + umax.toFixed(3) + "   automatic resets: " + resets;
+    return umax;
+  }
+  let playing = false, visible = false, raf = 0;
+  function loop() {
+    raf = 0;
+    if (!playing || !visible) return;
+    for (let s = 0; s < SPF; s++) step();
+    const umax = draw();
+    if (!(umax < 0.4)) { resets++; init(); draw(); }          // blow-up guard (catches NaN too)
+    raf = requestAnimationFrame(loop);
+  }
+  function kick() { if (playing && visible && !raf) raf = requestAnimationFrame(loop); }
+  bPlay.addEventListener("click", () => { playing = !playing; bPlay.textContent = playing ? "Pause" : "Play"; kick(); });
+  bReset.addEventListener("click", () => { init(); draw(); });
+  showSel.addEventListener("change", draw);
+  Site.bindRange(reIn, reOut, v => String(v), v => { setRe(v); crossings = []; });
+  Site.whenVisible(document.getElementById("lbm-w"), () => { visible = true; kick(); }, () => { visible = false; });
+  init(); draw();
+})();
+</script>
+</body>
+</html>

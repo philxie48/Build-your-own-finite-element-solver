@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nonlinear FEM with Newton–Raphson — Simulation Encyclopedia</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; }
+  .fig-missing { padding: 26px; border: 1px dashed var(--line); border-radius: 8px; color: var(--ink-faint); font-size: .88rem; text-align: center; background: var(--bg-alt); }
+  .num td, .num th { font-family: var(--mono); font-size: .84rem; }
+  .num th:first-child, .num td.txt { font-family: var(--font); }
+  .num td.floor { color: var(--ink-faint); }
+  .tests td:first-child { white-space: nowrap; }
+  .pass { color: #2e9a4f; font-weight: 700; }
+  figure.gif img { max-width: 420px; width: 100%; }
+  .ex li { margin-bottom: .45em; }
+  /* KaTeX's hidden MathML copy is position:absolute; without a positioned ancestor it escapes the
+     scrolling table wrapper on narrow screens and widens the page */
+  .page table, .eqbox { position: relative; }
+</style>
+</head>
+<body data-root="../" data-page="p-nlfem">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-fvm)">Project 4 · Nonlinear FEM with Newton–Raphson</div>
+  <h1>Nonlinear FEM: large deformations solved with Newton–Raphson</h1>
+  <p class="lede">Linear FEM assumes small displacements and a linear material, so one linear solve gives the answer. Bend a
+    thin strip until its end swings down, or push a shallow arch until it snaps through, and both assumptions break. Here
+    we build a finite-strain solver for hyperelastic (rubber-like) solids from scratch: kinematics, energy, stress, residual,
+    the <em>consistent</em> tangent, Newton's method, and the safeguards that keep Newton working far from the solution.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#problem">The problems</a></li>
+    <li><a href="#steps">Build steps at a glance</a></li>
+    <li><a href="#kinematics">Kinematics: the deformation gradient</a></li>
+    <li><a href="#energy">Energy and stress</a></li>
+    <li><a href="#residual">Residual: internal forces</a></li>
+    <li><a href="#tangent">The consistent tangent</a></li>
+    <li><a href="#newton">The Newton loop</a></li>
+    <li><a href="#global">Load stepping, line search, arc-length</a></li>
+    <li><a href="#results">Results</a></li>
+    <li><a href="#tests">Tests</a></li>
+    <li><a href="#run">Run the code</a></li>
+    <li><a href="#exercises">Exercises</a></li>
+  </ol></div>
+
+  <h2 id="problem">1. The problems</h2>
+  <p><b>(a) A cantilever strip</b> of length $L=10$ and thickness $H=1$ is clamped at the left end and carries a downward
+    <em>dead</em> load (fixed direction) on its right end. We report the load as $\alpha = PL^2/EI$; linear beam theory
+    predicts a tip deflection $w/L=\alpha/3$, which already exceeds the strip's length at $\alpha=3$. In reality the strip
+    rotates, its lever arm shortens and the response stiffens.</p>
+  <p><b>(b) A shallow arch</b> (span 20, rise 1, thickness 0.25, clamped ends) is pushed down at the crown. Past a maximum
+    load it <em>snaps through</em> to an inverted shape: the load–deflection curve has a limit point where the tangent
+    stiffness is singular, and plain load-controlled Newton cannot continue.</p>
+  <p>Both are plane-strain, compressible <b>neo-Hookean</b> solids (dimensionless $E=1000$, $\nu=0.3$) meshed with P1
+    triangles, reusing the mesh and gradient helpers of <a href="three-discretisations.html">Project 1</a>
+    (<code>solvers/fem.py</code>). Choosing finite-strain kinematics instead of small strain is a modelling decision —
+    see <a href="../modelling/choosing-equations.html#kinematics">small or finite strain?</a>.</p>
+
+  <h2 id="steps">2. Build steps at a glance</h2>
+  <ol class="steps">
+    <li><strong>Kinematics</strong>$\mathbf F=\mathbf I+\nabla_{\mathbf X}\mathbf u$ per element, from the same $J^{-T}\nabla_\xi N$ gradients as linear FEM.</li>
+    <li><strong>Energy</strong>pick a strain-energy density $W(\mathbf F)$ that is frame-indifferent and blows up as $\det\mathbf F\to0$.</li>
+    <li><strong>Stress</strong>differentiate once: $\mathbf P=\partial W/\partial\mathbf F$ (first Piola–Kirchhoff stress).</li>
+    <li><strong>Residual</strong>$\mathbf R(\mathbf u)=\mathbf f_{\text{ext}}-\mathbf f_{\text{int}}(\mathbf u)$, assembled like a load vector.</li>
+    <li><strong>Consistent tangent</strong>differentiate again: $\mathbb A=\partial\mathbf P/\partial\mathbf F$, assembled into $\mathbf K_T=\partial\mathbf f_{\text{int}}/\partial\mathbf u$ — and <em>check it by finite differences</em>.</li>
+    <li><strong>Newton loop</strong>solve $\mathbf K_T\,\Delta\mathbf u=\mathbf R$ until residual and energy norms are small.</li>
+    <li><strong>Globalise</strong>load stepping, backtracking line search, displacement control, arc-length.</li>
+    <li><strong>Check</strong>FD tangent, patch test, small-strain limit, quadratic convergence, frame indifference.</li>
+  </ol>
+
+  <h2 id="kinematics">3. Kinematics: the deformation gradient</h2>
+  <p>A material point at $\mathbf X$ moves to $\mathbf x=\mathbf X+\mathbf u(\mathbf X)$. The deformation gradient maps
+    reference line elements to current ones; on a linear triangle it is constant:</p>
+  <div class="eqbox">$$\mathbf F=\frac{\partial\mathbf x}{\partial\mathbf X}=\mathbf I+\sum_{a=1}^{3}\mathbf u_a\otimes\nabla_{\mathbf X}N_a,
+    \qquad J=\det\mathbf F>0,\qquad \nabla_{\mathbf X}N_a=\mathbf J_e^{-T}\nabla_\xi N_a .$$</div>
+  <p>All gradients are taken in the <b>reference</b> configuration (total Lagrangian formulation), so element geometry is
+    computed once. Plane strain means $F_{33}=1$.</p>
+  <pre><code># solvers/nlfem.py
+def deformation_gradient(self, u):
+    """F[e] = I + sum_a u_a (x) grad_X N_a   (constant per P1 element)."""
+    ue = u.reshape(-1, 2)[self.tris]                       # (ne, 3, 2): u_a,i
+    return np.eye(2)[None] + np.einsum("eai,eaJ->eiJ", ue, self.G)</code></pre>
+
+  <h2 id="energy">4. Energy and stress</h2>
+  <p>The compressible neo-Hookean energy (Lamé constants $\mu,\lambda$; $\mathbf C=\mathbf F^T\mathbf F$) and its first
+    derivative, the first Piola–Kirchhoff stress (force per <em>reference</em> area):</p>
+  <div class="eqbox">$$W(\mathbf F)=\frac{\mu}{2}\big(\operatorname{tr}\mathbf C-2\big)-\mu\ln J+\frac{\lambda}{2}(\ln J)^2,
+    \qquad \mathbf P=\frac{\partial W}{\partial\mathbf F}=\mu\big(\mathbf F-\mathbf F^{-T}\big)+\lambda\ln J\,\mathbf F^{-T}.$$</div>
+  <p>Why this $W$: it depends on $\mathbf F$ only through $\mathbf C$ and $J$, so a rigid rotation $\mathbf F\to\mathbf Q\mathbf F$
+    changes nothing (frame indifference); $W\to\infty$ as $J\to0^+$ (no element can be squashed to zero volume); and for
+    small strains it reduces to linear elasticity with the same $\mu,\lambda$. ("$-2$" instead of "$-3$" because
+    $C_{33}=1$ in plane strain.)</p>
+  <pre><code>def piola_stress(F, mu, lam):
+    """P = dW/dF = mu (F - F^{-T}) + lam ln J F^{-T}."""
+    J, Finv = inverse_2x2(F)
+    if np.any(J &lt;= 0):
+        raise InvertedElement          # ln J undefined: the trial state is inadmissible
+    FinvT = np.swapaxes(Finv, -1, -2)
+    return mu * (F - FinvT) + lam * np.log(J)[..., None, None] * FinvT</code></pre>
+
+  <h2 id="residual">5. Residual: internal forces</h2>
+  <p>Equilibrium in weak form is the stationarity of the total potential energy
+    $\Pi(\mathbf u)=\int_{\Omega_0}W(\mathbf F)\,dA-\mathbf f_{\text{ext}}\cdot\mathbf u$. Its gradient with respect to the
+    nodal displacements gives the internal force vector, assembled element by element:</p>
+  <div class="eqbox">$$\mathbf R(\mathbf u)=\mathbf f_{\text{ext}}-\mathbf f_{\text{int}}(\mathbf u),\qquad
+    f^{\,e}_{\text{int},(a,i)}=A_e\sum_{J}P_{iJ}\,\frac{\partial N_a}{\partial X_J}.$$</div>
+  <p>Compare linear FEM: there $\mathbf f_{\text{int}}=\mathbf K\mathbf u$; here $\mathbf f_{\text{int}}$ is a nonlinear function
+    of $\mathbf u$ and $\mathbf R(\mathbf u)=\mathbf 0$ has to be solved iteratively.</p>
+  <pre><code>def internal_force(self, u):
+    P = piola_stress(self.deformation_gradient(u), self.mu, self.lam)
+    fe = self.A[:, None, None] * np.einsum("eiJ,eaJ->eai", P, self.G)      # (ne, 3, 2)
+    return np.bincount(self.edofs.ravel(), weights=fe.ravel(), minlength=self.ndof)</code></pre>
+
+  <h2 id="tangent">6. The consistent tangent</h2>
+  <p>Newton needs the exact derivative of $\mathbf f_{\text{int}}$. Differentiating $\mathbf P$ once more gives a
+    fourth-order tensor, and the element stiffness follows by the same "gradient–tensor–gradient" sandwich as in linear elasticity:</p>
+  <div class="eqbox">$$\mathbb A_{iJkL}=\frac{\partial P_{iJ}}{\partial F_{kL}}=\mu\,\delta_{ik}\delta_{JL}+\lambda\,F^{-1}_{Ji}F^{-1}_{Lk}
+    +(\mu-\lambda\ln J)\,F^{-1}_{Li}F^{-1}_{Jk},$$
+    $$K^{e}_{(a,i)(b,k)}=A_e\sum_{J,L}\frac{\partial N_a}{\partial X_J}\,\mathbb A_{iJkL}\,\frac{\partial N_b}{\partial X_L}.$$</div>
+  <p>This one tensor contains <b>both</b> classical parts of the tangent: the <em>material</em> stiffness (how the stress
+    changes with strain) and the <em>geometric</em> or initial-stress stiffness (how existing stress acts on a rotating
+    element — what makes a tensioned string stiffer sideways and a compressed column buckle). Written in the
+    $\mathbf F$/$\mathbf P$ form there is nothing to forget; in $\mathbf S$/$\mathbf E$ (Green–Lagrange) form the geometric
+    term $\int\nabla N_a\cdot\mathbf S\nabla N_b\,\mathbf I$ must be added by hand — the most common reason for a tangent that
+    is "almost right" and a Newton method that converges only linearly.</p>
+  <pre><code>def material_tangent(F, mu, lam):
+    """A_iJkL = dP_iJ / dF_kL  (consistent tangent; material + geometric parts)."""
+    J, Finv = inverse_2x2(F)
+    lnJ = np.log(J)
+    I = np.eye(2)
+    A = mu * np.einsum("ik,JL->iJkL", I, I)[None]
+    A = A + lam * np.einsum("eJi,eLk->eiJkL", Finv, Finv)
+    A = A + (mu - lam * lnJ)[:, None, None, None, None] * np.einsum("eLi,eJk->eiJkL", Finv, Finv)
+    return A
+
+def tangent(self, u):
+    Atan = material_tangent(self.deformation_gradient(u), self.mu, self.lam)
+    Ke = np.einsum("eaJ,eiJkL,ebL->eaibk", self.G, Atan, self.G) * self.A[:, None, None, None, None]
+    return sp.coo_matrix((Ke.reshape(-1, 6, 6).ravel(), (self.rows, self.cols)),
+                         shape=(self.ndof, self.ndof)).tocsr()</code></pre>
+  <div class="callout ok"><b>Always check the tangent by finite differences.</b> Perturb each dof by $\pm h$ and compare
+    the columns $\big(\mathbf f_{\text{int}}(\mathbf u+h\mathbf e_j)-\mathbf f_{\text{int}}(\mathbf u-h\mathbf e_j)\big)/2h$
+    with $\mathbf K_T$. On a distorted mesh with 10–50 % strains the relative error is $2.6\times10^{-10}$
+    (<a href="#tests">test 1</a>). A wrong sign or a missing term shows up as $10^{-2}$–$10^{0}$, long before you would
+    notice it in the Newton iteration counts.</div>
+
+  <h2 id="newton">7. The Newton loop</h2>
+  <p>Linearise the residual around the current iterate and solve for the correction (see
+    <a href="../methods/solving-methods.html#newton">Newton–Raphson in one picture</a>):</p>
+  <div class="eqbox">$$\mathbf K_T(\mathbf u_k)\,\Delta\mathbf u=\mathbf R(\mathbf u_k),\qquad \mathbf u_{k+1}=\mathbf u_k+\eta\,\Delta\mathbf u
+    \quad(\eta=1\text{ unless line search}).$$</div>
+  <p>Two convergence criteria, <b>both</b> required:</p>
+  <div class="eqbox">$$\|\mathbf R_k\|\le\varepsilon_R\max\big(\|\mathbf f_{\text{ext}}\|,\|\mathbf f_{\text{reactions}}\|\big),\qquad
+    \big|\Delta\mathbf u_k\cdot\mathbf K_T\Delta\mathbf u_k\big|\le\varepsilon_E\,\big|\Delta\mathbf u_0\cdot\mathbf K_T\Delta\mathbf u_0\big|,$$</div>
+  <p>with $\varepsilon_R=10^{-10}$, $\varepsilon_E=10^{-20}$ (the energy norm is quadratic in the error). The residual is also
+    accepted once it reaches the <b>round-off floor</b> of $\mathbf f_{\text{int}}$, about $50\,\epsilon_{\text{mach}}(\mu+\lambda)\|A\nabla N\|$:
+    $\mathbf P$ is computed from $O(1)$ terms like $\mathbf F-\mathbf F^{-T}$, so its absolute error does not shrink with the load,
+    and asking for more makes Newton spin forever on tiny loads. Prescribed displacements are applied as an
+    <em>increment</em> in the first iteration ($\mathbf K_{ff}\Delta\mathbf u_f=\mathbf R_f-\mathbf K_{fb}\Delta\mathbf u_b$), which is
+    all displacement control needs.</p>
+  <pre><code>for k in range(maxit + 1):
+    fint = model.internal_force(u)
+    R = f_ext - fint
+    r = np.linalg.norm(R[free])
+    ref = max(np.linalg.norm(f_ext[free]), np.linalg.norm(fint[fixed]), 1e-30)
+    prescribed = k == 0 and np.any(du_b != 0)
+    if not prescribed and (r &lt;= model.force_floor or
+                           (r &lt;= tol_r * ref and (k == 0 or hist_e[-1] &lt;= tol_e * e0))):
+        return u, dict(converged=True, iters=k, ...)
+    if lu is None or not modified:                 # modified Newton keeps the first tangent
+        K = model.tangent(u)
+        Kff, Kfb = _split(K, free, fixed)
+        lu = spla.splu(Kff)
+    rhs = R[free] - (Kfb @ du_b if prescribed else 0.0)
+    du = np.zeros_like(u); du[free] = lu.solve(rhs)
+    if prescribed:
+        du[fixed] = du_b
+    e = abs(du[free] @ rhs)                        # energy norm of the correction
+    eta = line_search(...) if use_line_search and not prescribed else 1.0
+    u = u + eta * du</code></pre>
+
+  <h2 id="global">8. Load stepping, line search, arc-length</h2>
+  <p>Newton converges quadratically only <em>near</em> the solution. Three standard tools get it there:</p>
+  <ul>
+    <li><b>Load stepping.</b> Apply $\mathbf f_{\text{ext}}=\alpha\,\hat{\mathbf f}$ in increments, starting each step from the
+      previous converged state. The cantilever uses 32 steps of $\Delta\alpha=0.25$ with 4–6 iterations each.</li>
+    <li><b>Backtracking line search.</b> Try $\eta=1,\tfrac12,\tfrac14,\dots$ and accept the first step that is admissible
+      ($\det\mathbf F>0$ in every element) and decreases a merit function. For hyperelasticity with dead loads the natural merit
+      is the potential energy, with the Armijo condition</li>
+  </ul>
+  <div class="eqbox">$$\Pi(\mathbf u_k+\eta\Delta\mathbf u)\le\Pi(\mathbf u_k)-c\,\eta\,\Delta\mathbf u\cdot\mathbf R_k,\qquad c=10^{-4},$$</div>
+  <p>(valid when $\Delta\mathbf u\cdot\mathbf R_k&gt;0$, i.e. $\Delta\mathbf u$ is a descent direction; otherwise the code falls back to
+    requiring $\|\mathbf R\|$ to decrease).</p>
+  <ul>
+    <li><b>Displacement control.</b> Prescribe the deflection of a point and read the load as a reaction. Passes load
+      maxima (limit points) but not snap-<em>back</em>, where the controlled displacement itself reverses.</li>
+    <li><b>Arc-length (Riks/Crisfield).</b> Treat the load factor $\lambda$ as an unknown and add one constraint that fixes
+      the length of each step in displacement space. Implemented here in Crisfield's cylindrical form:</li>
+  </ul>
+  <div class="eqbox">$$\mathbf f_{\text{int}}(\mathbf u)=\lambda\hat{\mathbf f},\qquad \|\Delta\mathbf u\|^2=\Delta s^2 .$$
+    $$\mathbf K_T\,\delta\mathbf u_R=\mathbf R,\quad \mathbf K_T\,\delta\mathbf u_F=\hat{\mathbf f},\quad
+    \delta\mathbf u=\delta\mathbf u_R+\delta\lambda\,\delta\mathbf u_F,\quad
+    \|\Delta\mathbf u+\delta\mathbf u\|^2=\Delta s^2\ \Rightarrow\ a\,\delta\lambda^2+b\,\delta\lambda+c=0,$$</div>
+  <p>with $a=\delta\mathbf u_F\cdot\delta\mathbf u_F$, $b=2\,\delta\mathbf u_F\cdot(\Delta\mathbf u+\delta\mathbf u_R)$,
+    $c=\|\Delta\mathbf u+\delta\mathbf u_R\|^2-\Delta s^2$. Of the two roots, take the one whose new increment points most along
+    the previous one (this is what lets the path turn around a limit point); the sign of the predictor follows the previous
+    increment for the same reason. $\Delta s$ adapts to the iteration count; if the quadratic has no real root, halve $\Delta s$.</p>
+  <pre><code>duR, duF = lu.solve(R), lu.solve(fh)               # same factorised tangent, two right-hand sides
+a = duF @ duF
+b = 2 * duF @ (Du + duR)
+c = (Du + duR) @ (Du + duR) - ds**2
+disc = b * b - 4 * a * c                           # &lt; 0: no real root -> cut ds and retry
+roots = [(-b + s * np.sqrt(disc)) / (2 * a) for s in (1, -1)]
+dl = max(roots, key=lambda q: (Du + duR + q * duF) @ Du)   # stay on course
+Du = Du + duR + dl * duF
+Dlam += dl</code></pre>
+
+  <h2 id="results">9. Results</h2>
+  <h3>Large deflection of the cantilever</h3>
+  <figure>
+    <img src="../assets/img/projects/nlfem_deformed.png" alt="Deformed cantilever meshes at four load levels and shapes of a snapping arch" style="width:100%">
+    <figcaption>(a) Undeformed (grey) and deformed meshes at $\alpha=1,2,4,8$ (80×8×2 = 1280 triangles, 1440 free dofs);
+      the $\alpha=8$ state is coloured by the axial Green–Lagrange strain $E_{XX}$ — tension on top, compression underneath,
+      about ±15 % at the root. (b) The arch at the start, at the limit point, at the load minimum, and after
+      snap-through (half model mirrored about the symmetry plane).</figcaption>
+  </figure>
+  <figure class="gif">
+    <img src="../assets/img/projects/nlfem_bending.gif" alt="Animation: the strip bends as the end load increases" loading="lazy">
+    <figcaption>Load stepping from $\alpha=0$ to 8. The linear prediction of the tip deflection (in the title) grows without
+      bound; the real deflection saturates below $L$.</figcaption>
+  </figure>
+  <figure>
+    <img src="../assets/img/projects/nlfem_load_curve.png" alt="Load-deflection curves of the cantilever and the arch" style="width:100%">
+    <figcaption>(a) Tip deflection and shortening vs load: nonlinear FEM against the inextensible elastica
+      ($\theta''+\alpha\cos\theta=0$, solved by continuation with <code>scipy.integrate.solve_bvp</code>) and the linear FEM
+      prediction on the same mesh. (b) The arch: arc-length (line), displacement control (circles) and load control
+      (squares), which stops at the limit point.</figcaption>
+  </figure>
+  <table class="num">
+    <thead><tr><th>$\alpha=PL^2/EI$</th><th>$w/L$ nonlinear FEM</th><th>$w/L$ elastica</th><th>$w/L$ linear FEM</th><th>$u/L$ FEM</th><th>$u/L$ elastica</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>0.2947</td><td>0.3017</td><td>0.3232</td><td>0.0531</td><td>0.0564</td></tr>
+      <tr><td>2</td><td>0.4873</td><td>0.4935</td><td>0.6463</td><td>0.1538</td><td>0.1606</td></tr>
+      <tr><td>4</td><td>0.6701</td><td>0.6700</td><td>1.2926</td><td>0.3214</td><td>0.3289</td></tr>
+      <tr><td>8</td><td>0.7939</td><td>0.7850</td><td>2.5853</td><td>0.5002</td><td>0.5048</td></tr>
+    </tbody>
+  </table>
+  <p>The FEM deflections agree with the elastica to within 2.5 % (the shortening, a small number at $\alpha=1$, to within
+    6 %). The remaining differences have known causes: linear triangles are slightly too
+    stiff in bending (the linear FEM gives $0.323$ instead of beam theory's $1/3$ at $\alpha=1$), and at $\alpha=8$ the root
+    strains reach ±15 %, so the strip is no longer the inextensible beam the elastica assumes. The linear prediction is
+    wrong by a factor of 3 at $\alpha=8$.</p>
+
+  <h3>Newton convergence: full vs modified</h3>
+  <p>One load increment $\alpha=2.00\to2.05$ on the cantilever, residual normalised by $\|\mathbf f_{\text{ext}}\|$:</p>
+  <table class="num">
+    <thead><tr><th>iteration $k$</th><th>full Newton $\|\mathbf R_k\|$</th><th>energy norm $|\Delta\mathbf u\cdot\mathbf R|$</th><th>$q_k=\|\mathbf R_k\|/\|\mathbf R_{k-1}\|^2$</th><th>modified Newton $\|\mathbf R_k\|$</th></tr></thead>
+    <tbody>
+      <tr><td>0</td><td>2.439e-02</td><td>3.327e-03</td><td>—</td><td>2.439e-02</td></tr>
+      <tr><td>1</td><td>2.687e-01</td><td>1.124e-04</td><td>452</td><td>2.687e-01</td></tr>
+      <tr><td>2</td><td>3.126e-05</td><td>1.509e-09</td><td>4.3e-04</td><td>4.349e-02</td></tr>
+      <tr><td>3</td><td>1.350e-07</td><td>2.750e-17</td><td>138</td><td>4.412e-02</td></tr>
+      <tr><td>4</td><td class="floor">2.0e-11 (round-off)</td><td>converged</td><td class="floor">—</td><td>1.280e-02</td></tr>
+      <tr><td>5–30</td><td class="txt">—</td><td>—</td><td>—</td><td class="txt">falls by a factor ≈ 0.47 per iteration; converged at $k=30$</td></tr>
+    </tbody>
+  </table>
+  <p>The first iteration <em>increases</em> the residual: the linearised step rotates the strip's end along a straight line,
+    which stretches it. From then on full Newton squares the error each step (the ratio $q_k$ stays bounded, the energy norm
+    drops $10^{-4}\to10^{-9}\to10^{-17}$) and converges in 4 iterations. Modified Newton reuses the tangent of the first
+    iteration: each iteration is cheaper (no new factorisation) but the convergence is only linear, with a constant
+    contraction factor (0.47), and it needs 30 iterations — and for a bigger increment ($\alpha=2.0\to2.2$) it wanders for 22
+    iterations and then inverts an element, while full Newton converges in 5.</p>
+  <figure>
+    <img src="../assets/img/projects/nlfem_newton.png" alt="Residual vs iteration for full and modified Newton, and for a hard step with and without line search" style="width:100%">
+    <figcaption>(b) Quadratic vs linear convergence for the same increment. (c) The whole load $\alpha=8$ applied in one step
+      from the undeformed state: plain Newton's first correction (the linear solution, tip deflection $2.6L$) turns elements
+      inside out ($\det\mathbf F\le0$) and the iteration dies at once. With backtracking line search
+      ($\eta=\tfrac1{16},1,\tfrac12,1,\tfrac14,\dots$) Newton converges in 17 iterations to the same tip deflection as 32 load
+      steps ($w/L=0.79392$ both ways — a hyperelastic solution does not depend on the loading path).</figcaption>
+  </figure>
+
+  <h3>Snap-through of the arch</h3>
+  <table class="num">
+    <thead><tr><th>method</th><th>result</th></tr></thead>
+    <tbody>
+      <tr><td class="txt">load control (Δλ = 0.002)</td><td class="txt">converges up to λ = 0.028; at λ = 0.030 &gt; λ<sub>max</sub> Newton fails (inverted element) — there is no nearby equilibrium</td></tr>
+      <tr><td class="txt">displacement control (Δw = 0.1)</td><td class="txt">17 steps, 4 Newton iterations each, peak reaction 0.0320 on the far branch</td></tr>
+      <tr><td class="txt">arc-length, cylindrical</td><td class="txt">112 steps, 3–4 iterations each, 1–2 s; limit point λ<sub>max</sub> = 0.02841 at w = 0.390, load minimum 0.01021 at w = 1.295</td></tr>
+    </tbody>
+  </table>
+  <p>Displacement control works here because the crown deflection increases monotonically along the path. When it does not
+    (snap-back), only a path-following method such as arc-length can continue. Under a real dead load the arch would jump
+    dynamically from the limit point to the far branch at the same load.</p>
+
+  <h2 id="tests">10. Tests</h2>
+  <p><code>python -m tests.test_nlfem</code> runs five checks in about half a second (40×4×2 cantilever and small distorted meshes):</p>
+  <table class="tests">
+    <thead><tr><th>Test</th><th>What it checks</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>1 · FD tangent</td><td>$\mathbf K_T$ vs central differences of $\mathbf f_{\text{int}}$ at a random 10–50 % strain state on a perturbed mesh</td><td>max rel. error 2.6e-10; asymmetry 1.5e-16 <span class="pass">pass</span></td></tr>
+      <tr><td>2 · patch test</td><td>boundary displacement $(\mathbf F_0-\mathbf I)\mathbf X$ with stretch, shear and rotation ($J=1.13$) on a distorted mesh: every element must get $\mathbf F=\mathbf F_0$</td><td>nodal error 2.2e-16, $|\mathbf F-\mathbf F_0|$ 1.8e-15 <span class="pass">pass</span></td></tr>
+      <tr><td>3 · small-strain limit</td><td>tiny load vs an independent linear-elastic $B^TDB$ code with the same $E,\nu$</td><td>rel. difference 1.57e-4 at $\alpha=10^{-3}$, 1.57e-5 at $10^{-4}$ (∝ load) <span class="pass">pass</span></td></tr>
+      <tr><td>4 · quadratic convergence</td><td>$\|\mathbf R_{k+1}\|/\|\mathbf R_k\|^2$ bounded for full Newton; unbounded for modified Newton</td><td>full: $q=123$; modified: $q$ grows 974 → 9.1e8, contraction 0.44 <span class="pass">pass</span></td></tr>
+      <tr><td>5 · frame indifference</td><td>rotate a deformed state rigidly by 0.3, 1.7, π rad</td><td>rel. change of $W$ 6.2e-15; $\mathbf f_{\text{int}}$ rotates with $\mathbf Q$ to 4.7e-13 <span class="pass">pass</span></td></tr>
+    </tbody>
+  </table>
+  <div class="callout idea"><b>Why the small-strain difference is the right size.</b> A relative difference of exactly
+    1.57e-4 at $\alpha=10^{-3}$ and 1.57e-5 at $10^{-4}$ is not a tolerance but physics: the geometric nonlinearity is
+    proportional to the rotation, i.e. to the load. A bug in the material constants would give a <em>constant</em> difference.</div>
+
+  <h2 id="run">11. Run the code</h2>
+  <pre><code>python -m solvers.run_nlfem     # ~10 s: all four figures and the GIF, prints the tables above
+python -m tests.test_nlfem      # ~0.5 s: the five checks</code></pre>
+  <table>
+    <tr><th>File</th><th>What it contains</th></tr>
+    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/nlfem.py"><code>solvers/nlfem.py</code></a></td><td>meshes (strip, arch), $W$, $\mathbf P$, $\mathbb A$, the <code>NeoHookeanModel</code> (energy, $\mathbf f_{\text{int}}$, $\mathbf K_T$), independent linear elasticity, Newton with line search, load stepping, arc-length</td></tr>
+    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/run_nlfem.py"><code>solvers/run_nlfem.py</code></a></td><td>the cantilever, the elastica reference, the convergence and line-search studies, the arch, all figures</td></tr>
+    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/tests/test_nlfem.py"><code>tests/test_nlfem.py</code></a></td><td>the five tests above (plain asserts, no pytest)</td></tr>
+  </table>
+
+  <h2 id="exercises">12. Exercises</h2>
+  <ol class="ex">
+    <li><b>Follower load.</b> Make the end load a pressure that stays normal to the deformed end face. The external force now
+      depends on $\mathbf u$: derive the extra "load stiffness" and see that $\mathbf K_T$ becomes unsymmetric. What happens to the
+      convergence rate if you leave that term out?</li>
+    <li><b>St Venant–Kirchhoff.</b> Replace $W$ by $\tfrac{\lambda}{2}(\operatorname{tr}\mathbf E)^2+\mu\,\mathbf E:\mathbf E$. Compress
+      a block by 60 %: why does the response soften and turn back, and why can elements invert without the energy noticing?</li>
+    <li><b>Finite-difference tangent.</b> Assemble $\mathbf K_T$ from FD columns of $\mathbf f_{\text{int}}$ instead. Compare cost
+      and convergence for $h=10^{-4},10^{-6},10^{-10}$.</li>
+    <li><b>Volumetric locking.</b> Set $\nu=0.49$, then 0.499. Compare the cantilever deflection with the elastica; then implement
+      an F-bar or mixed $u$–$p$ element and repeat.</li>
+    <li><b>Break the symmetry.</b> Model the full arch with a tiny asymmetric imperfection. Does an asymmetric bifurcation occur
+      before the symmetric limit point? (Watch the sign of $\det\mathbf K_T$ and the number of negative pivots.)</li>
+    <li><b>Plasticity.</b> Swap hyperelasticity for small-strain $J_2$ plasticity with a radial return. The consistent
+      <em>algorithmic</em> tangent is the analogue of $\mathbb A$; using the elastic or the continuum tangent instead costs
+      quadratic convergence — measure it with the test-4 ratio.</li>
+  </ol>
+
+  <div class="callout"><b>Related pages.</b> <a href="../methods/solving-methods.html">Nonlinear solvers &amp; coupling</a> (Newton,
+    line search, arc-length theory) · <a href="../methods/fem.html">Finite element method</a> (shape functions, $J^{-T}$,
+    assembly) · <a href="../modelling/choosing-equations.html">Choosing the equations</a> (when small strain stops being
+    good enough) · next: <a href="coupled-fracture.html">Project 5, coupled phase-field fracture</a>.</div>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* ---------- missing-figure placeholders ---------- */
+(function () {
+  function mark(img) {
+    if (img.dataset.missing) return;
+    img.dataset.missing = "1";
+    const d = document.createElement("div");
+    d.className = "fig-missing";
+    d.textContent = "Figure not generated yet (" + img.getAttribute("src").split("/").pop() + ") — run  python -m solvers.run_nlfem";
+    img.replaceWith(d);
+  }
+  document.querySelectorAll("figure img").forEach(function (img) {
+    if (img.complete && img.naturalWidth === 0) mark(img);
+    else img.addEventListener("error", function () { mark(img); });
+  });
+})();
+</script>
+</body>
+</html>

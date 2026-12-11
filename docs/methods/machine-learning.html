@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Machine Learning in Simulation — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .readout.pre { white-space: pre-wrap; }
+  .controls select { font: inherit; font-size: .86rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .used { margin: .4em 0 1em; font-size: .9rem; color: var(--ink-soft); }
+  .used b { margin-right: 6px; }
+  .pc { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 1em 0; }
+  .pc .card { padding: 12px 16px; }
+  .pc h4 { margin: 0 0 .3em; font-size: 1rem; }
+  .pc ul { margin: 0; padding-left: 18px; }
+  .pc .plus h4 { color: #2e9a4f; } .pc .minus h4 { color: #c4532f; }
+  @media (max-width: 700px) { .pc { grid-template-columns: 1fr; } }
+  .sw { font-size: .9rem; color: var(--ink-soft); }
+  .sw b { color: var(--ink); }
+  .links { font-size: .9rem; }
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; margin: .8em 0; }
+  figure svg { width: 100%; height: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  details.q { margin: .5em 0; }
+  details.q > summary { cursor: pointer; font-weight: 600; }
+</style>
+</head>
+<body data-root="../" data-page="ml">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-elec)">Methods · Machine learning in simulation</div>
+  <h1>Machine learning in simulation</h1>
+  <p class="lede">Machine learning enters simulation in four places: it can replace an expensive <em>model</em> (an
+    interatomic potential trained on DFT), replace the <em>solver</em> (a network that satisfies the PDE), replace the
+    whole <em>input→output map</em> (a surrogate or neural operator trained on simulations), or <em>speed up</em> a
+    classical solver without replacing it. All four trade guarantees for speed. This page shows how each works, runs small
+    versions live in your browser, and is explicit about where they fail — because a fast wrong answer is worse than a
+    slow right one.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#mlip">ML interatomic potentials</a></li>
+    <li><a href="#pinn">Physics-informed neural networks</a></li>
+    <li><a href="#operators">Neural operators &amp; surrogates</a></li>
+    <li><a href="#acceleration">Learned solver acceleration</a></li>
+    <li><a href="#when-not">When not to use ML &amp; data quality</a></li>
+    <li><a href="#compare">Comparison table</a></li>
+    <li><a href="#check">Check yourself</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="mlip">1. Machine-learned interatomic potentials (MLIPs)</h2>
+  <p><b>The idea.</b> DFT gives accurate energies and forces but costs $O(N^3)$ and limits MD to a few hundred atoms and
+    picoseconds. Classical potentials (EAM, Tersoff) are fast but have fixed functional forms that miss chemistry. An MLIP
+    keeps the speed of a classical potential but learns its form from DFT data: the energy is written as a sum of atomic
+    contributions, each a flexible function of the atom's local environment within a cutoff radius. Trained on thousands of
+    DFT energies and forces, it reaches near-DFT accuracy at a cost that scales linearly with the number of atoms.</p>
+
+  <figure>
+    <svg viewBox="0 0 980 248" role="img" aria-label="MLIP pipeline: DFT data, descriptors, model, MD, and an active-learning loop back to DFT">
+      <defs><marker id="ml-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d2330"/></marker></defs>
+      <g font-family="Segoe UI, system-ui, sans-serif" text-anchor="middle">
+        <rect x="10" y="30" width="170" height="90" rx="10" fill="#7b4bc4"/>
+        <text x="95" y="56" fill="#fff" font-weight="700" font-size="14">DFT reference data</text>
+        <text x="95" y="78" fill="#fff" font-size="12">E, Fᵢ, σ for 10³–10⁵</text>
+        <text x="95" y="96" fill="#fff" font-size="12">diverse configurations</text>
+        <rect x="210" y="30" width="170" height="90" rx="10" fill="#5a5fb8"/>
+        <text x="295" y="56" fill="#fff" font-weight="700" font-size="14">Descriptors</text>
+        <text x="295" y="78" fill="#fff" font-size="12">ACSF · SOAP · ACE</text>
+        <text x="295" y="96" fill="#fff" font-size="12">or learned (message passing)</text>
+        <rect x="410" y="30" width="170" height="90" rx="10" fill="#2f6db5"/>
+        <text x="495" y="56" fill="#fff" font-weight="700" font-size="14">Model  E = Σᵢ εᵢ</text>
+        <text x="495" y="78" fill="#fff" font-size="12">NN · GP/kernel · linear</text>
+        <text x="495" y="96" fill="#fff" font-size="12">Fᵢ = −∂E/∂rᵢ (exact)</text>
+        <rect x="610" y="30" width="170" height="90" rx="10" fill="#2e9a4f"/>
+        <text x="695" y="56" fill="#fff" font-weight="700" font-size="14">MD / MC</text>
+        <text x="695" y="78" fill="#fff" font-size="12">10⁴–10⁷ atoms, ns</text>
+        <text x="695" y="96" fill="#fff" font-size="12">uncertainty monitored</text>
+        <rect x="810" y="30" width="160" height="90" rx="10" fill="#d9822b"/>
+        <text x="890" y="56" fill="#fff" font-weight="700" font-size="14">Properties</text>
+        <text x="890" y="78" fill="#fff" font-size="12">D(T), phonons, Cᵢⱼ,</text>
+        <text x="890" y="96" fill="#fff" font-size="12">melting, defects</text>
+        <g stroke="#1d2330" stroke-width="1.8" fill="none">
+          <path d="M180 75 H206" marker-end="url(#ml-a)"/><path d="M380 75 H406" marker-end="url(#ml-a)"/>
+          <path d="M580 75 H606" marker-end="url(#ml-a)"/><path d="M780 75 H806" marker-end="url(#ml-a)"/>
+          <path d="M695 120 C 695 200, 95 200, 95 124" stroke="#c4532f" stroke-dasharray="6 4" marker-end="url(#ml-a)"/>
+        </g>
+        <text x="400" y="212" font-size="12.5" fill="#c4532f" font-weight="700">active learning: configurations with high model uncertainty → new DFT calculations → retrain</text>
+        <text x="490" y="236" font-size="12" fill="#4b5468">symmetry (translation, rotation, permutation of like atoms) is built into the descriptor or the network, not learned</text>
+      </g>
+    </svg>
+    <figcaption>The MLIP workflow. Locality ($E=\sum_i\varepsilon_i$ with a cutoff) makes the cost linear in $N$; computing forces
+      as exact derivatives of the energy makes the potential conservative, so NVE dynamics conserve energy.</figcaption>
+  </figure>
+
+  <ol class="steps">
+    <li><strong>Generate reference data</strong> — DFT energies $E$, forces $\mathbf F_i$ and stresses on configurations
+      that cover what the simulation will visit: MD snapshots at several temperatures, strained cells, vacancies,
+      surfaces, the liquid, short contacts. One consistent functional and set of convergence parameters for all of it.</li>
+    <li><strong>Describe each atom's neighbourhood</strong> — invariant descriptors within a cutoff $r_c$, e.g. a
+      Behler–Parrinello radial symmetry function
+      $$G_i^{\text{rad}}=\sum_{j\ne i}e^{-\eta(r_{ij}-r_s)^2}f_c(r_{ij}),\qquad f_c(r)=\tfrac12\big[\cos(\pi r/r_c)+1\big]\ (r\lt r_c),$$
+      plus angular terms; or SOAP (smooth overlap of atomic positions), ACE (atomic cluster expansion), or equivariant
+      message-passing networks (NequIP, MACE) that learn the representation.</li>
+    <li><strong>Choose the model</strong> — $E=\sum_i\varepsilon(\mathbf q_i)$ with $\varepsilon$ a neural network
+      (Behler–Parrinello NN, DeePMD), a kernel regression (GAP: $\varepsilon(\mathbf q)=\sum_s\alpha_sK(\mathbf q,\mathbf q_s)$),
+      a linear expansion (SNAP, MTP, linear ACE) or a graph network (MACE, NequIP, Allegro).</li>
+    <li><strong>Train on energies and forces</strong>
+      $$\mathcal L=\sum_{\text{configs}}\Big[w_E\Big(\frac{E-E^{\text{DFT}}}{N_{\text{at}}}\Big)^2+\frac{w_F}{3N_{\text{at}}}\sum_i\big|\mathbf F_i^{\text{DFT}}+\nabla_{\mathbf r_i}E\big|^2+w_\sigma\|\boldsymbol\sigma-\boldsymbol\sigma^{\text{DFT}}\|^2\Big].$$
+      Forces give $3N$ data per configuration and pin down the shape of the energy surface.</li>
+    <li><strong>Validate and close the loop</strong> — test-set errors (typ. 1–5 meV/atom, 30–100 meV/Å) are necessary but
+      not sufficient: check phonons, elastic constants, defect and surface energies, melting point against DFT/experiment.
+      Run MD with an uncertainty monitor (committee disagreement, GP variance, extrapolation grade); add flagged
+      configurations to the DFT set and retrain (active learning).</li>
+  </ol>
+
+  <div class="widget" id="mlip-w">
+    <p class="widget-title">Fitting a dimer energy curve — and the danger of extrapolation</p>
+    <p class="widget-sub">The "DFT" truth is a Morse curve. A Gaussian-process potential (the kernel idea behind GAP) is
+      trained on a few energies sampled near equilibrium, as a short MD run would provide. The shaded band is ±2σ of the
+      model's own uncertainty. <b>Look at short distances</b>: no data, so the model falls back to its prior and loses the
+      repulsive wall — in MD atoms could fuse. <b>Press "active learning"</b> to add the configuration where the model is
+      most uncertain, as an on-the-fly MLIP would.</p>
+    <canvas id="mlip-canvas" class="light"></canvas>
+    <div class="controls">
+      <button class="btn primary" id="mlip-al">Active learning: add most uncertain r</button>
+      <button class="btn" id="mlip-rand">Add random r in [0.9, 2.2]</button>
+      <button class="btn" id="mlip-reset">Reset</button>
+      <label><input type="checkbox" id="mlip-force"> show forces −dE/dr</label>
+    </div>
+    <div class="readout pre" id="mlip-readout"></div>
+  </div>
+
+  <p class="used"><b>Used at</b><span class="tag atom">Atomistic</span><span class="tag elec">Electronic</span>
+    — MD and MC with near-DFT accuracy; trained on electronic-structure data; increasingly "universal" pre-trained
+    potentials covering most of the periodic table.</p>
+  <div class="pc">
+    <div class="card plus"><h4>Strengths</h4><ul><li>Near-DFT accuracy at 10³–10⁶× lower cost, linear scaling</li>
+      <li>Reactive chemistry, phase transitions, defects without a hand-made functional form</li>
+      <li>Systematically improvable with more data; uncertainty estimates possible</li></ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul><li>Only as good as the DFT functional and the training coverage</li>
+      <li>Extrapolates badly and silently (unless uncertainty is monitored)</li><li>Short cutoff misses long-range
+      electrostatics and dispersion unless added explicitly; 10–1000× slower than EAM</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> Low test error on correlated MD frames (train and test snapshots from the
+    same trajectory) gives false confidence. No data at short distances or high temperature: the potential has holes and
+    the simulation collapses or, worse, produces plausible nonsense. Mixing DFT data computed with different functionals,
+    pseudopotentials or k-point settings. Trusting a universal pre-trained model for a property it was never tested on —
+    fine-tune and validate.</div>
+  <p class="sw"><b>Typical software:</b> MACE · NequIP / Allegro · DeePMD-kit · n2p2 · QUIP/GAP · FitSNAP · MLIP (MTP) ·
+    pacemaker (ACE) · LAMMPS and ASE interfaces · pre-trained: MACE-MP-0, CHGNet, M3GNet.</p>
+  <p class="links">Links: <a href="../levels/atomistic.html">atomistic level (MD/MC)</a> ·
+    <a href="../levels/electronic.html">DFT (where the data come from)</a> ·
+    <a href="multiscale-coupling.html#hierarchical">potentials in a hierarchical chain</a></p>
+
+  <!-- ===================================================================== -->
+  <h2 id="pinn">2. Physics-informed neural networks (PINNs)</h2>
+  <p><b>The idea.</b> Represent the unknown field by a neural network $u_\theta(\mathbf x,t)$ and train it so that the PDE
+    residual, the boundary conditions and any measurements are all small at a set of sample ("collocation") points. No
+    mesh is needed; derivatives of the network come from automatic differentiation. The appeal is flexibility: the same
+    loss can include sparse, noisy data and unknown coefficients, which makes PINNs attractive for <em>inverse</em>
+    problems. For plain forward problems they are usually much slower and less accurate than FEM or FVM.</p>
+
+  <ol class="steps">
+    <li><strong>Network ansatz</strong> — e.g. a multilayer perceptron with smooth activations (tanh, sin):
+      $u_\theta(x)=W_2\tanh(W_1x+b_1)+b_2$; smoothness is needed because the loss contains second derivatives.</li>
+    <li><strong>PDE residual by automatic differentiation</strong> — for $\mathcal N[u]=f$, compute
+      $r_\theta(\mathbf x)=\mathcal N[u_\theta](\mathbf x)-f(\mathbf x)$ exactly (no truncation error) at collocation points
+      $\{\mathbf x_i\}$.</li>
+    <li><strong>Composite loss</strong>
+      $$\mathcal L(\theta)=\frac1{N_r}\sum_{i}r_\theta(\mathbf x_i)^2+\lambda_b\frac1{N_b}\sum_{j}\big(\mathcal B[u_\theta](\mathbf x_j)-g_j\big)^2+\lambda_d\frac1{N_d}\sum_k\big(u_\theta(\mathbf x_k)-u_k^{\text{obs}}\big)^2 .$$
+      The weights $\lambda$ balance terms of different size and units; choosing them is the hardest practical issue.</li>
+    <li><strong>Optimise</strong> — Adam for a few thousand steps, often followed by L-BFGS; resample collocation points
+      (or add them where the residual is large).</li>
+    <li><strong>Inverse problems</strong> — make unknown physical parameters (a diffusivity $\kappa$, a source strength) extra
+      trainable variables; the data term pins them down. E.g. $\mathcal N[u]=-\kappa u''$ with $\kappa$ learned from a handful of
+      measured $u_k$.</li>
+  </ol>
+
+  <div class="widget" id="pinn-w">
+    <p class="widget-title">A real PINN, trained in your browser</p>
+    <p class="widget-sub">Problem: $u''=-K^2\sin(Kx)$ on $(0,1)$, $u(0)=0$, $u(1)=\sin K$ handled as soft penalties; exact
+      $u=\sin(Kx)$ with $K=k\pi$. Network: one hidden layer of tanh neurons; the second derivative $u_\theta''$ and all
+      gradients are computed analytically (exactly what automatic differentiation would give); optimiser: Adam. The residual is
+      divided by $K^2$ so losses are comparable across $k$. <b>Press Train</b>, then try $k=4$ (spectral bias: high frequencies
+      are learned slowly), few collocation points (residual zero at the points, wrong in between), or a tiny BC weight.</p>
+    <div class="widget-row">
+      <canvas id="pinn-sol" class="light"></canvas>
+      <canvas id="pinn-loss" class="light"></canvas>
+    </div>
+    <div class="controls">
+      <button class="btn primary" id="pinn-run">Train</button>
+      <button class="btn" id="pinn-reset">Reset</button>
+      <label>k <select id="pinn-k"><option value="1">1</option><option value="2">2</option><option value="4">4</option></select></label>
+      <label>neurons <select id="pinn-h"><option>10</option><option selected>20</option><option>40</option></select></label>
+      <label>collocation pts <input type="range" id="pinn-n" min="4" max="64" step="1" value="32"><output id="pinn-n-out"></output></label>
+      <label>BC weight λ_b <input type="range" id="pinn-lam" min="-3" max="2" step="0.5" value="0"><output id="pinn-lam-out"></output></label>
+      <label>learning rate <select id="pinn-lr"><option value="0.003">0.003</option><option value="0.01" selected>0.01</option><option value="0.03">0.03</option></select></label>
+      <label><input type="checkbox" id="pinn-resample"> resample points each step</label>
+    </div>
+    <div class="readout pre" id="pinn-readout"></div>
+  </div>
+
+  <p class="used"><b>Used at</b><span class="tag cont">Continuum</span><span class="tag meso">Mesoscale</span>
+    — inverse problems (identify conductivity, permeability or constitutive parameters from sparse measurements), data
+    assimilation, flow reconstruction from images; research use for forward problems.</p>
+  <div class="pc">
+    <div class="card plus"><h4>Strengths</h4><ul><li>Mesh-free; complex geometry only needs point samples</li>
+      <li>Data and physics in one loss: natural for inverse problems and data assimilation</li>
+      <li>Parametric PINNs give a differentiable solution over a parameter range</li></ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul><li>Typically 10–1000× slower and less accurate (1e-3 relative) than
+      FEM/FVM for forward problems</li><li>No convergence order, no error estimate, no guaranteed conservation</li>
+      <li>Training is a non-convex optimisation that can stall silently</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Known failure modes.</b> <b>Spectral bias</b>: networks fit low frequencies first; sharp
+    fronts, boundary layers and high wavenumbers train very slowly (try $k=4$). <b>Stiff and multiscale problems</b>
+    (reaction–diffusion with fast kinetics, high Péclet advection, Allen–Cahn with thin interfaces) give ill-conditioned
+    losses and trivial solutions. <b>Unbalanced loss terms</b>: the residual wins and boundary conditions are ignored (or
+    vice versa) — try $\lambda_b=0.001$. <b>Causality</b> in time-dependent problems: the network fits late times before
+    early ones. <b>Collocation aliasing</b>: with too few points the residual is small at the points and large in between.
+    Remedies: hard-coded BCs ($u=x(1-x)\,N_\theta(x)$), adaptive weights and sampling, Fourier features, curriculum
+    training, domain decomposition (XPINNs) — or a classical solver.</div>
+  <p class="sw"><b>Typical software:</b> DeepXDE · NVIDIA PhysicsNeMo (formerly Modulus) · PINA · SciANN ·
+    NeuralPDE.jl · plain PyTorch / JAX (autodiff is the only essential ingredient).</p>
+  <p class="links">Links: <a href="fem.html">FEM (the accurate alternative for forward problems)</a> ·
+    <a href="verification.html#convergence">why "convergence order" matters</a> ·
+    <a href="../modelling/parameters-and-data.html">parameters &amp; data</a></p>
+
+  <!-- ===================================================================== -->
+  <h2 id="operators">3. Neural operators &amp; surrogate models</h2>
+  <p><b>The idea.</b> Many design and uncertainty studies run the same simulation hundreds or millions of times with
+    different inputs. A <b>surrogate</b> learns the input→output map from a modest number of simulation runs and then
+    answers in microseconds. Scalar outputs (peak temperature, lifetime) from a few parameters suit Gaussian processes
+    and polynomial chaos; whole fields from whole fields (a conductivity map → a temperature field) need <b>neural
+    operators</b> that learn maps between function spaces.</p>
+
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))">
+    <div class="card"><h3>Gaussian process (kriging)</h3>
+      <p>Prior $f\sim\mathcal{GP}(m,k)$, e.g. $k(\mathbf x,\mathbf x')=\sigma_f^2\exp(-|\mathbf x-\mathbf x'|^2/2\ell^2)$. Given data
+        $\mathbf y$ at $X$:
+        $$\begin{aligned}\mu(\mathbf x)&=\mathbf k_*^T(K+\sigma_n^2I)^{-1}\mathbf y,\\ \sigma^2(\mathbf x)&=k(\mathbf x,\mathbf x)-\mathbf k_*^T(K+\sigma_n^2I)^{-1}\mathbf k_* .\end{aligned}$$
+        Built-in uncertainty; best for &lt;10 inputs and &lt;10⁴ runs.</p></div>
+    <div class="card"><h3>Polynomial chaos (PCE)</h3>
+      <p>$f(\boldsymbol\xi)\approx\sum_{\alpha}c_\alpha\Psi_\alpha(\boldsymbol\xi)$ with polynomials orthogonal under the input
+        distribution (Hermite for Gaussian, Legendre for uniform). Mean $=c_0$, variance $=\sum_{\alpha\ne0}c_\alpha^2\|\Psi_\alpha\|^2$,
+        Sobol sensitivity indices for free.</p></div>
+    <div class="card"><h3>DeepONet</h3>
+      <p>Operator $\mathcal G:a\mapsto u$ approximated as
+        $\mathcal G(a)(\mathbf y)\approx\sum_{k=1}^{p}b_k\big(a(\mathbf x_1),\dots,a(\mathbf x_m)\big)\,t_k(\mathbf y)$:
+        a <em>branch</em> net encodes the input function at sensor points, a <em>trunk</em> net encodes the query location.</p></div>
+    <div class="card"><h3>Fourier neural operator (FNO)</h3>
+      <p>Layers $v_{l+1}=\sigma\big(Wv_l+\mathcal F^{-1}(R_\phi\cdot\mathcal F v_l)\big)$: a learned filter on the lowest Fourier modes
+        plus a pointwise linear map. Global receptive field, roughly resolution-independent; strong on periodic, smooth
+        problems (turbulence statistics, weather, Darcy flow).</p></div>
+  </div>
+
+  <ol class="steps">
+    <li><strong>Define inputs, ranges and outputs</strong> — parameters (or input fields), their bounds or
+      distributions, and the quantities of interest. The surrogate is only valid inside this box.</li>
+    <li><strong>Design of experiments</strong> — space-filling samples (Latin hypercube, Sobol sequences) or adaptive
+      sampling where the surrogate is uncertain or where the optimum might be.</li>
+    <li><strong>Run the simulator</strong> — verified, converged runs (the surrogate learns their discretisation error too).</li>
+    <li><strong>Train and cross-validate</strong> — hold out runs; check error <em>and</em> calibration of the uncertainty
+      (do 95% intervals contain 95% of held-out truths?).</li>
+    <li><strong>Use, then confirm</strong> — optimisation, Monte Carlo uncertainty propagation, inverse problems,
+      real-time digital twins; always re-run the full simulation at the final design point.</li>
+  </ol>
+
+  <div class="widget" id="sur">
+    <p class="widget-title">A Gaussian-process surrogate of an "expensive" heat simulation</p>
+    <p class="widget-sub">The simulator: steady 1-D conduction in a rod with a Gaussian heat source at position $x_0$, $T=0$
+      at the left end and convective cooling with Biot number $Bi$ at the right end; output: peak temperature. Each evaluation
+      is a finite-difference solve. The GP (squared-exponential kernel, length scale by maximum likelihood) sees only the
+      white training points. <b>Increase N</b> and compare random, Latin-hypercube and active (max-variance) sampling. Watch the calibration line too:
+      the GP's ±2σ band is itself a model and is often overconfident.</p>
+    <canvas id="sur-maps" class="light"></canvas>
+    <canvas id="sur-slice" class="light" style="margin-top:10px"></canvas>
+    <div class="controls">
+      <label>training runs N <input type="range" id="sur-n" min="2" max="60" step="1" value="8"><output id="sur-n-out"></output></label>
+      <label>sampling <select id="sur-mode"><option value="lhs">Latin hypercube</option><option value="rand">random</option><option value="active">active (max σ)</option></select></label>
+      <label>slice at log₁₀ Bi <input type="range" id="sur-s" min="-1" max="2" step="0.05" value="0.5"><output id="sur-s-out"></output></label>
+      <label>third map <select id="sur-third"><option value="sd">uncertainty 2σ</option><option value="err">true |error|</option></select></label>
+      <button class="btn" id="sur-new">New samples</button>
+    </div>
+    <div class="readout pre" id="sur-readout"></div>
+  </div>
+
+  <p class="used"><b>Used at</b><span class="tag cont">Continuum</span><span class="tag meso">Mesoscale</span>
+    — design optimisation, uncertainty quantification, calibration, digital twins, replacing RVE solves in
+    <a href="multiscale-coupling.html#concurrent">FE²</a>, weather and climate emulators.</p>
+  <div class="pc">
+    <div class="card plus"><h4>Strengths</h4><ul><li>Microsecond evaluations after training: enables Monte Carlo UQ and optimisation</li>
+      <li>GP/PCE give uncertainty and sensitivities; neural operators handle whole fields</li><li>Differentiable: gradients for design</li></ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul><li>Training data cost (often hundreds to thousands of full runs)</li>
+      <li>Valid only inside the training distribution; curse of dimensionality for many inputs</li>
+      <li>Neural operators need large datasets and give no physics guarantees</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> Optimisers find the surrogate's errors: the "optimum" is often where the
+    surrogate is wrong — confirm with the simulator and refine there. Overconfident uncertainty from mis-specified kernels
+    (stationary kernels on functions with sharp transitions). Training on unconverged simulations. Evaluating a neural
+    operator at a resolution or geometry it never saw and assuming "resolution invariance" means accuracy.</div>
+  <p class="sw"><b>Typical software:</b> scikit-learn GaussianProcessRegressor · GPyTorch · SMT (surrogate modelling
+    toolbox) · UQLab · chaospy · OpenTURNS · Dakota · neuraloperator (FNO) · DeepXDE (DeepONet) · NVIDIA PhysicsNeMo.</p>
+  <p class="links">Links: <a href="multiscale-coupling.html#hierarchical">uncertainty propagation in a multiscale chain</a> ·
+    <a href="fdm.html">the finite-difference "simulator" used here</a></p>
+
+  <!-- ===================================================================== -->
+  <h2 id="acceleration">4. Learned solver acceleration</h2>
+  <p><b>The idea.</b> Instead of replacing the solver, let a network do the part the solver is slow at — guessing — and
+    keep the classical algorithm in charge of the answer. A good initial guess cuts Newton iterations; a learned
+    preconditioner cuts Krylov iterations; a learned coarse-grid correction speeds up multigrid. Because the final solution
+    is still accepted only when the classical residual is below tolerance, accuracy and (with care) convergence remain
+    guaranteed: a bad prediction costs time, not correctness.</p>
+
+  <figure>
+    <svg viewBox="0 0 980 300" role="img" aria-label="Hybrid loop: the network predicts, Newton corrects, a residual check accepts or falls back">
+      <defs><marker id="acc-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d2330"/></marker></defs>
+      <g font-family="Segoe UI, system-ui, sans-serif" text-anchor="middle">
+        <rect x="10" y="40" width="150" height="74" rx="10" fill="#f2f0ea" stroke="#8a92a3"/>
+        <text x="85" y="70" fill="#1d2330" font-weight="700" font-size="14">Inputs</text>
+        <text x="85" y="92" fill="#4b5468" font-size="12">geometry, loads, μ</text>
+        <rect x="200" y="40" width="170" height="74" rx="10" fill="#7b4bc4"/>
+        <text x="285" y="68" fill="#fff" font-weight="700" font-size="14">NN predicts</text>
+        <text x="285" y="90" fill="#fff" font-size="12">u₀ ≈ u*(μ), or M⁻¹ ≈ A⁻¹</text>
+        <rect x="410" y="40" width="190" height="74" rx="10" fill="#4652c9"/>
+        <text x="505" y="68" fill="#fff" font-weight="700" font-size="14">Classical solver corrects</text>
+        <text x="505" y="90" fill="#fff" font-size="12">Newton: J Δu = −R(u);  CG/GMRES</text>
+        <polygon points="720,32 800,77 720,122 640,77" fill="#fff8e1" stroke="#d9822b" stroke-width="2"/>
+        <text x="720" y="72" fill="#1d2330" font-weight="700" font-size="12.5">‖R(u)‖ ≤ tol</text>
+        <text x="720" y="90" fill="#1d2330" font-size="12">in k_max steps?</text>
+        <rect x="840" y="40" width="130" height="74" rx="10" fill="#2e9a4f"/>
+        <text x="905" y="72" fill="#fff" font-weight="700" font-size="14">Accept u</text>
+        <text x="905" y="92" fill="#fff" font-size="12">verified answer</text>
+        <rect x="560" y="190" width="320" height="70" rx="10" fill="#fbefe9" stroke="#c4532f" stroke-width="1.5"/>
+        <text x="720" y="218" fill="#c4532f" font-weight="700" font-size="13.5">Fallback: classical guess / continuation</text>
+        <text x="720" y="240" fill="#4b5468" font-size="12">(zero or previous-step guess, load stepping, line search)</text>
+        <rect x="120" y="190" width="300" height="70" rx="10" fill="#f3eefb" stroke="#7b4bc4" stroke-width="1.5"/>
+        <text x="270" y="218" fill="#7b4bc4" font-weight="700" font-size="13.5">Log the case, add to training data</text>
+        <text x="270" y="240" fill="#4b5468" font-size="12">(the network improves where it failed)</text>
+        <g stroke="#1d2330" stroke-width="1.8" fill="none">
+          <path d="M160 77 H196" marker-end="url(#acc-a)"/><path d="M370 77 H406" marker-end="url(#acc-a)"/>
+          <path d="M600 77 H636" marker-end="url(#acc-a)"/><path d="M800 77 H836" marker-end="url(#acc-a)"/>
+          <path d="M720 122 V186" marker-end="url(#acc-a)"/>
+          <path d="M600 225 C 540 225, 505 170, 505 118" marker-end="url(#acc-a)"/>
+          <path d="M560 250 H424" stroke-dasharray="5 4" marker-end="url(#acc-a)"/>
+          <path d="M270 190 C 270 150, 285 140, 285 118" stroke-dasharray="5 4" marker-end="url(#acc-a)"/>
+        </g>
+        <text x="818" y="68" font-size="11.5" fill="#2e9a4f">yes</text>
+        <text x="740" y="160" font-size="11.5" fill="#c4532f" text-anchor="start">no / diverging</text>
+        <text x="490" y="290" font-size="12" fill="#4b5468">the network only ever changes how fast the loop converges — the acceptance test is the classical residual</text>
+      </g>
+    </svg>
+    <figcaption>A safeguarded hybrid: NN predicts → classical solver corrects → residual check decides. The same pattern
+      holds for learned preconditioners (Krylov methods converge for any SPD preconditioner, only the iteration count changes).</figcaption>
+  </figure>
+
+  <ol class="steps">
+    <li><strong>Learned initial guesses</strong> — a surrogate $\hat u(\mu)$ trained on previous solutions gives Newton a
+      start inside its quadratic convergence basin: $\mathbf u^{(0)}=\hat u(\mu)$, then
+      $J(\mathbf u^{(k)})\Delta\mathbf u=-\mathbf R(\mathbf u^{(k)})$. Iterations saved ∝ log of the initial error reduction.</li>
+    <li><strong>Learned preconditioners</strong> — a network predicts a sparse approximate inverse, incomplete-factor values
+      or AMG parameters (strength threshold, smoother weights, prolongation). Keep it symmetric positive definite for CG, or use
+      flexible GMRES if the preconditioner is nonlinear.</li>
+    <li><strong>Learned coarse-grid corrections</strong> — multigrid with learned prolongation/restriction operators or a
+      learned coarse solve; the smoother still removes high-frequency error, so convergence is retained.</li>
+    <li><strong>Residual-based acceptance</strong> — accept only if $\|\mathbf R(\mathbf u)\|\le\text{tol}$, exactly as without ML;
+      cap iterations and fall back to the classical start (with continuation/line search) when the prediction leads nowhere.</li>
+    <li><strong>Monitor and retrain</strong> — log the iteration counts and fallbacks; they measure the network's usefulness and
+      identify where it needs data.</li>
+  </ol>
+
+  <div class="widget" id="acc">
+    <p class="widget-title">Warm-starting Newton with a (simulated) network prediction</p>
+    <p class="widget-sub">The Bratu problem $u''+\lambda e^{u}=0$, $u(0)=u(1)=0$, 49 interior nodes, Newton with a direct
+      tridiagonal solve. The "network prediction" is the true solution plus a smooth random error of size $\sigma$.
+      <b>Small σ</b>: fewer iterations. <b>Large σ</b>: Newton from the prediction diverges or stalls and the safeguard falls
+      back — or, more subtly, converges to the <em>other</em> (unstable, upper-branch) solution, which also passes the
+      residual check. Because Newton converges quadratically, even a good guess saves only the first few iterations here;
+      the gains are larger for problems that need load stepping or line search from a cold start.</p>
+    <canvas id="acc-canvas" class="light"></canvas>
+    <div class="controls">
+      <label>λ <input type="range" id="acc-l" min="0.5" max="3.45" step="0.05" value="3.2"><output id="acc-l-out"></output></label>
+      <label>prediction error σ <input type="range" id="acc-s" min="0" max="4" step="0.05" value="0.1"><output id="acc-s-out"></output></label>
+      <button class="btn" id="acc-new">New prediction error</button>
+    </div>
+    <div class="readout pre" id="acc-readout"></div>
+  </div>
+
+  <p class="used"><b>Used at</b><span class="tag cont">Continuum</span><span class="tag meso">Mesoscale</span>
+    — repeated nonlinear solves (parameter sweeps, time stepping, optimisation loops), large linear systems in CFD and
+    structural mechanics, phase-field and SCF-like fixed-point loops.</p>
+  <div class="pc">
+    <div class="card plus"><h4>Strengths</h4><ul><li>Keeps the classical accuracy and verification story</li>
+      <li>Failure costs time, not correctness</li><li>Gains grow with problem difficulty and repetition</li></ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul><li>Speed-ups are often modest (2–10×) once training and inference
+      costs are counted</li><li>Integration into HPC solver stacks is work</li><li>A residual check cannot tell which of
+      several valid solutions was found</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> Dropping the residual check "because the network is accurate" turns the
+    method back into an unverified surrogate. A non-SPD learned preconditioner inside CG can break convergence silently.
+    For problems with multiple solutions (buckling, bifurcation, phase transitions), a warm start may select a different
+    branch than continuation from the previous state would — check stability (eigenvalues of the Jacobian) or follow the
+    branch with arc-length methods. Count the full cost: inference, data generation, and retraining.</div>
+  <p class="sw"><b>Typical software:</b> PETSc / petsc4py with PyTorch or JAX models · PyAMG · Firedrake / FEniCS + ML
+    couplings · NVIDIA PhysicsNeMo · Julia SciML (LinearSolve.jl, NonlinearSolve.jl).</p>
+  <p class="links">Links: <a href="solving-methods.html">Newton, line search, arc-length and 27 nonlinear methods</a> ·
+    <a href="verification.html#patch">Jacobian checks</a> · <a href="#operators">surrogates (where the guess comes from)</a></p>
+
+  <!-- ===================================================================== -->
+  <h2 id="when-not">5. When not to use ML — and data quality</h2>
+  <div class="grid grid-3">
+    <div class="card"><h3>Extrapolation</h3><p>Every learned model is an interpolator of its training data. New
+      materials, loads beyond the training range, new geometries or temperatures need either new data or a physics-based
+      model. If you cannot state the training domain, you cannot know when you have left it.</p></div>
+    <div class="card"><h3>Conservation &amp; constraints</h3><p>FVM conserves mass to round-off; a network does not unless
+      conservation, symmetry or positivity is built into its architecture. Small violations accumulate over long time
+      integrations (drift, instability, negative concentrations).</p></div>
+    <div class="card"><h3>Verification</h3><p>Classical solvers have convergence orders, error estimators and
+      <a href="verification.html">MMS tests</a>. Most ML models have only a test-set error on data like the training data.
+      For safety-critical decisions keep a classical check in the loop.</p></div>
+  </div>
+  <p>Also skip ML when the classical solve is already cheap (a 10⁴-DOF linear FEM problem takes milliseconds), when only a
+    handful of runs is needed (training data would cost more than the study), or when interpretability is required
+    (calibrated physical parameters beat a black box for a material card).</p>
+  <div class="callout ok"><b>Data-quality checklist.</b>
+    <ul>
+      <li><b>Consistency</b>: one DFT functional, pseudopotential set and convergence settings; one mesh-convergence level for
+        simulation data. Mixed sources need explicit corrections.</li>
+      <li><b>Coverage</b>: sample what will be visited, including rare but important states (short contacts, high strain,
+        failure). Space-filling designs for surrogates.</li>
+      <li><b>Independence</b>: split train/test by trajectory, composition or geometry, not by random frames from the same run.</li>
+      <li><b>Noise and convergence</b>: know the noise level of the labels (SCF tolerance, mesh error); do not fit below it.</li>
+      <li><b>Units and provenance</b>: record units, code versions and input files for every label (AiiDA, pyiron, MLflow).</li>
+    </ul></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="compare">6. Comparison</h2>
+  <table>
+    <tr><th>Approach</th><th>Replaces</th><th>Training data</th><th>Speed-up</th><th>Guarantees kept</th><th>Main risk</th></tr>
+    <tr><td><a href="#mlip">ML potentials</a></td><td>The energy model (DFT)</td><td>10³–10⁵ DFT configurations</td><td>10³–10⁶× vs DFT</td><td>Energy conservation (forces = −∇E)</td><td>Silent extrapolation</td></tr>
+    <tr><td><a href="#pinn">PINNs</a></td><td>The discretisation + solver</td><td>None (forward) / sparse data (inverse)</td><td>Usually slower than FEM</td><td>Few: no order, no error bound</td><td>Training failure, poor accuracy</td></tr>
+    <tr><td><a href="#operators">Surrogates / operators</a></td><td>The whole input→output map</td><td>10¹–10⁴ simulations</td><td>10³–10⁶× per query</td><td>None outside the data (GP gives uncertainty)</td><td>Optimiser exploits errors</td></tr>
+    <tr><td><a href="#acceleration">Solver acceleration</a></td><td>Initial guess / preconditioner</td><td>Previous solves</td><td>2–10× typical</td><td>All (residual check)</td><td>Wrong solution branch; overhead</td></tr>
+  </table>
+
+  <h2 id="check">7. Check yourself</h2>
+  <div class="callout idea">
+    <details class="q"><summary>Why are MLIP forces computed as −∇E rather than predicted directly by a second network?</summary>
+      <p>Forces derived from one energy are conservative: energy is conserved in NVE MD and the potential is consistent. Directly
+        predicted forces are generally not the gradient of anything, so energy drifts and thermodynamic quantities are ill-defined.</p></details>
+    <details class="q"><summary>Your MLIP has a 2 meV/atom test error but a simulation at 1500 K melts at the wrong temperature. Name two likely causes.</summary>
+      <p>Training data lacking liquid and high-temperature configurations (extrapolation), and test frames correlated with training frames
+        so the test error is optimistic. Also possible: the DFT functional itself mispredicts the melting point.</p></details>
+    <details class="q"><summary>A PINN reaches a loss of 1e-6 with 8 collocation points but the solution is visibly wrong. How?</summary>
+      <p>The residual is only enforced at the 8 points; the network can satisfy it there and oscillate in between (and the BCs may
+        be underweighted). Use more or resampled points and check the error on an independent fine grid.</p></details>
+    <details class="q"><summary>An optimiser on your GP surrogate finds a design 20% better than any training run. What do you do?</summary>
+      <p>Run the full simulation at that design. If it disagrees, add the point to the training set (this is exactly where the
+        surrogate was uncertain or wrong) and repeat — Bayesian optimisation formalises this loop.</p></details>
+    <details class="q"><summary>Why does a learned initial guess not compromise the accuracy of a Newton solver?</summary>
+      <p>Acceptance is decided by the classical residual norm with the same tolerance; the guess only changes how many iterations
+        are needed (or whether a fallback is triggered). It can, however, change <em>which</em> solution is found if several exist.</p></details>
+  </div>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+
+<script>
+/* ---------- shared helpers: plotting and a small Gaussian-process regressor ---------- */
+window.MLKit = (function () {
+  const SUP = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
+  function pow10(e) { return "10" + String(e).split("").map(function (ch) { return SUP[ch] || ch; }).join(""); }
+  function nice(lo, hi, n) {
+    const raw = (hi - lo) / Math.max(1, n), mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+    const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag, out = [];
+    for (let i = Math.ceil(lo / step - 1e-9); i <= Math.floor(hi / step + 1e-9); i++) out.push(i * step);
+    return out;
+  }
+  function fmt(v) { const a = Math.abs(v); if (a === 0) return "0"; if (a >= 1e4 || a < 1e-3) return v.toExponential(0); return String(+v.toPrecision(3)); }
+  function frame(g, b, xr, yr, o) {
+    o = o || {};
+    const ly = !!o.logy;
+    const ty = function (v) { return ly ? Math.log10(v) : v; };
+    const y0 = ty(yr[0]), y1 = ty(yr[1]);
+    const X = function (v) { return b.x + (v - xr[0]) / (xr[1] - xr[0]) * b.w; };
+    const Y = function (v) { return b.y + b.h - (ty(v) - y0) / (y1 - y0) * b.h; };
+    g.save();
+    g.fillStyle = "#fff"; g.fillRect(b.x, b.y, b.w, b.h);
+    g.font = "11px system-ui, sans-serif"; g.lineWidth = 1; g.strokeStyle = "#ebe8e0"; g.fillStyle = "#8a92a3";
+    g.textAlign = "center"; g.textBaseline = "top";
+    nice(xr[0], xr[1], o.nx || 5).forEach(function (v) { const px = X(v); g.beginPath(); g.moveTo(px, b.y); g.lineTo(px, b.y + b.h); g.stroke(); g.fillText(fmt(v), px, b.y + b.h + 4); });
+    g.textAlign = "right"; g.textBaseline = "middle";
+    let yt;
+    if (ly) { yt = []; const a = Math.ceil(y0 - 1e-9), c = Math.floor(y1 + 1e-9), st = Math.max(1, Math.ceil((c - a + 1) / 7)); for (let e = a; e <= c; e += st) yt.push([Math.pow(10, e), pow10(e)]); }
+    else yt = nice(yr[0], yr[1], o.ny || 5).map(function (v) { return [v, fmt(v)]; });
+    yt.forEach(function (t) { const py = Y(t[0]); g.beginPath(); g.moveTo(b.x, py); g.lineTo(b.x + b.w, py); g.stroke(); g.fillText(t[1], b.x - 5, py); });
+    g.strokeStyle = "#b9b4a8"; g.strokeRect(b.x, b.y, b.w, b.h);
+    g.fillStyle = "#4b5468"; g.font = "12px system-ui, sans-serif";
+    if (o.xlabel) { g.textAlign = "center"; g.textBaseline = "top"; g.fillText(o.xlabel, b.x + b.w / 2, b.y + b.h + 19); }
+    if (o.ylabel) { g.save(); g.translate(b.x - (o.ylpad || 40), b.y + b.h / 2); g.rotate(-Math.PI / 2); g.textAlign = "center"; g.textBaseline = "top"; g.fillText(o.ylabel, 0, 0); g.restore(); }
+    if (o.title) { g.textAlign = "left"; g.textBaseline = "bottom"; g.fillStyle = "#1d2330"; g.font = "600 12px system-ui, sans-serif"; g.fillText(o.title, b.x, b.y - 5); }
+    g.restore();
+    const api = {
+      X: X, Y: Y, b: b,
+      clip: function (fn) { g.save(); g.beginPath(); g.rect(b.x, b.y, b.w, b.h); g.clip(); fn(); g.restore(); },
+      line: function (xs, ys, col, w, dash) {
+        api.clip(function () {
+          g.strokeStyle = col; g.lineWidth = w || 2; g.setLineDash(dash || []); g.beginPath();
+          let pen = false;
+          for (let i = 0; i < xs.length; i++) {
+            if (!isFinite(ys[i]) || (ly && ys[i] <= 0)) { pen = false; continue; }
+            const px = X(xs[i]), py = Y(ys[i]);
+            if (pen) g.lineTo(px, py); else { g.moveTo(px, py); pen = true; }
+          }
+          g.stroke(); g.setLineDash([]);
+        });
+      },
+      band: function (xs, lo, hi, col) {
+        api.clip(function () {
+          g.fillStyle = col; g.beginPath();
+          for (let i = 0; i < xs.length; i++) { const px = X(xs[i]), py = Y(hi[i]); if (i) g.lineTo(px, py); else g.moveTo(px, py); }
+          for (let i = xs.length - 1; i >= 0; i--) g.lineTo(X(xs[i]), Y(lo[i]));
+          g.closePath(); g.fill();
+        });
+      },
+      dots: function (xs, ys, col, r) {
+        api.clip(function () {
+          for (let i = 0; i < xs.length; i++) { g.beginPath(); g.arc(X(xs[i]), Y(ys[i]), r || 4, 0, 2 * Math.PI); g.fillStyle = col; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 1.2; g.stroke(); }
+        });
+      },
+    };
+    return api;
+  }
+  function rng(seed) {   // mulberry32
+    let s = seed | 0;
+    return function () {
+      s = (s + 0x6D2B79F5) | 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  /* Gaussian process with squared-exponential kernel, zero prior mean on the (optionally centred) data.
+     Length scale chosen from a list by maximum (profile) likelihood; signal variance by its closed-form optimum. */
+  function gpFit(X, y, lengths, center) {
+    const N = X.length, d = X[0].length;
+    const mu = center ? y.reduce(function (a, b) { return a + b; }, 0) / N : 0;
+    const yc = y.map(function (v) { return v - mu; });
+    let best = null;
+    lengths.forEach(function (ell) {
+      const K = new Float64Array(N * N);
+      for (let i = 0; i < N; i++) for (let j = 0; j <= i; j++) {
+        let r2 = 0; for (let q = 0; q < d; q++) { const t = X[i][q] - X[j][q]; r2 += t * t; }
+        const kv = Math.exp(-r2 / (2 * ell * ell)) + (i === j ? 1e-8 : 0);
+        K[i * N + j] = kv; K[j * N + i] = kv;
+      }
+      const L = new Float64Array(N * N);
+      for (let i = 0; i < N; i++) for (let j = 0; j <= i; j++) {
+        let s = K[i * N + j]; for (let q = 0; q < j; q++) s -= L[i * N + q] * L[j * N + q];
+        if (i === j) { if (s <= 0) { s = 1e-12; } L[i * N + i] = Math.sqrt(s); } else L[i * N + j] = s / L[j * N + j];
+      }
+      const z = new Float64Array(N);
+      for (let i = 0; i < N; i++) { let s = yc[i]; for (let q = 0; q < i; q++) s -= L[i * N + q] * z[q]; z[i] = s / L[i * N + i]; }
+      const alpha = new Float64Array(N);
+      for (let i = N - 1; i >= 0; i--) { let s = z[i]; for (let q = i + 1; q < N; q++) s -= L[q * N + i] * alpha[q]; alpha[i] = s / L[i * N + i]; }
+      let quad = 0, logdet = 0; for (let i = 0; i < N; i++) { quad += z[i] * z[i]; logdet += 2 * Math.log(L[i * N + i]); }
+      const sf2 = Math.max(quad / N, 1e-12);
+      const ll = -0.5 * N * Math.log(sf2) - 0.5 * logdet;
+      if (!best || ll > best.ll) best = { ll: ll, ell: ell, L: L, alpha: alpha, sf2: sf2 };
+    });
+    best.X = X; best.N = N; best.d = d; best.mu = mu;
+    return best;
+  }
+  function gpPredict(m, x) {
+    const N = m.N, kv = new Float64Array(N);
+    let mean = m.mu;
+    for (let i = 0; i < N; i++) {
+      let r2 = 0; for (let q = 0; q < m.d; q++) { const t = x[q] - m.X[i][q]; r2 += t * t; }
+      kv[i] = Math.exp(-r2 / (2 * m.ell * m.ell));
+      mean += kv[i] * m.alpha[i];   // sf2 cancels: alpha was computed with the unit-variance kernel
+    }
+    // variance: sf2 * (1 - v^T v), v = L^{-1} k
+    let vv = 0; const v = new Float64Array(N);
+    for (let i = 0; i < N; i++) { let s = kv[i]; for (let q = 0; q < i; q++) s -= m.L[i * N + q] * v[q]; v[i] = s / m.L[i * N + i]; vv += v[i] * v[i]; }
+    return [mean, Math.sqrt(Math.max(0, m.sf2 * (1 - vv)))];
+  }
+  return { frame: frame, rng: rng, gpFit: gpFit, gpPredict: gpPredict };
+})();
+</script>
+
+<script>
+/* ---------- Widget 1: GP potential for a dimer, extrapolation and active learning ---------- */
+(function () {
+  const cv = document.getElementById("mlip-canvas");
+  if (!cv) return;
+  const W = 760, H = 330;
+  const g = Site.setupCanvas(cv, W, H);
+  const ro = document.getElementById("mlip-readout"), fChk = document.getElementById("mlip-force");
+  const De = 1, a = 2, re = 1.0, RMIN = 0.5, RMAX = 3.0;
+  const E = function (r) { const t = 1 - Math.exp(-a * (r - re)); return De * (t * t - 1); };
+  const dE = function (r) { const ex = Math.exp(-a * (r - re)); return 2 * De * a * ex * (1 - ex); };
+  const START = [0.95, 1.1, 1.3, 1.6, 2.0];
+  let pts = START.slice(), rand = MLKit.rng(42);
+  const LENGTHS = [0.1, 0.15, 0.2, 0.3, 0.4, 0.55, 0.75, 1.0];
+  function draw() {
+    const m = MLKit.gpFit(pts.map(function (r) { return [r]; }), pts.map(E), LENGTHS, false);
+    const xs = [], tr = [], mu = [], lo = [], hi = [], sd = [];
+    for (let i = 0; i <= 250; i++) {
+      const r = RMIN + (RMAX - RMIN) * i / 250, p = MLKit.gpPredict(m, [r]);
+      xs.push(r); tr.push(E(r)); mu.push(p[0]); sd.push(p[1]); lo.push(p[0] - 2 * p[1]); hi.push(p[0] + 2 * p[1]);
+    }
+    g.clearRect(0, 0, W, H);
+    const P = MLKit.frame(g, { x: 60, y: 24, w: W - 80, h: H - 70 }, [RMIN, RMAX], [-1.4, 2.4],
+      { xlabel: "interatomic distance r", ylabel: fChk.checked ? "energy / force" : "energy E(r)", title: "Dimer energy: DFT truth vs GP potential" });
+    P.band(xs, lo, hi, "rgba(123,75,196,.18)");
+    P.line(xs, tr, "#1d2330", 2, [6, 4]);
+    P.line(xs, mu, "#7b4bc4", 2.4);
+    if (fChk.checked) {
+      const fT = xs.map(function (r) { return -dE(r); }), fM = [];
+      for (let i = 0; i < xs.length; i++) { const i0 = Math.max(0, i - 1), i1 = Math.min(xs.length - 1, i + 1); fM.push(-(mu[i1] - mu[i0]) / (xs[i1] - xs[i0])); }
+      P.line(xs, fT, "#2e9a4f", 1.5, [6, 4]); P.line(xs, fM, "#2e9a4f", 2);
+    }
+    P.dots(pts, pts.map(E), "#c4532f", 5);
+    // shade the unsampled short-distance region
+    const rlo = Math.min.apply(null, pts);
+    P.clip(function () { g.fillStyle = "rgba(196,83,47,.07)"; g.fillRect(P.X(RMIN), P.b.y, P.X(rlo) - P.X(RMIN), P.b.h); });
+    g.font = "11.5px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
+    const lx = P.X(1.9), legend = [["DFT truth (Morse)", "#1d2330", [6, 4]], ["GP potential ± 2σ", "#7b4bc4", []], ["training data", "#c4532f", null]];
+    if (fChk.checked) legend.push(["force: truth (dashed) / model", "#2e9a4f", []]);
+    legend.forEach(function (L, i) {
+      const y = P.b.y + 16 + i * 18;
+      if (L[2]) { g.strokeStyle = L[1]; g.lineWidth = 2; g.setLineDash(L[2]); g.beginPath(); g.moveTo(lx, y); g.lineTo(lx + 24, y); g.stroke(); g.setLineDash([]); }
+      else { g.fillStyle = L[1]; g.beginPath(); g.arc(lx + 12, y, 5, 0, 2 * Math.PI); g.fill(); }
+      g.fillStyle = "#1d2330"; g.fillText(L[0], lx + 32, y);
+    });
+    if (rlo > 0.7) { g.fillStyle = "#c4532f"; g.textAlign = "center"; g.fillText("no data: extrapolation", (P.X(RMIN) + P.X(rlo)) / 2, P.b.y + P.b.h - 14); }
+    // errors
+    let eIn = 0, eOut = 0, sMax = 0, iMax = 0;
+    for (let i = 0; i < xs.length; i++) {
+      const e = Math.abs(mu[i] - tr[i]);
+      if (xs[i] >= 0.9 && xs[i] <= 2.2) eIn = Math.max(eIn, e);
+      if (xs[i] < 0.85) eOut = Math.max(eOut, e);
+      if (sd[i] > sMax) { sMax = sd[i]; iMax = i; }
+    }
+    const p06 = MLKit.gpPredict(m, [0.6]);
+    ro.textContent = "training points N = " + pts.length + "   fitted length scale ℓ = " + m.ell + "\n" +
+      "max |error| inside the sampled range [0.9, 2.2]: " + eIn.toFixed(3) + "    at short range r < 0.85: " + eOut.toFixed(3) + "\n" +
+      "E(0.6): truth " + E(0.6).toFixed(2) + ", model " + p06[0].toFixed(2) + " ± " + (2 * p06[1]).toFixed(2) + "    most uncertain r = " + xs[iMax].toFixed(2) + " (2σ = " + (2 * sMax).toFixed(2) + ")";
+    draw.next = xs[iMax];
+  }
+  document.getElementById("mlip-al").addEventListener("click", function () { if (pts.length < 30) pts.push(draw.next); draw(); });
+  document.getElementById("mlip-rand").addEventListener("click", function () { if (pts.length < 30) pts.push(0.9 + 1.3 * rand()); draw(); });
+  document.getElementById("mlip-reset").addEventListener("click", function () { pts = START.slice(); rand = MLKit.rng(42); draw(); });
+  fChk.addEventListener("change", draw);
+  draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget 2: a tiny PINN trained live ---------- */
+(function () {
+  const cvS = document.getElementById("pinn-sol"), cvL = document.getElementById("pinn-loss");
+  if (!cvS || !cvL) return;
+  const W = 420, HC = 280;
+  const gS = Site.setupCanvas(cvS, W, HC), gL = Site.setupCanvas(cvL, W, HC);
+  const kSel = document.getElementById("pinn-k"), hSel = document.getElementById("pinn-h"), nIn = document.getElementById("pinn-n"),
+        lamIn = document.getElementById("pinn-lam"), lrSel = document.getElementById("pinn-lr"), rsChk = document.getElementById("pinn-resample"),
+        bRun = document.getElementById("pinn-run"), ro = document.getElementById("pinn-readout");
+  const MAXSTEP = 30000, SPF = 40;
+  let H = 20, P, M, V, step, hist, running = false, visible = false, raf = 0, K, col, rnd, err = 1, lastL = NaN, lastLp = NaN, lastLb = NaN;
+
+  function gauss() { const u = Math.max(1e-12, rnd()), v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+  function setCol() {
+    const n = +nIn.value; col = new Float64Array(n);
+    for (let i = 0; i < n; i++) col[i] = (i + 0.5) / n;
+  }
+  function init() {
+    H = +hSel.value; K = +kSel.value * Math.PI; rnd = MLKit.rng(7);
+    P = new Float64Array(3 * H + 1); M = new Float64Array(3 * H + 1); V = new Float64Array(3 * H + 1);
+    for (let j = 0; j < H; j++) { P[j] = 2 * gauss(); P[H + j] = gauss(); P[2 * H + j] = gauss() / Math.sqrt(H); }
+    step = 0; hist = []; setCol(); evalErr(); lastL = NaN;
+  }
+  function u(x) { let s = P[3 * H]; for (let j = 0; j < H; j++) s += P[2 * H + j] * Math.tanh(P[j] * x + P[H + j]); return s; }
+  function evalErr() { let e = 0; for (let i = 0; i <= 200; i++) { const x = i / 200; e = Math.max(e, Math.abs(u(x) - Math.sin(K * x))); } err = e; }
+
+  const T2 = new Float64Array(64), T3 = new Float64Array(64);
+  function trainStep(lr, lam) {
+    const G = new Float64Array(3 * H + 1), n = col.length, K2 = K * K;
+    if (rsChk.checked) for (let i = 0; i < n; i++) col[i] = rnd();
+    let Lp = 0;
+    for (let i = 0; i < n; i++) {
+      const x = col[i];
+      let upp = 0;
+      for (let j = 0; j < H; j++) {
+        const t = Math.tanh(P[j] * x + P[H + j]), s1 = 1 - t * t;
+        T2[j] = -2 * t * s1; T3[j] = s1 * (6 * t * t - 2);
+        upp += P[2 * H + j] * P[j] * P[j] * T2[j];
+      }
+      const rho = (upp + K2 * Math.sin(K * x)) / K2;
+      Lp += rho * rho / n;
+      const gw = 2 * rho / (n * K2);
+      for (let j = 0; j < H; j++) {
+        const a = P[j], c = P[2 * H + j];
+        G[j] += gw * c * (2 * a * T2[j] + a * a * T3[j] * x);
+        G[H + j] += gw * c * a * a * T3[j];
+        G[2 * H + j] += gw * a * a * T2[j];
+      }
+    }
+    let Lb = 0;
+    [[0, 0], [1, Math.sin(K)]].forEach(function (bc) {
+      const xb = bc[0]; let ub = P[3 * H];
+      const tb = new Float64Array(H);
+      for (let j = 0; j < H; j++) { tb[j] = Math.tanh(P[j] * xb + P[H + j]); ub += P[2 * H + j] * tb[j]; }
+      const res = ub - bc[1];
+      Lb += 0.5 * res * res;
+      const w = lam * res;
+      for (let j = 0; j < H; j++) {
+        const sb = 1 - tb[j] * tb[j], c = P[2 * H + j];
+        G[j] += w * c * sb * xb; G[H + j] += w * c * sb; G[2 * H + j] += w * tb[j];
+      }
+      G[3 * H] += w;
+    });
+    step++;
+    const b1 = 0.9, b2 = 0.999, c1 = 1 - Math.pow(b1, step), c2 = 1 - Math.pow(b2, step);
+    for (let q = 0; q < P.length; q++) {
+      M[q] = b1 * M[q] + (1 - b1) * G[q]; V[q] = b2 * V[q] + (1 - b2) * G[q] * G[q];
+      P[q] -= lr * (M[q] / c1) / (Math.sqrt(V[q] / c2) + 1e-8);
+    }
+    lastLp = Lp; lastLb = Lb; lastL = Lp + lam * Lb;
+  }
+
+  function draw() {
+    // solution panel
+    gS.clearRect(0, 0, W, HC);
+    const S = MLKit.frame(gS, { x: 46, y: 24, w: W - 60, h: HC - 66 }, [0, 1], [-1.6, 1.6], { xlabel: "x", ylabel: "u", title: "Network u_θ(x) vs exact", ylpad: 34 });
+    const xs = [], ue = [], un = [];
+    for (let i = 0; i <= 200; i++) { const x = i / 200; xs.push(x); ue.push(Math.sin(K * x)); un.push(u(x)); }
+    S.line(xs, ue, "#1d2330", 1.8, [6, 4]);
+    S.line(xs, un, "#c4532f", 2.4);
+    gS.fillStyle = "#4652c9";
+    for (let i = 0; i < col.length; i++) { gS.beginPath(); gS.arc(S.X(col[i]), S.b.y + S.b.h - 5, 2.6, 0, 2 * Math.PI); gS.fill(); }
+    gS.font = "11px system-ui, sans-serif"; gS.textAlign = "left"; gS.textBaseline = "top";
+    gS.fillStyle = "#c4532f"; gS.fillText("network", S.b.x + 8, S.b.y + 6);
+    gS.fillStyle = "#1d2330"; gS.fillText("exact (dashed)", S.b.x + 70, S.b.y + 6);
+    gS.fillStyle = "#4652c9"; gS.fillText("• collocation points", S.b.x + 170, S.b.y + 6);
+    // loss panel
+    gL.clearRect(0, 0, W, HC);
+    const xmax = Math.max(1000, Math.ceil(step / 1000) * 1000);
+    const Lg = MLKit.frame(gL, { x: 56, y: 24, w: W - 70, h: HC - 66 }, [0, xmax], [1e-8, 1e2], { logy: true, xlabel: "Adam step", ylabel: "loss", title: "Training history", ylpad: 44, nx: 4 });
+    Lg.line(hist.map(function (h) { return h[0]; }), hist.map(function (h) { return h[1]; }), "#7b4bc4", 2);
+    Lg.line(hist.map(function (h) { return h[0]; }), hist.map(function (h) { return h[2]; }), "#c4532f", 1.6);
+    gL.font = "11px system-ui, sans-serif"; gL.textAlign = "left"; gL.textBaseline = "top";
+    gL.fillStyle = "#7b4bc4"; gL.fillText("total loss", Lg.b.x + 8, Lg.b.y + 6);
+    gL.fillStyle = "#c4532f"; gL.fillText("max |u_θ − u| (error)", Lg.b.x + 80, Lg.b.y + 6);
+    ro.textContent = "step " + step + "   loss = " + (isFinite(lastL) ? lastL.toExponential(2) : "—") +
+      (isFinite(lastLp) ? "  (residual " + lastLp.toExponential(1) + ", BC " + lastLb.toExponential(1) + ")" : "") +
+      "   max error = " + err.toExponential(2) + "\n" +
+      "parameters: " + (3 * H + 1) + "   collocation points: " + col.length + "   λ_b = " + Math.pow(10, +lamIn.value).toPrecision(2) +
+      (step >= MAXSTEP ? "   (stopped at " + MAXSTEP + " steps)" : "") +
+      (step > 0 && err < 0.3 ? "\nfor comparison: 2nd-order finite differences reach the same error with ~" + Math.max(3, Math.ceil(K / Math.sqrt(12 * Math.max(err, 1e-12)))) + " grid points and one tridiagonal solve" : "\npress Train");
+  }
+  function frame() {
+    raf = 0;
+    if (!running || !visible) return;
+    const lr = +lrSel.value, lam = Math.pow(10, +lamIn.value);
+    for (let s = 0; s < SPF && step < MAXSTEP; s++) {
+      trainStep(lr, lam);
+      if (!isFinite(lastL)) { running = false; bRun.textContent = "Train"; break; }
+    }
+    evalErr();
+    hist.push([step, Math.max(lastL, 1e-12), Math.max(err, 1e-12)]);
+    if (step >= MAXSTEP) { running = false; bRun.textContent = "Train"; }
+    draw();
+    if (running) raf = requestAnimationFrame(frame);
+  }
+  function kick() { if (running && visible && !raf) raf = requestAnimationFrame(frame); }
+  bRun.addEventListener("click", function () { running = !running; bRun.textContent = running ? "Pause" : "Train"; if (step >= MAXSTEP) { init(); } kick(); });
+  document.getElementById("pinn-reset").addEventListener("click", function () { init(); draw(); });
+  [kSel, hSel].forEach(function (el) { el.addEventListener("change", function () { init(); draw(); }); });
+  Site.bindRange(nIn, document.getElementById("pinn-n-out"), function (v) { return String(v); }, function () { if (P) { setCol(); draw(); } });
+  Site.bindRange(lamIn, document.getElementById("pinn-lam-out"), function (v) { return Math.pow(10, v).toPrecision(2); }, null);
+  Site.whenVisible(cvS, function () { visible = true; kick(); }, function () { visible = false; });
+  init(); draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget 3: GP surrogate of a 1-D heat simulation ---------- */
+(function () {
+  const cvM = document.getElementById("sur-maps"), cvS = document.getElementById("sur-slice");
+  if (!cvM || !cvS) return;
+  const W = 760, HM = 290, HS = 230, G = 40;
+  const gM = Site.setupCanvas(cvM, W, HM), gS = Site.setupCanvas(cvS, W, HS);
+  const nIn = document.getElementById("sur-n"), mSel = document.getElementById("sur-mode"), sIn = document.getElementById("sur-s"),
+        tSel = document.getElementById("sur-third"), ro = document.getElementById("sur-readout");
+  // the "expensive" simulator: -T'' = q(x), T(0) = 0, -T'(1) = Bi T(1); returns the peak temperature
+  const NC = 100;
+  function simulate(x0, logBi) {
+    const h = 1 / NC, Bi = Math.pow(10, logBi), w = 0.08, A = 1 / (w * Math.sqrt(Math.PI));
+    const n = NC, lo = new Float64Array(n + 1), di = new Float64Array(n + 1), up = new Float64Array(n + 1), r = new Float64Array(n + 1);
+    di[0] = 1; r[0] = 0;
+    for (let i = 1; i <= n; i++) {
+      const x = i * h, q = A * Math.exp(-((x - x0) / w) * ((x - x0) / w));
+      if (i < n) { lo[i] = -1 / (h * h); di[i] = 2 / (h * h); up[i] = -1 / (h * h); r[i] = q; }
+      else { lo[i] = -2 / (h * h); di[i] = 2 / (h * h) + 2 * Bi / h; r[i] = q; }
+    }
+    const cp = new Float64Array(n + 1), dp = new Float64Array(n + 1);
+    cp[0] = up[0] / di[0]; dp[0] = r[0] / di[0];
+    for (let i = 1; i <= n; i++) { const m = di[i] - lo[i] * cp[i - 1]; cp[i] = up[i] / m; dp[i] = (r[i] - lo[i] * dp[i - 1]) / m; }
+    let T = dp[n], mx = T;
+    for (let i = n - 1; i >= 0; i--) { T = dp[i] - cp[i] * T; if (T > mx) mx = T; }
+    return mx;
+  }
+  const X0 = [0.1, 0.9], LB = [-1, 2];
+  const toPhys = function (u) { return [X0[0] + (X0[1] - X0[0]) * u[0], LB[0] + (LB[1] - LB[0]) * u[1]]; };
+  const truth = new Float64Array(G * G);
+  let tmin = Infinity, tmax = -Infinity;
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+    const p = toPhys([i / (G - 1), j / (G - 1)]), v = simulate(p[0], p[1]);
+    truth[j * G + i] = v; tmin = Math.min(tmin, v); tmax = Math.max(tmax, v);
+  }
+  const LENGTHS = [0.08, 0.12, 0.18, 0.25, 0.35, 0.5, 0.7];
+  let seed = 3, cacheRand = null, activeSeq = null, timer = 0;
+
+  function samples(N, mode) {
+    const R = MLKit.rng(seed * 7919 + (mode === "lhs" ? N : 0));
+    if (mode === "rand") {
+      if (!cacheRand) { const Rr = MLKit.rng(seed); cacheRand = []; for (let i = 0; i < 60; i++) cacheRand.push([Rr(), Rr()]); }
+      return cacheRand.slice(0, N);
+    }
+    if (mode === "lhs") {
+      const p1 = [], p2 = [];
+      for (let i = 0; i < N; i++) { p1.push(i); p2.push(i); }
+      for (let i = N - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); const t = p2[i]; p2[i] = p2[j]; p2[j] = t; }
+      return p1.map(function (a, i) { return [(a + R()) / N, (p2[i] + R()) / N]; });
+    }
+    // active: start from 4 LHS points, then greedily add the grid point of largest predictive sigma
+    if (!activeSeq) activeSeq = samples(4, "lhs");
+    while (activeSeq.length < N) {
+      const m = MLKit.gpFit(activeSeq, activeSeq.map(function (u) { const p = toPhys(u); return simulate(p[0], p[1]); }), LENGTHS, true);
+      let best = -1, bi = 0;
+      for (let q = 0; q < G * G; q++) {
+        const u = [(q % G) / (G - 1), Math.floor(q / G) / (G - 1)], s = MLKit.gpPredict(m, u)[1];
+        if (s > best) { best = s; bi = q; }
+      }
+      activeSeq.push([(bi % G) / (G - 1), Math.floor(bi / G) / (G - 1)]);
+    }
+    return activeSeq.slice(0, Math.max(N, 1));
+  }
+
+  function heat(g, x0, y0, sz, vals, lo, hi, title, pts) {
+   const cell = sz / G;
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+      const c = Site.colormap((vals[j * G + i] - lo) / (hi - lo || 1));
+      g.fillStyle = "rgb(" + (c[0] | 0) + "," + (c[1] | 0) + "," + (c[2] | 0) + ")";
+      g.fillRect(x0 + i * cell, y0 + sz - (j + 1) * cell, cell + 0.5, cell + 0.5);
+    }
+    g.strokeStyle = "#b9b4a8"; g.lineWidth = 1; g.strokeRect(x0, y0, sz, sz);
+    (pts || []).forEach(function (u) {
+      g.beginPath(); g.arc(x0 + u[0] * sz, y0 + sz - u[1] * sz, 3.6, 0, 2 * Math.PI);
+      g.fillStyle = "#fff"; g.fill(); g.strokeStyle = "#1d2330"; g.lineWidth = 1.2; g.stroke();
+    });
+    g.fillStyle = "#1d2330"; g.font = "600 12px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "bottom";
+    g.fillText(title, x0, y0 - 5);
+    g.fillStyle = "#8a92a3"; g.font = "10.5px system-ui, sans-serif"; g.textBaseline = "top";
+    g.fillText("source position x₀ →", x0, y0 + sz + 3);
+    g.save(); g.translate(x0 - 4, y0 + sz); g.rotate(-Math.PI / 2); g.textBaseline = "bottom"; g.fillText("log₁₀ Bi →", 0, 0); g.restore();
+  }
+
+  function compute() {
+    const N = +nIn.value, mode = mSel.value, U = samples(N, mode);
+    const ys = U.map(function (u) { const p = toPhys(u); return simulate(p[0], p[1]); });
+    const m = MLKit.gpFit(U, ys, LENGTHS, true);
+    const mean = new Float64Array(G * G), sd = new Float64Array(G * G), er = new Float64Array(G * G);
+    let se = 0, cover = 0, smax = 0, emax = 0;
+    for (let q = 0; q < G * G; q++) {
+      const p = MLKit.gpPredict(m, [(q % G) / (G - 1), Math.floor(q / G) / (G - 1)]);
+      mean[q] = p[0]; sd[q] = 2 * p[1]; er[q] = Math.abs(p[0] - truth[q]);
+      se += er[q] * er[q]; if (er[q] <= sd[q] + 1e-9) cover++; smax = Math.max(smax, sd[q]); emax = Math.max(emax, er[q]);
+    }
+    // maps
+    gM.clearRect(0, 0, W, HM);
+    const sz = 220, top = 30, xs0 = [30, 280, 530];
+    heat(gM, xs0[0], top, sz, truth, tmin, tmax, "truth (" + G * G + " simulations)", []);
+    heat(gM, xs0[1], top, sz, mean, tmin, tmax, "GP prediction from N = " + N, U);
+    const third = tSel.value === "sd" ? sd : er, tm = Math.max(tSel.value === "sd" ? smax : emax, 1e-9);
+    heat(gM, xs0[2], top, sz, third, 0, tm, tSel.value === "sd" ? "uncertainty 2σ (own scale)" : "true |error| (own scale)", U);
+    // slice line on the maps
+    const sv = (+sIn.value - LB[0]) / (LB[1] - LB[0]);
+    gM.strokeStyle = "#ffffff"; gM.setLineDash([4, 3]); gM.lineWidth = 1.2;
+    xs0.forEach(function (x0) { gM.beginPath(); gM.moveTo(x0, top + sz - sv * sz); gM.lineTo(x0 + sz, top + sz - sv * sz); gM.stroke(); });
+    gM.setLineDash([]);
+    // slice plot
+    gS.clearRect(0, 0, W, HS);
+    const xsl = [], tr = [], mu = [], lo = [], hi = [];
+    for (let i = 0; i <= 120; i++) {
+      const u = i / 120, p = toPhys([u, sv]), pr = MLKit.gpPredict(m, [u, sv]);
+      xsl.push(p[0]); tr.push(simulate(p[0], p[1])); mu.push(pr[0]); lo.push(pr[0] - 2 * pr[1]); hi.push(pr[0] + 2 * pr[1]);
+    }
+    let ylo = Math.min.apply(null, tr.concat(lo)), yhi = Math.max.apply(null, tr.concat(hi));
+    const pad = 0.08 * (yhi - ylo || 1);
+    const S = MLKit.frame(gS, { x: 60, y: 24, w: W - 80, h: HS - 66 }, [X0[0], X0[1]], [ylo - pad, yhi + pad],
+      { xlabel: "source position x₀  (slice at log₁₀ Bi = " + (+sIn.value).toFixed(2) + ")", ylabel: "peak T", title: "Slice: truth vs GP mean ± 2σ", ny: 4 });
+    S.band(xsl, lo, hi, "rgba(123,75,196,.2)");
+    S.line(xsl, tr, "#1d2330", 2, [6, 4]);
+    S.line(xsl, mu, "#7b4bc4", 2.2);
+    gS.font = "11px system-ui, sans-serif"; gS.textAlign = "left"; gS.textBaseline = "top";
+    gS.fillStyle = "#1d2330"; gS.fillText("truth (dashed)", S.b.x + 8, S.b.y + 6);
+    gS.fillStyle = "#7b4bc4"; gS.fillText("GP mean ± 2σ", S.b.x + 100, S.b.y + 6);
+    const rmse = Math.sqrt(se / (G * G));
+    ro.textContent = "N = " + N + " simulator runs (" + (mode === "lhs" ? "Latin hypercube" : mode === "rand" ? "random" : "active: 4 LHS + max-σ points") + ")   length scale ℓ = " + m.ell + " (unit box)\n" +
+      "RMS error = " + rmse.toPrecision(3) + " (" + (100 * rmse / (tmax - tmin)).toPrecision(2) + " % of range)   max error = " + emax.toPrecision(3) + "   max 2σ = " + smax.toPrecision(3) + "\n" +
+      "calibration: truth inside the ±2σ band at " + (100 * cover / (G * G)).toFixed(0) + " % of the " + G * G + " grid points (ideal ≈ 95 %)";
+  }
+  function schedule() { clearTimeout(timer); timer = setTimeout(compute, 40); }
+  Site.bindRange(nIn, document.getElementById("sur-n-out"), function (v) { return String(v); }, null);
+  Site.bindRange(sIn, document.getElementById("sur-s-out"), function (v) { return v.toFixed(2); }, null);
+  nIn.addEventListener("input", schedule); sIn.addEventListener("input", schedule);
+  mSel.addEventListener("change", compute); tSel.addEventListener("change", compute);
+  document.getElementById("sur-new").addEventListener("click", function () { seed++; cacheRand = null; activeSeq = null; compute(); });
+  compute();
+})();
+</script>
+
+<script>
+/* ---------- Widget 4: warm-starting Newton on the Bratu problem ---------- */
+(function () {
+  const cv = document.getElementById("acc-canvas");
+  if (!cv) return;
+  const W = 760, H = 300;
+  const g = Site.setupCanvas(cv, W, H);
+  const lIn = document.getElementById("acc-l"), sIn = document.getElementById("acc-s"), ro = document.getElementById("acc-readout");
+  const n = 49, h = 1 / (n + 1), TOL = 1e-10, KMAX = 25;
+  let seed = 11;
+  function resid(u, lam) {
+    const R = new Float64Array(n);
+    for (let i = 0; i < n; i++) { const um = i ? u[i - 1] : 0, up = i < n - 1 ? u[i + 1] : 0; R[i] = (um - 2 * u[i] + up) / (h * h) + lam * Math.exp(u[i]); }
+    return R;
+  }
+  const nrm = function (a) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * a[i]; return Math.sqrt(s / a.length); };
+  function newton(u0, lam) {
+    const u = Float64Array.from(u0), hist = [];
+    for (let k = 0; k <= KMAX; k++) {
+      const R = resid(u, lam), r = nrm(R);
+      hist.push(r);
+      if (!isFinite(r) || r > 1e12) return { u: u, it: k, ok: false, hist: hist, why: "diverged" };
+      if (r < TOL) return { u: u, it: k, ok: true, hist: hist };
+      if (k === KMAX) break;
+      // J = D2/h^2 + lam diag(e^u): tridiagonal solve of J du = -R
+      const di = new Float64Array(n), cp = new Float64Array(n), dp = new Float64Array(n), off = 1 / (h * h);
+      for (let i = 0; i < n; i++) di[i] = -2 / (h * h) + lam * Math.exp(u[i]);
+      cp[0] = off / di[0]; dp[0] = -R[0] / di[0];
+      for (let i = 1; i < n; i++) { const m = di[i] - off * cp[i - 1]; cp[i] = off / m; dp[i] = (-R[i] - off * dp[i - 1]) / m; }
+      const du = new Float64Array(n); du[n - 1] = dp[n - 1];
+      for (let i = n - 2; i >= 0; i--) du[i] = dp[i] - cp[i] * du[i + 1];
+      for (let i = 0; i < n; i++) u[i] += du[i];
+    }
+    return { u: u, it: KMAX, ok: false, hist: hist, why: "no convergence in " + KMAX + " iterations" };
+  }
+  function draw() {
+    const lam = +lIn.value, sig = +sIn.value, R = MLKit.rng(seed);
+    const ref = newton(new Float64Array(n), lam);                 // classical start: u = 0
+    // smooth random "network error": a few random sine modes, scaled to max amplitude sigma
+    const amp = [R() - 0.5, R() - 0.5, R() - 0.5, R() - 0.5], pert = new Float64Array(n);
+    let pm = 0;
+    for (let i = 0; i < n; i++) { const x = (i + 1) * h; for (let k = 0; k < 4; k++) pert[i] += amp[k] * Math.sin((k + 1) * Math.PI * x) / (k + 1); pm = Math.max(pm, Math.abs(pert[i])); }
+    const guess = new Float64Array(n);
+    for (let i = 0; i < n; i++) guess[i] = (ref.ok ? ref.u[i] : 0) + sig * pert[i] / (pm || 1);
+    const warm = newton(guess, lam);
+    let used = warm, fell = false;
+    if (!warm.ok) { used = ref; fell = true; }
+    const maxRef = ref.ok ? Math.max.apply(null, ref.u) : NaN, maxWarm = warm.ok ? Math.max.apply(null, warm.u) : NaN;
+    const otherBranch = warm.ok && ref.ok && Math.abs(maxWarm - maxRef) > 1e-3;
+    // plot
+    g.clearRect(0, 0, W, H);
+    const xs = [0]; for (let i = 0; i < n; i++) xs.push((i + 1) * h); xs.push(1);
+    const pad = function (a) { return [0].concat(Array.from(a), [0]); };
+    let ymax = 0.5; [ref.u, guess, warm.u].forEach(function (a) { for (let i = 0; i < n; i++) if (isFinite(a[i])) ymax = Math.max(ymax, Math.min(a[i], 12)); });
+    let ymin = 0; for (let i = 0; i < n; i++) ymin = Math.min(ymin, guess[i]);
+    const P = MLKit.frame(g, { x: 56, y: 24, w: W - 250, h: H - 66 }, [0, 1], [Math.max(ymin * 1.1, -6), ymax * 1.15], { xlabel: "x", ylabel: "u(x)", title: "Solutions", ylpad: 36 });
+    if (ref.ok) P.line(xs, pad(ref.u), "#1d2330", 2, [6, 4]);
+    P.line(xs, pad(guess), "#7b4bc4", 2);
+    if (warm.ok) P.line(xs, pad(warm.u), otherBranch ? "#c4532f" : "#2e9a4f", 2.4);
+    const lx = P.b.x + P.b.w + 16;
+    g.font = "11.5px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
+    [["solution from u₀ = 0", "#1d2330", [6, 4]], ["NN prediction (guess)", "#7b4bc4", []], ["Newton from prediction", otherBranch ? "#c4532f" : "#2e9a4f", []]].forEach(function (L, i) {
+      const y = P.b.y + 10 + i * 18;
+      g.strokeStyle = L[1]; g.lineWidth = 2; g.setLineDash(L[2]); g.beginPath(); g.moveTo(lx, y); g.lineTo(lx + 24, y); g.stroke(); g.setLineDash([]);
+      g.fillStyle = "#1d2330"; g.fillText(L[0], lx + 30, y);
+    });
+    // iteration bars
+    const by = P.b.y + 90, bw = 150;
+    g.fillStyle = "#4b5468"; g.fillText("Newton iterations", lx, by);
+    [["from u₀ = 0", ref.ok ? ref.it : KMAX, "#1d2330"], ["from prediction", warm.ok ? warm.it : KMAX, warm.ok ? (otherBranch ? "#c4532f" : "#2e9a4f") : "#c4532f"]].forEach(function (B, i) {
+      const y = by + 22 + i * 34;
+      g.fillStyle = "#ebe8e0"; g.fillRect(lx, y, bw, 14);
+      g.fillStyle = B[2]; g.fillRect(lx, y, bw * Math.min(1, B[1] / 12), 14);
+      g.fillStyle = "#1d2330"; g.fillText(B[0] + ": " + (i === 1 && !warm.ok ? "failed → fallback" : B[1]), lx, y + 24);
+    });
+    let txt = "λ = " + lam.toFixed(2) + " (two solutions exist for λ < 3.51; none above)   prediction error max |u₀ − u*| = " + sig.toFixed(2) + "\n";
+    txt += "classical start u₀ = 0: " + (ref.ok ? "converged in " + ref.it + " iterations, max u = " + maxRef.toFixed(3) : ref.why) + "\n";
+    if (warm.ok) txt += "warm start: converged in " + warm.it + " iterations, max u = " + maxWarm.toFixed(3) + ", residual " + warm.hist[warm.hist.length - 1].toExponential(1) +
+      (otherBranch ? "\n⚠ passed the residual check but found the OTHER (upper, unstable) solution branch — a residual test cannot tell solutions apart" : "\n✓ accepted by the residual check: same solution, " + (ref.ok ? Math.max(0, ref.it - warm.it) : 0) + " iterations saved");
+    else txt += "warm start: " + warm.why + " → safeguard falls back to the classical start (cost: " + warm.it + " wasted iterations)";
+    ro.textContent = txt;
+  }
+  Site.bindRange(lIn, document.getElementById("acc-l-out"), function (v) { return v.toFixed(2); }, draw);
+  Site.bindRange(sIn, document.getElementById("acc-s-out"), function (v) { return v.toFixed(2); }, draw);
+  document.getElementById("acc-new").addEventListener("click", function () { seed++; draw(); });
+})();
+</script>
+</body>
+</html>

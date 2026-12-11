@@ -1,6 +1,6 @@
 # Simulation Encyclopedia — build your own solver
 
-An interactive guide to how physics simulations are built, from electrons to engineering parts, plus three solvers written from scratch (FDM, FVM, FEM) that solve the same problem side by side.
+An interactive guide to how physics simulations are built, from electrons to engineering parts, plus five solvers written from scratch, each with its own verification tests.
 
 **Website:** https://philxie48.github.io/Build-your-own-finite-element-solver/ (served from the `docs/` folder by GitHub Pages)
 
@@ -10,38 +10,41 @@ The site has five sections, in the order you would build a simulation:
 
 | Section | Question | Pages and live demos |
 |---|---|---|
-| **1 · Modelling** | How do I build the physics? | From problem to model (phenomenon checklist) · choosing the scale (place phenomena on the length–time map) · choosing the equations (interactive equation builder). Running case study: a bracket that heats up — will it crack? |
+| **1 · Modelling** | How do I build the physics? | Seven steps, one running case study (an aluminium bracket that heats up — will it crack at the bolt hole?): problem to model (phenomenon checklist) · choosing the scale (length–time map) · choosing the equations (equation builder) · simplifying (dimensionless numbers decide which terms to drop) · boundary conditions, parameters & data (sensitivity tornado and Monte Carlo life estimate) · coupling decisions (coupling-strength estimator) · verification & validation (validation plot) |
 | **2 · Levels** | What does each scale simulate? | Electronic (1D Schrödinger, band formation) · Atomistic (Lennard-Jones MD, Ising Monte Carlo) · Mesoscale (Cahn–Hilliard, grain growth, phase-field fracture) · Continuum (heated plate, waves vs diffusion) |
-| **3 · Methods** | How do equations become numbers? | Catalogue in 8 groups (discretising fields, particles, electronic structure, time integration, solving the algebra, coupling & multiscale, verification, machine learning). Full pages so far: FDM, FVM, FEM, nonlinear solvers & coupling ([`solving_methods.md`](solving_methods.md)) |
-| **4 · Projects** | Can I build it? | Project 1: one heat problem, three discretisations (`solvers/`). More planned: MD code, phase-field solver, nonlinear FEM, coupled fracture solver |
-| **5 · Map** | Which method at which level? | Levels × methods grid |
+| **3 · Methods** | How do equations become numbers? | A catalogue of 8 groups, every method with its own section: FDM, FVM, FEM · spectral, DG, isogeometric, BEM · SPH, peridynamics, MPM, lattice Boltzmann · MD integrators, thermostats, Metropolis and kinetic Monte Carlo, Langevin, cellular automata · plane waves, LCAO, real-space, tight-binding, SCF mixing · time integration and stability · direct, Krylov, multigrid and eigenvalue solvers · nonlinear solvers ([`solving_methods.md`](solving_methods.md)) · multiscale coupling and homogenisation · verification (MMS, convergence, GCI, Jacobian checks) · machine learning (MLIPs, PINNs, surrogates, learned solver acceleration). Most sections have a live widget. |
+| **4 · Projects** | Can I build it? | 1 · one heat problem, three discretisations · 2 · a molecular dynamics code · 3 · a phase-field solver · 4 · nonlinear FEM with Newton–Raphson and arc-length · 5 · a coupled phase-field fracture solver |
+| **5 · Map** | Which method at which level? | Levels × methods grid generated from the catalogue |
 
 ## Repository layout
 
 ```
 docs/                 the website (static HTML/CSS/JS, no build step)
   index.html          home: sections overview and multiscale map
-  modelling/          how to build the physics (steps 1-3 so far)
+  modelling/          how to build the physics (overview + 7 steps)
   levels/             electronic, atomistic, mesoscale, continuum
-  methods/            catalogue (index.html), fdm, fvm, fem, solving-methods
-  projects/           project list, three-discretisations comparison
+  methods/            catalogue (index.html) and 13 method pages
+  projects/           project list and the 5 project pages
   map.html            levels x methods grid
   assets/             css, js (site.js, catalogue.js), figures, data
   content/            markdown rendered by the site
-solvers/              reference Python solvers (FDM, FVM, FEM) and run_all.py
-tests/                verification tests (convergence rates, patch test, conservation, stability)
+solvers/              the project solvers (see solvers/README.md)
+tests/                verification tests, one file per project
 solving_methods.md    nonlinear solution methods and coupling strategies
 ```
 
-## Run the solvers
+## Run the solvers and tests
 
 ```
 pip install -r requirements.txt
-python -m solvers.run_all        # regenerates every figure and data file in docs/assets
-python -m tests.test_solvers     # verification tests
+python -m tests.test_solvers       # Project 1: FDM / FVM / FEM
+python -m tests.test_md            # Project 2: molecular dynamics
+python -m tests.test_phasefield    # Project 3: Cahn–Hilliard
+python -m tests.test_nlfem         # Project 4: nonlinear FEM
+python -m tests.test_fracture      # Project 5: phase-field fracture
 ```
 
-All three solvers solve −∇²u = f on the unit square with the exact solution u = sin(πx) sin(πy), so their accuracy and convergence can be compared directly.
+Each project also has a script that regenerates its figures in `docs/assets/` (`python -m solvers.run_all`, `run_md`, `run_phasefield`, `run_nlfem`, `run_fracture`). See [`solvers/README.md`](solvers/README.md) for what each file does and how long each run takes.
 
 ## View the site locally
 

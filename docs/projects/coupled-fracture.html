@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coupled phase-field fracture — Simulation Encyclopedia</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; }
+  .fig-missing { padding: 26px; border: 1px dashed var(--line); border-radius: 8px; color: var(--ink-faint); font-size: .88rem; text-align: center; background: var(--bg-alt); }
+  .num td, .num th { font-family: var(--mono); font-size: .84rem; }
+  .num th:first-child, .num td.txt { font-family: var(--font); }
+  .tests td:first-child { white-space: nowrap; }
+  .pass { color: #2e9a4f; font-weight: 700; }
+  figure.gif img { max-width: 380px; width: 100%; }
+  .ex li, .mistakes li { margin-bottom: .5em; }
+  /* KaTeX's hidden MathML copy is position:absolute; without a positioned ancestor it escapes the
+     scrolling table wrapper on narrow screens and widens the page */
+  .page table, .eqbox { position: relative; }
+</style>
+</head>
+<body data-root="../" data-page="p-frac">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-fvm)">Project 5 · A coupled multiphysics solver</div>
+  <h1>Phase-field fracture: a staggered coupled solver</h1>
+  <p class="lede">A crack is a moving, branching internal boundary — hard to mesh, easy to describe as a field. Phase-field
+    fracture replaces the crack by a damage field $d(\mathbf x)$ that is 0 in intact material and 1 inside the crack, and
+    couples it to elasticity through one energy. Two fields, two equations, one coupling loop: this project builds the
+    standard AT2 model with a history field and a staggered (alternate-minimisation) solver, and checks it against an exact
+    strength formula.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#problem">The problem</a></li>
+    <li><a href="#steps">Build steps at a glance</a></li>
+    <li><a href="#energy">The energy functional</a></li>
+    <li><a href="#el">Euler–Lagrange equations</a></li>
+    <li><a href="#split">Tension–compression split</a></li>
+    <li><a href="#history">History field: cracks do not heal</a></li>
+    <li><a href="#staggered">The staggered loop</a></li>
+    <li><a href="#mesh">Mesh requirement h ≲ ℓ/2</a></li>
+    <li><a href="#results">Results</a></li>
+    <li><a href="#tests">Tests</a></li>
+    <li><a href="#mistakes">Common mistakes</a></li>
+    <li><a href="#bracket">Back to the bracket</a></li>
+    <li><a href="#run">Run the code</a></li>
+    <li><a href="#exercises">Exercises</a></li>
+  </ol></div>
+
+  <h2 id="problem">1. The problem</h2>
+  <p>The single-edge-notched (SEN) tension test: a 1 mm × 1 mm plate with a straight notch from the left edge to the centre
+    $(0.5,0.5)$. The bottom edge is clamped; the top edge is pulled up by $\delta$ (with $u_x=0$). Units are mm, kN and
+    kN/mm² = GPa: $E=210$, $\nu=0.3$, $G_c=2.7\times10^{-3}$ kN/mm (steel-like, the classic benchmark values) and a
+    length scale $\ell=0.016$ mm. A crack starts at the notch tip and runs horizontally to the right edge. Plane strain,
+    P1 triangles, gradients $\nabla N=J^{-T}\nabla_\xi N$ from <code>solvers/fem.py</code>.</p>
+  <p>The model is introduced on the <a href="../levels/mesoscale.html#fracture">mesoscale page</a>; here it is built and verified.</p>
+
+  <h2 id="steps">2. Build steps at a glance</h2>
+  <ol class="steps">
+    <li><strong>Energy functional</strong>degraded elastic energy plus a regularised crack-surface energy.</li>
+    <li><strong>Euler–Lagrange equations</strong>vary $\Pi$ with respect to $\mathbf u$ and $d$: two coupled PDEs.</li>
+    <li><strong>Split</strong>only the tensile part of the energy may drive or be degraded by damage.</li>
+    <li><strong>History field</strong>$\mathcal H=\max_t\psi^+$ makes cracks irreversible and the $d$-equation linear.</li>
+    <li><strong>Staggered loop</strong>solve $\mathbf u$ (fixed $d$) → update $\mathcal H$ → solve $d$ (fixed $\mathbf u$) → repeat until converged.</li>
+    <li><strong>Mesh</strong>resolve $\ell$: $h\lesssim\ell/2$ along the crack path.</li>
+    <li><strong>Checks</strong>exact 1D strength, irreversibility, split identities, staggered convergence at every step.</li>
+  </ol>
+
+  <h2 id="energy">3. The energy functional</h2>
+  <div class="eqbox">$$\Pi(\mathbf u,d)=\int_\Omega\Big[g(d)\,\psi^+\big(\boldsymbol\varepsilon(\mathbf u)\big)+\psi^-\big(\boldsymbol\varepsilon(\mathbf u)\big)\Big]dA
+    \;+\;G_c\int_\Omega\Big(\frac{d^2}{2\ell}+\frac{\ell}{2}|\nabla d|^2\Big)dA,\qquad g(d)=(1-d)^2+k .$$</div>
+  <ul>
+    <li>$\psi^\pm$: tensile and compressive parts of the elastic energy density (next sections). $g(d)$ degrades only $\psi^+$.</li>
+    <li>The second integral is the <b>AT2</b> crack-surface functional: for a fully developed crack it tends to $G_c\times$(crack
+      length) as $\ell\to0$, with the 1D profile $d=e^{-|x|/\ell}$.</li>
+    <li>$k=10^{-6}$ is a residual stiffness that keeps the stiffness matrix of a fully broken region invertible.</li>
+  </ul>
+
+  <h2 id="el">4. Euler–Lagrange equations</h2>
+  <p>Setting the first variation of $\Pi$ to zero for all admissible $\delta\mathbf u$ and $\delta d$:</p>
+  <div class="eqbox">$$\nabla\cdot\big[g(d)\,\boldsymbol\sigma^+ +\boldsymbol\sigma^-\big]=\mathbf 0,\qquad
+    \boldsymbol\sigma^\pm=\frac{\partial\psi^\pm}{\partial\boldsymbol\varepsilon},$$
+    $$\frac{G_c}{\ell}\,d-G_c\,\ell\,\nabla^2 d=2(1-d)\,\psi^+\quad\big(\nabla d\cdot\mathbf n=0\text{ on }\partial\Omega\big).$$</div>
+  <p>The coupling runs both ways: damage softens the mechanics through $g(d)$, the strain drives damage through $\psi^+$.
+    The weak forms are discretised with P1 elements for both $\mathbf u$ and $d$. One discretisation detail matters: the
+    non-derivative terms ($\int g(d)\psi^+$, $\int d^2$) use <b>nodal (lumped) quadrature</b>, so that both half-steps of the
+    staggered loop minimise the <em>same</em> discrete energy and the damage matrix is an M-matrix on these right-angled
+    meshes — which guarantees $0\le d\le1$ without any clamping.</p>
+
+  <h2 id="split">5. Tension–compression split</h2>
+  <p>Without a split, a compressed region would also be "damaged", and a closed crack could interpenetrate. The
+    <b>spectral split</b> (Miehe et al., 2010) uses the principal strains $\varepsilon_1,\varepsilon_2$ (plane strain:
+    $\varepsilon_3=0$) and $\langle x\rangle_\pm=(x\pm|x|)/2$:</p>
+  <div class="eqbox">$$\psi^\pm=\frac{\lambda}{2}\langle\operatorname{tr}\boldsymbol\varepsilon\rangle_\pm^2+\mu\sum_{i}\langle\varepsilon_i\rangle_\pm^2,
+    \qquad \psi^++\psi^-=\frac{\lambda}{2}(\operatorname{tr}\boldsymbol\varepsilon)^2+\mu\,\boldsymbol\varepsilon:\boldsymbol\varepsilon=\psi .$$</div>
+  <p>For pure compression ($\varepsilon_1,\varepsilon_2\le0$) $\psi^+=0$ exactly: no damage is driven and the full stiffness
+    is kept. The price: $\boldsymbol\sigma(\boldsymbol\varepsilon)$ is now piecewise nonlinear, so the $\mathbf u$-problem is solved
+    by Newton with the tangent $\mathbb D=g\,\mathbb D^++\mathbb D^-$, where</p>
+  <div class="eqbox">$$\mathbb D^+=\lambda H(\operatorname{tr}\boldsymbol\varepsilon)\,\mathbf I\otimes\mathbf I
+    +2\mu\Big[\sum_i H(\varepsilon_i)\,\mathbf M_i\otimes\mathbf M_i+\frac{\langle\varepsilon_1\rangle_+-\langle\varepsilon_2\rangle_+}{\varepsilon_1-\varepsilon_2}\,
+    \tfrac12\,\mathbf S\otimes\mathbf S\Big],\quad \mathbf M_i=\mathbf n_i\otimes\mathbf n_i,\ \mathbf S=\mathbf n_1\otimes\mathbf n_2+\mathbf n_2\otimes\mathbf n_1 .$$</div>
+  <p>The last term comes from the rotation of the principal directions; leaving it out gives a tangent that is wrong whenever the
+    principal axes turn (the test checks $\mathbb D^+$ against finite differences: error $2.5\times10^{-10}$). The
+    volumetric–deviatoric (Amor) split is a simpler alternative, but in plane strain even an equibiaxial in-plane
+    compression has a deviatoric part (because $\varepsilon_{33}=0$), so it never gives $\psi^+=0$ there.</p>
+  <pre><code># solvers/fracture.py (excerpt of spectral_split, vectorised over elements)
+c = 0.5 * tr
+r = np.sqrt((0.5 * (exx - eyy)) ** 2 + exy**2)
+e1, e2 = c + r, c - r                                   # principal strains
+th = 0.5 * np.arctan2(2 * exy, exx - eyy)               # principal direction n1 = (cos th, sin th)
+psi_p = 0.5 * lam * pos(tr) ** 2 + mu * (pos(e1) ** 2 + pos(e2) ** 2)
+psi_m = 0.5 * lam * neg(tr) ** 2 + mu * (neg(e1) ** 2 + neg(e2) ** 2)
+sig_p = lam * pos(tr)[:, None] * VOIGT_I + 2 * mu * (pos(e1)[:, None] * M1 + pos(e2)[:, None] * M2)</code></pre>
+
+  <h2 id="history">6. History field: cracks do not heal</h2>
+  <p>Unload a cracked body and $\psi^+\to0$; with $\psi^+$ on the right-hand side the damage equation would return $d\to0$ — the
+    crack would heal. The fix (Miehe, Hofacker &amp; Welschinger, 2010) is to drive damage by the largest tensile energy seen so far:</p>
+  <div class="eqbox">$$\mathcal H(\mathbf x,t)=\max_{\tau\le t}\psi^+\big(\boldsymbol\varepsilon(\mathbf x,\tau)\big),\qquad
+    \Big(\frac{G_c}{\ell}+2\mathcal H\Big)d-G_c\,\ell\,\nabla^2d=2\mathcal H .$$</div>
+  <p>Two gifts at once: $\mathcal H$ never decreases, so (with the M-matrix discretisation) $d$ never decreases; and for fixed
+    $\mathcal H$ the damage equation is <b>linear</b> — one sparse solve per staggered iteration. Per element, $\mathcal H$ is stored at the
+    quadrature point and updated as $\mathcal H=\max(\mathcal H_{n},\psi^+(\mathbf u))$ against the value $\mathcal H_n$ of the last
+    <em>converged</em> step.</p>
+  <pre><code>def solve_d(self, H):
+    """(Gc l L + diag(Gc/l m + sum 2H A/3)) d = sum 2H A/3   (u frozen, H fixed)."""
+    h2 = np.bincount(self.tris.ravel(), weights=np.repeat(2 * H * self.A / 3, 3), minlength=self.n)
+    Kd = self.Gc * self.ell * self.L + sp.diags(self.Gc / self.ell * self.mass + h2)
+    return spla.spsolve(Kd.tocsc(), h2)</code></pre>
+
+  <h2 id="staggered">7. The staggered loop</h2>
+  <p>$\Pi$ is convex in $\mathbf u$ for fixed $d$ and convex in $d$ for fixed $\mathbf u$, but not jointly convex — a monolithic
+    Newton solve on both fields is possible but fragile. The robust standard is <b>alternate minimisation</b>, the staggered
+    scheme of <a href="../methods/multiscale-coupling.html#staggered">partitioned coupling</a>:</p>
+  <div class="eqbox">$$\text{repeat:}\quad \mathbf u^{(j+1)}=\arg\min_{\mathbf u}\Pi(\mathbf u,d^{(j)}),\quad
+    \mathcal H^{(j+1)}=\max\big(\mathcal H_n,\psi^+(\mathbf u^{(j+1)})\big),\quad d^{(j+1)}=\text{solve}_d\big(\mathcal H^{(j+1)}\big)$$
+    $$\text{until}\quad \frac{\|\mathbf R_u(\mathbf u^{(j+1)},d^{(j+1)})\|}{\|\mathbf f_{\text{int}}(\mathbf u^{(j+1)},d=0)\|}<10^{-5}
+    \ \text{ and }\ \max|d^{(j+1)}-d^{(j)}|<10^{-5}.$$</div>
+  <p>The residual is evaluated with the <em>new</em> damage: it measures how far the mechanical equilibrium of the last
+    $\mathbf u$-solve is from the updated, weaker material. Only when both measures are small is the step accepted.</p>
+  <pre><code>def staggered_step(self, u, d, H_old, fixed, tol_u=1e-5, tol_d=1e-5, maxit=2000, history=True, callback=None):
+    free = ~fixed
+    for it in range(1, maxit + 1):
+        u, _ = self.solve_u(u, d, fixed)                  # Newton: equilibrium with d frozen
+        pp = self.psi_plus(u)
+        H = np.maximum(H_old, pp) if history else pp      # history field (irreversibility)
+        d_new = self.solve_d(H)                           # linear damage problem
+        dd = np.abs(d_new - d).max()
+        d = d_new
+        f0 = np.linalg.norm(self.internal_force(u, np.zeros(self.n)))
+        r = np.linalg.norm(self.internal_force(u, d)[free]) / max(f0, 1e-300)
+        if r &lt; tol_u and dd &lt; tol_d:
+            return u, d, H, dict(converged=True, iters=it, ...)
+    return u, d, H, dict(converged=False, iters=maxit, ...)</code></pre>
+
+  <h2 id="mesh">8. Mesh requirement h ≲ ℓ/2</h2>
+  <p>The damage profile $e^{-|x|/\ell}$ has to be resolved: with P1 elements the computed crack energy is too large by roughly
+    a factor $1+h/(2\ell)$ for AT2 (Bourdin, Francfort &amp; Marigo's estimate of the effective toughness), and peak loads are
+    overestimated. The mesh is a
+    tensor-product grid, uniform with $h=0.5/64=0.0078\approx\ell/2$ for $x\ge0.47$ inside the band $|y-0.5|\le0.0625$, and
+    graded (factor 1.2 per cell) to $h=0.04$ elsewhere: 7728 triangles instead of the ~33 000 a uniform $h=\ell/2$ mesh would need.
+    The notch is a <b>slit of duplicated nodes</b>: the nodes on $y=0.5,\ x&lt;0.5$ are copied and the triangles above the slit use
+    the copies, so the faces can open freely.</p>
+  <pre><code>on_slit = np.flatnonzero((np.abs(nodes[:, 1] - 0.5) &lt; 1e-12) &amp; (nodes[:, 0] &lt; 0.5 - 1e-12))
+copy = {n: len(nodes) + k for k, n in enumerate(on_slit)}
+nodes = np.vstack([nodes, nodes[on_slit]])
+upper = nodes[tris].mean(axis=1)[:, 1] &gt; 0.5            # triangles above the slit
+for e in np.flatnonzero(upper):
+    tris[e] = [copy.get(n, n) for n in tris[e]]</code></pre>
+
+  <h2 id="results">9. Results</h2>
+  <figure>
+    <img src="../assets/img/projects/frac_damage.png" alt="Mesh near the notch and damage fields at several displacements" style="width:100%">
+    <figcaption>Top left: the refined mesh at the notch tip. Then the damage field: a diffuse damage zone ahead of the tip
+      before the peak, the peak load at $\delta=0.0058$ mm, two snapshots <em>inside</em> the load step $\delta=0.0059$ mm in which
+      the crack runs (staggered iterations, not physical time), and the broken specimen.</figcaption>
+  </figure>
+  <figure class="gif">
+    <img src="../assets/img/projects/frac_crack.gif" alt="Animation of the damage field: the crack runs from the notch to the right edge" loading="lazy">
+    <figcaption>Load steps up to the peak, then the staggered iterations of the propagation step (sampled by crack-tip
+      position), then the broken state.</figcaption>
+  </figure>
+  <figure>
+    <img src="../assets/img/projects/frac_load_curve.png" alt="Load-displacement curves and energies of the SEN tension test" style="width:100%">
+    <figcaption>(a) Reaction force vs top displacement for $h=\ell/2$ and $h=\ell$, and for the "one pass per step" shortcut.
+      (b) Energies of the $h=\ell/2$ run: stored elastic energy is released into crack surface energy in one step (brittle,
+      unstable propagation under displacement control). The drop of the sum during that step is the energy a dynamic
+      simulation would turn into kinetic energy; a quasi-static model simply loses it.</figcaption>
+  </figure>
+  <figure>
+    <img src="../assets/img/projects/frac_staggered.png" alt="Staggered iterations per load step and convergence inside the propagation step" style="width:100%">
+    <figcaption>(a) Staggered iterations per load step: 2–10 while the damage zone grows slowly, rising towards the peak, a spike of
+      353 when the crack runs, then 5–7. (b) Inside the propagation step: the loop crawls for ~140 iterations while the tip
+      zone softens, then the crack accelerates (spike in $\max|\Delta d|$), and both measures fall below $10^{-5}$ only when
+      the crack has crossed the specimen.</figcaption>
+  </figure>
+  <table class="num">
+    <thead><tr><th>run</th><th>triangles</th><th>peak force (kN/mm)</th><th>at δ (mm)</th><th>propagation step: staggered its</th><th>surface energy / ($G_c\cdot a$)</th><th>time</th></tr></thead>
+    <tbody>
+      <tr><td class="txt">$h=\ell/2=0.0078$, converged staggering</td><td>7728</td><td>0.7381</td><td>0.0058</td><td>353 (δ = 0.0059)</td><td>1.368</td><td>78–95 s</td></tr>
+      <tr><td class="txt">$h=\ell=0.0156$, converged staggering</td><td>3008</td><td>0.8120</td><td>0.0066</td><td>156 (δ = 0.0068)</td><td>1.759</td><td>20–23 s</td></tr>
+      <tr><td class="txt">$h=\ell/2$, one $u$–$d$ pass per step</td><td>7728</td><td>0.8109</td><td>0.0068</td><td>1 (by construction)</td><td>—</td><td>6 s</td></tr>
+    </tbody>
+  </table>
+  <p>$a=0.5$ mm is the length of the new crack. The surface energy exceeds $G_c a$ for three reasons, all visible here:
+    the finite-$h$ overestimate (≈ $1+h/2\ell$, i.e. 1.25 for $h=\ell/2$ and 1.5 for $h=\ell$), the AT2 model's lack of an elastic threshold (it damages the whole
+    tensile region a little, $d\approx0.01$–$0.1$ far from the crack), and the extra damage at the notch tip and at the free edge.
+    Halving $h$ from $\ell$ to $\ell/2$ lowers the peak force by 9 % and the crack energy by 22 % — the
+    coarse mesh is visibly not converged.</p>
+
+  <h2 id="tests">10. Tests</h2>
+  <p><code>python -m tests.test_fracture</code> runs four checks in about 5 s:</p>
+  <table class="tests">
+    <thead><tr><th>Test</th><th>What it checks</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>1 · AT2 strength</td><td>homogeneous bar ($\nu=0$, 20×2×2 mesh, $E=1$, $G_c=1.5\times10^{-4}$, $\ell=0.05$) pulled at the
+        ends; peak stress vs the exact homogeneous AT2 solution $d=\psi/(\psi+G_c/2\ell)$:
+        $$\sigma_c=\frac{9}{16}\sqrt{\frac{EG_c}{3\ell}}\ \text{ at }\ \varepsilon_c=\sqrt{\frac{G_c}{3E\ell}}\ (k=0)$$
+        (with $k=10^{-6}$ the exact maximum of $g(d)E\varepsilon$ differs by $O(k)$, i.e. not at all at 6 digits)</td>
+        <td>FE 0.017788 at $\varepsilon=0.03151$ vs exact 0.017788 at 0.03162: rel. error 1.0e-5 (load-step sampling); $d=0.2486$
+          at the peak (theory $\tfrac14$ at $\varepsilon_c$), uniform to 2e-15 <span class="pass">pass</span></td></tr>
+      <tr><td>2 · irreversibility</td><td>coarse SEN (1000 triangles, $\ell=0.0625$): load until cracked, unload to 0, reload;
+        $d$ must never decrease at any node between steps</td><td>max $d$ = 0.997; most negative change 0.0. Control run
+        <em>without</em> $\mathcal H$: $d$ drops by 0.93 on unloading and is back to 0.000 at $\delta=0$ (the crack heals) <span class="pass">pass</span></td></tr>
+      <tr><td>3 · energy split</td><td>5000 random strains: $\psi^++\psi^-=\psi$, $\boldsymbol\sigma^++\boldsymbol\sigma^-=\boldsymbol\sigma$; $\mathbb D^+$ vs FD;
+        1000 random pure-compression states (any orientation) and the matching tension states</td><td>identities to 1.7e-16 / 2.9e-16,
+        tangent 2.5e-10; compression: $\psi^+=0$ and $\boldsymbol\sigma^+=\mathbf 0$ exactly; tension: $\psi^-=0$ <span class="pass">pass</span></td></tr>
+      <tr><td>4 · staggered convergence</td><td>every accepted step of the load–unload run has residual and $\max|\Delta d|$ below
+        $10^{-5}$; the propagation step needs many more iterations than the others</td><td>iterations 4 6 8 13 40 50 5 5 5 6 6 7 7
+        1 1 1 1 1 1 12 1 1; final residuals ≤ 8.0e-6, $\max|\Delta d|$ ≤ 9.9e-6 <span class="pass">pass</span></td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="mistakes">11. Common mistakes</h2>
+  <p>Each of these produces plausible-looking cracks, which is exactly why they survive. The checks above catch them.</p>
+  <ol class="mistakes">
+    <li><b>Using $J^{-1}$ instead of $J^{-T}$ for the shape-function gradients.</b> $\nabla_xN=J^{-T}\nabla_\xi N$; with $J^{-1}$ the
+      result is right only where $J$ is symmetric (undistorted elements), so a structured test mesh hides the bug and a graded or
+      unstructured crack mesh exposes it as wrong strains and a crack in the wrong place. Run a patch test on a distorted mesh
+      (<a href="../methods/fem.html#why-transpose">why the transpose</a>).</li>
+    <li><b>Enforcing irreversibility by clamping</b>, i.e. solving with the current $\psi^+$ and then setting
+      $d\leftarrow\max(d,d_{\text{old}})$ (and $\min(d,1)$). The clamped $d$ no longer satisfies the damage equation anywhere it
+      was clamped, the staggered loop has no consistent fixed point, and the energy balance is lost. Use the history field (or
+      a proper bound-constrained solver).</li>
+    <li><b>A one-shot "direct" coupling without iteration</b>: solve $\mathbf u$, then $d$, and go to the next load step. The damage
+      always lags one step behind the load, so the result depends on the step size and the peak force and crack speed are wrong.
+      In this run the one-pass scheme gives a peak of 0.811 kN/mm at $\delta=$0.0068 mm instead of 0.738 at
+      0.0058, and at the end of the loading ($\delta=0.0079$) the "specimen" still carries 0.74 kN/mm although the converged
+      solution broke long before — with an unbalanced residual of up to 3 % of the force scale (and changes of 0.13 in $d$ that were never iterated away) — see the green curve in the load–displacement plot.</li>
+    <li><b>No tension–compression split.</b> Then $\psi$ instead of $\psi^+$ drives damage: compressed regions (under a punch, at a
+      support, on the closed faces of a crack) are damaged too, and cracked material can interpenetrate. Under pure tension
+      (as in this SEN test) the difference is small, which is why the mistake goes unnoticed until a shear or bending case.</li>
+    <li><b>A coarse mesh along the crack path.</b> With $h\approx\ell$ the peak force here rises from 0.738 to 0.812 kN/mm and the crack
+      energy by 29 %. Refining $\ell$ without refining $h$ makes it worse, not better. Keep $h\lesssim\ell/2$ wherever a crack may
+      go, and check by halving $h$.</li>
+  </ol>
+
+  <h2 id="bracket">12. Back to the bracket</h2>
+  <p>The <a href="../modelling/index.html#case">modelling case study</a> asked whether an aluminium strap cracks at its bolt hole.
+    As an optional demo the same solver runs on a square window of the strap with a central hole (mesh from
+    <code>fem.plate_hole_mesh</code>, graded towards the hole; $E=70$, $\nu=0.33$, $G_c=0.01$, $\ell=0.05$, lengths in units of the
+    half-width), with the top and bottom grips moved apart:</p>
+  <figure>
+    <img src="../assets/img/projects/frac_bracket.png" alt="Damage in a plate with a hole: two cracks grow from the hole perpendicular to the load" style="width:100%">
+    <figcaption>Left: $\delta=\pm0.014$, just before the cracks run — damage concentrates at the two points of the hole where the hoop stress is highest ($\theta=0$ and $\pi$). Middle: $\delta=\pm0.020$ — two cracks have crossed the ligaments to the free edges, perpendicular to the load. Right: grip force; both cracks run in one load step ($\delta=0.015$, 131 staggered iterations). 8192 triangles, 20 steps, about 40 s.</figcaption>
+  </figure>
+  <div class="callout warn"><b>Qualitative only.</b> The picture is rotated 90° from the bracket sketches (there the strap runs
+    left–right, so the cracks start at the top and bottom of the hole), and in the bracket the opening tension is not applied
+    by grips: the hot strap is squeezed, the hole edge yields in compression, and it is left in tension when it cools. The
+    crack location and direction are the same. This is a monotonic pull, not thermal cycling: fatigue needs a degradation of
+    $G_c$ with accumulated cycles, and the real loading is a thermal strain from the
+    <a href="../modelling/coupling.html">coupled thermo-mechanical problem</a>. The polar mesh is fine at the hole but has
+    $h\approx\ell$ across the crack near the outer edge, and its triangles are not right-angled, so $d$ is not guaranteed to be
+    monotone to round-off (here the largest decrease of $d$ between steps was $3\times10^{-7}$).</div>
+
+  <h2 id="run">13. Run the code</h2>
+  <pre><code>python -m solvers.run_fracture               # ~2.5 min: SEN (h = l/2, h = l, one-pass), bracket demo, all figures + GIF
+python -m solvers.run_fracture --no-bracket  # skip the optional bracket demo
+python -m tests.test_fracture                # ~5 s: the four checks</code></pre>
+  <table>
+    <tr><th>File</th><th>What it contains</th></tr>
+    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/fracture.py"><code>solvers/fracture.py</code></a></td><td>graded SEN mesh with a slit, spectral split with its tangent, <code>PhaseFieldModel</code> (Newton for $\mathbf u$, linear solve for $d$, staggered step), loading driver, exact AT2 strength</td></tr>
+    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/run_fracture.py"><code>solvers/run_fracture.py</code></a></td><td>SEN runs, mesh check, one-pass comparison, bracket demo, figures and GIF</td></tr>
+    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/tests/test_fracture.py"><code>tests/test_fracture.py</code></a></td><td>the four tests above</td></tr>
+  </table>
+
+  <h2 id="exercises">14. Exercises</h2>
+  <ol class="ex">
+    <li><b>Shear test.</b> Pull the top edge sideways instead ($u_x=\delta$). The crack should kink downwards at about 70°. Compare
+      with and without the split.</li>
+    <li><b>Amor split.</b> Implement the volumetric–deviatoric split and repeat the shear test. Where do the two splits disagree?</li>
+    <li><b>AT1.</b> Replace $d^2/2\ell$ by $3d/8\ell$: the model gets an elastic threshold but $d\ge0$ is no longer automatic.
+      Implement it with a bound-constrained solve (e.g. projected Gauss–Seidel) and redo test 1 (new formula for $\sigma_c$).</li>
+    <li><b>Monolithic Newton.</b> Assemble the full $(\mathbf u,d)$ Jacobian including the coupling blocks and solve both fields at
+      once. Count iterations in the propagation step; add a line search when it fails
+      (<a href="../methods/solving-methods.html#coupling">staggered vs monolithic</a>).</li>
+    <li><b>Mesh study.</b> Run $\ell=0.016$ with $h=\ell,\ \ell/2,\ \ell/4$ and plot the crack energy against $h/\ell$. Is
+      $1+h/2\ell$ a good fit once the diffuse damage away from the crack is subtracted?</li>
+    <li><b>Electro-mechanical coupling.</b> Add steady electric conduction with conductivity $g(d)\sigma_0$ (one-way coupling: the
+      crack blocks the current). Plot the voltage between the grips during cracking.</li>
+  </ol>
+
+  <div class="callout"><b>Related pages.</b> <a href="../levels/mesoscale.html#fracture">Phase-field fracture at the mesoscale</a> ·
+    <a href="../modelling/coupling.html">Coupling decisions</a> ·
+    <a href="../methods/multiscale-coupling.html#staggered">Staggered (partitioned) coupling</a> ·
+    <a href="../methods/solving-methods.html">Nonlinear solvers &amp; coupling</a> ·
+    previous: <a href="nonlinear-fem.html">Project 4, nonlinear FEM</a>.</div>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* ---------- missing-figure placeholders ---------- */
+(function () {
+  function mark(img) {
+    if (img.dataset.missing) return;
+    img.dataset.missing = "1";
+    const d = document.createElement("div");
+    d.className = "fig-missing";
+    d.textContent = "Figure not generated yet (" + img.getAttribute("src").split("/").pop() + ") — run  python -m solvers.run_fracture";
+    img.replaceWith(d);
+  }
+  document.querySelectorAll("figure img").forEach(function (img) {
+    if (img.complete && img.naturalWidth === 0) mark(img);
+    else img.addEventListener("error", function () { mark(img); });
+  });
+})();
+</script>
+</body>
+</html>

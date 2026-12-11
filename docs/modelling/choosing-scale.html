@@ -76,7 +76,7 @@
     <tr><td>Atomic vibrations</td><td>3 Å</td><td>0.1 ps</td><td>atom spacing; Debye frequency of Al ≈ $k_B\Theta_D/h \approx 9$ THz → period ≈ $10^{-13}$ s</td></tr>
     <tr><td>Dislocation glide</td><td>0.1 µm</td><td>~10 ns</td><td>spacing $1/\sqrt{\rho_d}$ for a dislocation density $\rho_d\approx10^{14}$ m⁻²; glide at ~10 m/s</td></tr>
     <tr><td>Grain-scale cyclic slip</td><td>50 µm</td><td>600 s</td><td>grain size; slip follows each load ramp</td></tr>
-    <tr><td>Crack initiation</td><td>50 µm</td><td>~3×10⁷ s</td><td>a crack about one grain long, after ~1000 cycles (≈ 1 year at 3 per day)</td></tr>
+    <tr><td>Crack initiation</td><td>50 µm</td><td>~10⁹ s</td><td>a crack about one grain long; <a href="parameters-and-data.html">Step 5</a> estimates a median of ~4×10⁴ cycles (≈ 4×10⁴ × 8 h ≈ 10⁹ s), with a wide 5–95 % band of 3×10³–10⁶ cycles</td></tr>
     <tr><td>Crack growth</td><td>1 mm</td><td>~10⁸ s</td><td>engineering crack size; years of service</td></tr>
     <tr><td>Stress gradient at the hole</td><td>4 mm</td><td>600 s</td><td>the concentration decays over about one hole radius; follows the load</td></tr>
     <tr><td>Heat through the thickness</td><td>5 mm</td><td>0.4 s</td><td>$t^2/a = (0.005)^2/6.2\times10^{-5}$</td></tr>
@@ -166,14 +166,11 @@
             <path d="M10 36 H350 M10 62 H350 M10 88 H350 M10 114 H350"/>
             <path d="M44 10 V140 M78 10 V140 M112 10 V140 M146 10 V140 M214 10 V140 M248 10 V140 M282 10 V140 M316 10 V140 M180 10 V140"/>
           </g>
+          <polygon points="10.0,64.3 14.4,64.5 18.9,64.6 23.4,64.7 27.8,64.9 32.2,65.0 36.7,65.2 41.1,65.3 45.6,65.5 50.0,65.6 54.5,65.8 59.0,65.9 63.4,66.1 67.8,66.2 72.3,66.4 76.8,66.6 81.2,66.7 85.7,66.9 90.1,67.1 94.5,67.3 99.0,67.5 103.5,67.6 107.9,67.8 112.3,68.0 116.8,68.2 121.2,68.5 125.7,68.7 130.2,68.9 134.6,69.2 139.1,69.4 143.5,69.7 147.9,69.9 152.4,70.2 156.8,70.5 161.3,70.9 165.8,71.2 170.2,71.6 174.7,72.1 179.1,72.6 183.6,73.3 188.0,75.0 188.0,75.0 183.6,76.7 179.1,77.4 174.7,77.9 170.2,78.4 165.8,78.8 161.3,79.1 156.8,79.5 152.4,79.8 147.9,80.1 143.5,80.3 139.1,80.6 134.6,80.8 130.2,81.1 125.7,81.3 121.2,81.5 116.8,81.8 112.3,82.0 107.9,82.2 103.5,82.4 99.0,82.5 94.5,82.7 90.1,82.9 85.7,83.1 81.2,83.3 76.8,83.4 72.3,83.6 67.8,83.8 63.4,83.9 59.0,84.1 54.5,84.2 50.0,84.4 45.6,84.5 41.1,84.7 36.7,84.8 32.2,85.0 27.8,85.1 23.4,85.3 18.9,85.4 14.4,85.5 10.0,85.7" fill="#fbfaf7" stroke="#c4532f" stroke-width="1.6" stroke-linejoin="round"/>
           <circle cx="180" cy="75" r="44" fill="#eaf0fa" stroke="#2f6db5" stroke-width="2"/>
-          <g fill="#2f6db5">
-            <circle cx="160" cy="58" r="3.2"/><circle cx="172" cy="58" r="3.2"/><circle cx="184" cy="58" r="3.2"/><circle cx="196" cy="58" r="3.2"/>
-            <circle cx="154" cy="70" r="3.2"/><circle cx="166" cy="70" r="3.2"/><circle cx="178" cy="70" r="3.2"/><circle cx="202" cy="70" r="3.2"/>
-            <circle cx="160" cy="82" r="3.2"/><circle cx="172" cy="82" r="3.2"/><circle cx="196" cy="82" r="3.2"/><circle cx="208" cy="82" r="3.2"/>
-            <circle cx="166" cy="94" r="3.2"/><circle cx="178" cy="94" r="3.2"/><circle cx="190" cy="94" r="3.2"/><circle cx="202" cy="94" r="3.2"/>
-          </g>
-          <path d="M120 75 L188 75" stroke="#c4532f" stroke-width="3"/>
+          <polygon points="10.0,64.3 14.4,64.5 18.9,64.6 23.4,64.7 27.8,64.9 32.2,65.0 36.7,65.2 41.1,65.3 45.6,65.5 50.0,65.6 54.5,65.8 59.0,65.9 63.4,66.1 67.8,66.2 72.3,66.4 76.8,66.6 81.2,66.7 85.7,66.9 90.1,67.1 94.5,67.3 99.0,67.5 103.5,67.6 107.9,67.8 112.3,68.0 116.8,68.2 121.2,68.5 125.7,68.7 130.2,68.9 134.6,69.2 139.1,69.4 143.5,69.7 147.9,69.9 152.4,70.2 156.8,70.5 161.3,70.9 165.8,71.2 170.2,71.6 174.7,72.1 179.1,72.6 183.6,73.3 188.0,75.0 188.0,75.0 183.6,76.7 179.1,77.4 174.7,77.9 170.2,78.4 165.8,78.8 161.3,79.1 156.8,79.5 152.4,79.8 147.9,80.1 143.5,80.3 139.1,80.6 134.6,80.8 130.2,81.1 125.7,81.3 121.2,81.5 116.8,81.8 112.3,82.0 107.9,82.2 103.5,82.4 99.0,82.5 94.5,82.7 90.1,82.9 85.7,83.1 81.2,83.3 76.8,83.4 72.3,83.6 67.8,83.8 63.4,83.9 59.0,84.1 54.5,84.2 50.0,84.4 45.6,84.5 41.1,84.7 36.7,84.8 32.2,85.0 27.8,85.1 23.4,85.3 18.9,85.4 14.4,85.5 10.0,85.7" fill="#fbfaf7" stroke="#c4532f" stroke-width="1.6" stroke-linejoin="round"/>
+          <g fill="#2f6db5"><circle cx="158.0" cy="41.2" r="3.1"/><circle cx="169.0" cy="41.3" r="3.1"/><circle cx="180.0" cy="41.4" r="3.1"/><circle cx="191.0" cy="41.7" r="3.1"/><circle cx="202.0" cy="41.7" r="3.1"/><circle cx="152.5" cy="50.2" r="3.1"/><circle cx="163.5" cy="50.4" r="3.1"/><circle cx="174.5" cy="50.6" r="3.1"/><circle cx="185.5" cy="50.9" r="3.1"/><circle cx="196.5" cy="51.2" r="3.1"/><circle cx="207.5" cy="51.2" r="3.1"/><circle cx="147.0" cy="58.7" r="3.1"/><circle cx="158.0" cy="59.0" r="3.1"/><circle cx="169.0" cy="59.3" r="3.1"/><circle cx="180.0" cy="59.8" r="3.1"/><circle cx="191.0" cy="60.7" r="3.1"/><circle cx="202.0" cy="60.7" r="3.1"/><circle cx="213.0" cy="60.7" r="3.1"/><circle cx="141.5" cy="66.2" r="3.1"/><circle cx="152.5" cy="66.7" r="3.1"/><circle cx="163.5" cy="67.3" r="3.1"/><circle cx="174.5" cy="68.1" r="3.1"/><circle cx="185.5" cy="69.3" r="3.1"/><circle cx="196.5" cy="70.2" r="3.1"/><circle cx="207.5" cy="70.2" r="3.1"/><circle cx="218.5" cy="70.2" r="3.1"/><circle cx="147.0" cy="83.5" r="3.1"/><circle cx="158.0" cy="83.0" r="3.1"/><circle cx="169.0" cy="82.3" r="3.1"/><circle cx="180.0" cy="81.4" r="3.1"/><circle cx="191.0" cy="79.8" r="3.1"/><circle cx="202.0" cy="79.8" r="3.1"/><circle cx="213.0" cy="79.8" r="3.1"/><circle cx="152.5" cy="91.2" r="3.1"/><circle cx="163.5" cy="90.8" r="3.1"/><circle cx="174.5" cy="90.4" r="3.1"/><circle cx="185.5" cy="89.8" r="3.1"/><circle cx="196.5" cy="89.3" r="3.1"/><circle cx="207.5" cy="89.3" r="3.1"/><circle cx="158.0" cy="99.7" r="3.1"/><circle cx="169.0" cy="99.5" r="3.1"/><circle cx="180.0" cy="99.3" r="3.1"/><circle cx="191.0" cy="98.8" r="3.1"/><circle cx="202.0" cy="98.8" r="3.1"/><circle cx="163.5" cy="108.8" r="3.1"/><circle cx="174.5" cy="108.7" r="3.1"/><circle cx="185.5" cy="108.5" r="3.1"/><circle cx="196.5" cy="108.3" r="3.1"/></g>
+          <path d="M188 75 L229 53" stroke="#c4532f" stroke-width="1.2"/><text x="231" y="51" fill="#c4532f" font-size="10.5" font-weight="700">crack tip</text>
           <text x="180" y="132" text-anchor="middle" fill="#2f6db5" font-size="11" font-weight="700">atoms at the crack tip</text>
           <text x="60" y="160" fill="#4b5468" font-size="11">both run together; data exchanged at the interface every step</text>
         </g>
@@ -408,7 +405,7 @@
       note: { below: "homogenised: isotropic E, ν, α and a cyclic stress–strain curve.",
         hier: "cracks nucleate in grains: a fatigue law calibrated on tests, or a crystal-plasticity sub-model at the hole.",
         border: "short cracks (≲ 10 grains ≈ 0.5 mm) feel individual grains — microstructure-sensitive growth." } },
-    { id: "init", name: "crack initiation", l: 5e-5, t: 3e7, lab: [-10, 4, "end"],
+    { id: "init", name: "crack initiation", l: 5e-5, t: 1e9, lab: [-10, 4, "end"],
       note: { hier: "cycles counted by a fatigue law (strain-life), calibrated on specimen tests.", none: "for this QoI it only supplies the starting crack size." } },
     { id: "growth", name: "crack growth", l: 1e-3, t: 1e8, lab: [8, 18, "start"],
       note: { resolve: "fracture mechanics at the crack: ΔK and a Paris law da/dN.", none: "not reached: the part is still uncracked for this QoI." } },
@@ -418,7 +415,7 @@
       text: "The temperature in the strap during a cycle. Window: ~1 mm geometric detail to the 0.2 m part; ~10 s to one day. Heat along the strap (40 s) and the warm-up (600 s) are inside → transient heat conduction. Heat through the thickness (0.4 s) is fast → uniform through the thickness." },
     stress: { name: "Stress range at the hole", win: [1e-3, 0.2, 10, 1e5], irr: ["init", "growth"], ctrl: [],
       text: "Peak stress and strain range at the edge of hole A per cycle. The hole radius (4 mm) is the smallest controlling length; grains are 80× smaller → homogenise. Elastic waves are ~10⁷× faster than the load → quasi-static. One continuum thermo-mechanical model." },
-    init: { name: "Cycles to crack initiation N<sub>i</sub>", win: [1e-3, 0.2, 10, 3e7], irr: ["growth"], ctrl: ["grain", "init"],
+    init: { name: "Cycles to crack initiation N<sub>i</sub>", win: [1e-3, 0.2, 10, 1e9], irr: ["growth"], ctrl: ["grain", "init"],
       text: "Cracks nucleate at the grain scale, so grain-scale slip controls the QoI although it lies far below the window: a hierarchical link. In practice: continuum stress–strain at the hole plus a fatigue law calibrated on specimen tests; optionally a mesoscale crystal-plasticity model of the grains at the hot spot." },
     growth: { name: "Crack growth rate da/dN", win: [1e-4, 0.2, 10, 1e9], irr: ["init"], ctrl: [],
       text: "Growth of a crack from ~0.5 mm to failure. The window must now reach the crack-tip region (~0.1 mm). Grains (50 µm) fall within a factor 10 of the window edge: weak separation — short cracks are microstructure-sensitive, long cracks follow continuum fracture mechanics." },

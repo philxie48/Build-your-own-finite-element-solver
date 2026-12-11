@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Particles &amp; sampling — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .82rem; color: var(--ink-soft); margin-top: 6px; }
+  .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+  .legend i.dash { background: repeating-linear-gradient(90deg, #1d2330 0 5px, transparent 5px 9px) !important; }
+  .readout.pre { white-space: pre-wrap; }
+  .controls select { font: inherit; font-size: .86rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .usedat { font-size: .92rem; color: var(--ink-soft); }
+  .usedat b { color: var(--ink); margin-right: 4px; }
+  .pc h3 { margin: .1em 0 .4em; font-size: 1.02rem; }
+  .pc ul { margin: 0; padding-left: 18px; }
+  .pc.plus h3 { color: #2e9a4f; } .pc.minus h3 { color: #c4532f; }
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; }
+  .sw { font-size: .92rem; }
+  details { margin: .5em 0; } details summary { cursor: pointer; font-weight: 600; }
+  .tbl-wrap { overflow-x: auto; }
+  #kmc-canvas, #ca-canvas { image-rendering: pixelated; }
+  /* canvases of different aspect ratio side by side: grow in proportion to their width/height so heights match */
+  .widget-row > #kmc-canvas { flex: 1 1 260px; } .widget-row > #kmc-plot { flex: 1.15 1 300px; }
+  .widget-row > #bd-box { flex: 1 1 260px; } .widget-row > #bd-msd { flex: 1.37 1 330px; }
+  /* KaTeX's hidden MathML copy is absolutely positioned; anchor it so it cannot widen the page on phones */
+  .katex { position: relative; }
+</style>
+</head>
+<body data-root="../" data-page="sampling">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-fem)">Methods · Particles &amp; sampling</div>
+  <h1>Particles &amp; sampling: moving atoms, and drawing them at random</h1>
+  <p class="lede">At the atomistic and mesoscale levels the unknowns are not fields but <em>discrete things</em> — atoms, beads,
+    spins, grains. There are two ways to simulate them. <b>Dynamics</b> integrates equations of motion forward in time (MD,
+    Langevin, DPD). <b>Sampling</b> draws configurations at random with the right probabilities (Metropolis Monte Carlo) or jumps
+    from one rare event to the next with the right rates (kinetic Monte Carlo). This page explains the algorithms inside those
+    codes, what each one gets right — and what it quietly gets wrong.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#verlet">MD integrators (velocity-Verlet)</a></li>
+    <li><a href="#thermostats">Thermostats &amp; barostats</a></li>
+    <li><a href="#metropolis">Metropolis Monte Carlo</a></li>
+    <li><a href="#kmc">Kinetic Monte Carlo</a></li>
+    <li><a href="#langevin">Langevin, Brownian &amp; DPD</a></li>
+    <li><a href="#potts">Potts &amp; cellular automata</a></li>
+    <li><a href="#compare">Comparison table</a></li>
+    <li><a href="#check">Check yourself</a></li>
+  </ol></div>
+
+  <div class="callout">The atomistic level page has the live <a href="../levels/atomistic.html#md-demo">Lennard-Jones MD</a> and
+    <a href="../levels/atomistic.html#mc">Ising Monte Carlo</a> demos; the mesoscale page has
+    <a href="../levels/mesoscale.html#grains">Potts grain growth</a>. Here we go one level deeper into the methods themselves.</div>
+
+  <!-- ===================================================================== -->
+  <h2 id="verlet">1. MD integrators: velocity-Verlet from a Taylor expansion</h2>
+  <p><b>The idea.</b> Molecular dynamics integrates $m_i\ddot{\mathbf r}_i=\mathbf F_i(\mathbf r)$ for millions of steps. The force
+    evaluation dominates the cost, so we want one force call per step, and over such long runs we care more about <em>not
+    drifting</em> than about a tiny error per step. Write the Taylor expansion forwards and backwards in time:</p>
+  <div class="eqbox">$$\mathbf r(t\pm\Delta t)=\mathbf r(t)\pm\mathbf v\,\Delta t+\tfrac12\mathbf a\,\Delta t^2\pm\tfrac16\dddot{\mathbf r}\,\Delta t^3+O(\Delta t^4).$$</div>
+  <p>Adding the two cancels every odd term — velocity and the third derivative drop out:</p>
+  <div class="eqbox">$$\mathbf r(t+\Delta t)=2\mathbf r(t)-\mathbf r(t-\Delta t)+\frac{\mathbf F(t)}{m}\Delta t^2+O(\Delta t^4)\qquad\text{(Störmer–Verlet)},$$
+    $$\mathbf v(t)=\frac{\mathbf r(t+\Delta t)-\mathbf r(t-\Delta t)}{2\Delta t}+O(\Delta t^2).$$</div>
+  <p>The local error is $O(\Delta t^4)$, the global error $O(\Delta t^2)$. The same trajectory written in a self-starting form that
+    keeps $\mathbf r$ and $\mathbf v$ at the same time is <b>velocity-Verlet</b>:</p>
+  <ol class="steps">
+    <li><strong>Half kick</strong>$\mathbf v_{n+1/2}=\mathbf v_n+\dfrac{\Delta t}{2m}\mathbf F(\mathbf r_n)$</li>
+    <li><strong>Drift</strong>$\mathbf r_{n+1}=\mathbf r_n+\Delta t\,\mathbf v_{n+1/2}$ (then wrap into the periodic box)</li>
+    <li><strong>Forces</strong>$\mathbf F(\mathbf r_{n+1})$ from the neighbour list — &gt;90% of the run time</li>
+    <li><strong>Half kick</strong>$\mathbf v_{n+1}=\mathbf v_{n+1/2}+\dfrac{\Delta t}{2m}\mathbf F(\mathbf r_{n+1})$</li>
+    <li><strong>Measure</strong>kinetic energy, temperature, pressure (virial); apply thermostat/barostat if any; repeat.</li>
+  </ol>
+  <p><b>Time reversibility:</b> replace $\Delta t$ by $-\Delta t$ in the Störmer form and you get the same formula — run the
+    trajectory backwards with flipped velocities and you retrace it (up to round-off). Together with
+    <a href="time-integration.html#symplectic">symplecticity</a> this means velocity-Verlet exactly conserves a shadow Hamiltonian
+    $\tilde H=H+O(\Delta t^2)$: the energy fluctuates but does not drift. In Liouville-operator language (Tuckerman) the step is
+    the symmetric Trotter splitting $e^{iL\Delta t}\approx e^{iL_v\Delta t/2}\,e^{iL_r\Delta t}\,e^{iL_v\Delta t/2}$ — the same
+    template generates multiple-time-step RESPA (fast bonded forces in an inner loop) and thermostatted integrators.</p>
+  <figure>
+    <img src="../assets/img/methods/sampling_verlet_energy.png" alt="Energy conservation of velocity-Verlet in a 2D LJ liquid" style="width:100%">
+    <figcaption>NVE velocity-Verlet on a 36-atom 2D Lennard-Jones liquid (reduced units). Left: the total energy fluctuates
+      around its initial value without drifting. Right: the size of the fluctuation scales as $\Delta t^2$ — the signature of a
+      second-order method. Beyond $\Delta t\approx0.01$ close collisions start to cause visible spikes.</figcaption>
+  </figure>
+  <p class="usedat"><b>Used at:</b> <span class="tag atom">Atomistic</span><span class="tag elec">Electronic (ab-initio MD)</span><span class="tag meso">Mesoscale (coarse-grained MD)</span></p>
+  <div class="grid grid-2 sw">
+    <div class="card pc plus"><h3>Strengths</h3><ul>
+      <li>One force evaluation per step, minimal memory ($\mathbf r,\mathbf v,\mathbf F$).</li>
+      <li>Symplectic and time-reversible: no long-term energy drift.</li>
+      <li>Extends naturally to constraints (SHAKE/RATTLE), rigid bodies and multiple time steps.</li></ul></div>
+    <div class="card pc minus"><h3>Weaknesses</h3><ul>
+      <li>Only second order; $\Delta t$ limited by the fastest vibration (≈1 fs with hydrogen).</li>
+      <li>Fixed step: adaptive stepping breaks symplecticity.</li>
+      <li>Chaotic dynamics: individual trajectories diverge exponentially — only statistics are meaningful.</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> (1) Rule of thumb $\Delta t\approx T_{\min}/20$; constrain X–H bonds (SHAKE/LINCS) to go to
+    2 fs. (2) A truncated, unshifted potential gives impulsive forces and energy drift — that is a potential problem, not an
+    integrator problem. (3) Mixing up velocity-Verlet's half steps (e.g. computing kinetic energy from $\mathbf v_{n+1/2}$) gives a
+    temperature that is systematically off by $O(\Delta t^2)$. (4) Always check the NVE energy drift once before production.</div>
+  <p class="sw"><b>Typical software:</b> LAMMPS, GROMACS (leapfrog by default), NAMD, AMBER, OpenMM, HOOMD-blue, DL_POLY, CP2K, ASE.<br>
+    <b>Links:</b> <a href="../levels/atomistic.html#verlet">velocity-Verlet in the atomistic level page</a> ·
+    <a href="../levels/atomistic.html#md-demo">live 2D LJ MD</a> · <a href="time-integration.html#symplectic">symplectic integrators and the oscillator comparison</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="thermostats">2. Thermostats &amp; barostats</h2>
+  <p><b>The idea.</b> Plain MD conserves energy (the NVE, microcanonical ensemble). Experiments are done at fixed temperature and
+    pressure, so we couple the atoms to a virtual heat bath (thermostat) and a virtual piston (barostat). A good thermostat must do
+    more than fix the <em>average</em> temperature: in the canonical (NVT) ensemble the kinetic energy $K$ of $N_f$ degrees of
+    freedom <b>fluctuates</b> with a gamma distribution,</p>
+  <div class="eqbox">$$P(K)\propto K^{N_f/2-1}\,e^{-K/k_BT},\qquad \langle K\rangle=\tfrac{N_f}{2}k_BT,\qquad \frac{\sigma_K}{\langle K\rangle}=\sqrt{\frac{2}{N_f}} .$$</div>
+  <p>Heat capacity, compressibility and free energies are computed from such fluctuations, so a thermostat that gets the mean right
+    but the width wrong gives wrong answers.</p>
+  <div class="tbl-wrap"><table>
+    <tr><th>Thermostat</th><th>How it works</th><th>Canonical?</th><th>Dynamics</th></tr>
+    <tr><td>Velocity rescaling</td><td>multiply all $\mathbf v$ by $\sqrt{T_0/T}$ every step</td><td>no — $K$ frozen</td><td>OK-ish; equilibration only</td></tr>
+    <tr><td>Berendsen</td><td>$\lambda^2=1+\frac{\Delta t}{\tau}\big(\frac{T_0}{T}-1\big)$: exponential relaxation of $T$</td><td><b>no</b> — fluctuations too small</td><td>robust; “flying ice cube” artefact</td></tr>
+    <tr><td>Nosé–Hoover (chains)</td><td>extra dynamical friction variable $\xi$: $\dot{\mathbf p}=\mathbf F-\xi\mathbf p$, $\dot\xi=(2K-N_fk_BT_0)/Q$</td><td>yes, if ergodic (use chains)</td><td>deterministic, smooth</td></tr>
+    <tr><td>Langevin</td><td>friction $-\gamma m\mathbf v$ + random force on every particle</td><td>yes</td><td>perturbs dynamics (slower diffusion for large $\gamma$)</td></tr>
+    <tr><td>Bussi (CSVR)</td><td>rescale $K$ to a value drawn stochastically so that $P(K)$ is exactly canonical</td><td>yes</td><td>global, gentle; recommended default</td></tr>
+    <tr><td>Andersen</td><td>randomly redraw velocities from Maxwell–Boltzmann</td><td>yes</td><td>destroys dynamics; sampling only</td></tr>
+  </table></div>
+  <ol class="steps">
+    <li><strong>Measure</strong>instantaneous temperature $T=2K/(N_fk_B)$ after the velocity-Verlet step ($N_f=dN-N_{\text{constraints}}$, minus $d$ if total momentum is conserved).</li>
+    <li><strong>Couple</strong>apply the thermostat update: a deterministic rescale (Berendsen), a friction variable (Nosé–Hoover), or friction + noise (Langevin, Bussi).</li>
+    <li><strong>Barostat (NPT)</strong>compare the virial pressure $P=\frac{Nk_BT}{V}+\frac{1}{dV}\sum_i\mathbf r_i\cdot\mathbf F_i$ with the target; rescale the box and coordinates (Berendsen, stochastic cell rescaling), or give the box its own equation of motion (Parrinello–Rahman, MTK).</li>
+    <li><strong>Choose τ</strong>coupling time ~0.1–1 ps: short enough to control $T$, long enough not to distort the dynamics you want to measure.</li>
+  </ol>
+
+  <div class="widget" id="thermo">
+    <p class="widget-title">Which thermostats give the right fluctuations?</p>
+    <p class="widget-sub">A ring of 16 anharmonic oscillators (a φ⁴ chain, $N_f=16$). Right: histogram of $T_{\text{inst}}/T_0$ against
+      the exact canonical gamma distribution (dashed). Switch thermostat: Berendsen and plain rescaling give a far too narrow
+      peak; Langevin and Bussi match the curve; Nosé–Hoover gets close; NVE shows the (narrower) microcanonical distribution.</p>
+    <div class="widget-row">
+      <canvas id="thermo-left" class="light"></canvas>
+      <canvas id="thermo-hist" class="light"></canvas>
+    </div>
+    <div class="controls">
+      <label>Thermostat
+        <select id="thermo-kind">
+          <option value="nve">none (NVE)</option>
+          <option value="resc">velocity rescaling</option>
+          <option value="ber" selected>Berendsen</option>
+          <option value="nh">Nosé–Hoover</option>
+          <option value="lan">Langevin</option>
+          <option value="bus">Bussi (CSVR)</option>
+        </select></label>
+      <label>target T₀ <input type="range" id="thermo-T" min="0.2" max="2" step="0.05" value="1"><output id="thermo-T-out"></output></label>
+      <label>coupling τ <input type="range" id="thermo-tau" min="-1.3" max="1" step="0.05" value="-0.3"><output id="thermo-tau-out"></output></label>
+      <button class="btn primary" id="thermo-run">Pause</button>
+      <button class="btn" id="thermo-clear">Clear histogram</button>
+    </div>
+    <div class="readout pre" id="thermo-readout"></div>
+  </div>
+  <p class="usedat"><b>Used at:</b> <span class="tag atom">Atomistic</span><span class="tag meso">Mesoscale (CG-MD)</span><span class="tag elec">Electronic (AIMD at temperature)</span></p>
+  <div class="grid grid-2 sw">
+    <div class="card pc plus"><h3>Strengths</h3><ul>
+      <li>Access to NVT and NPT — the ensembles of experiments.</li>
+      <li>Stochastic thermostats (Langevin, Bussi) are ergodic and robust even for small or stiff systems.</li>
+      <li>Barostats give densities, thermal expansion, phase transitions under pressure.</li></ul></div>
+    <div class="card pc minus"><h3>Weaknesses</h3><ul>
+      <li>Every thermostat modifies the dynamics; transport properties are best measured in NVE after NVT equilibration.</li>
+      <li>Berendsen (thermostat <em>and</em> barostat) sample the wrong ensemble.</li>
+      <li>Nosé–Hoover can be non-ergodic (harmonic systems); its mass $Q$ must be tuned.</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> (1) Berendsen in production runs: averages look fine, fluctuation-derived quantities
+    (heat capacity, compressibility) are wrong, and energy can pump from fast into slow modes (“flying ice cube”). (2) Thermostatting
+    solute and solvent separately with a weak coupling can leave them at different temperatures. (3) Large Langevin friction slows
+    diffusion — do not compute $D$ from a strongly damped run. (4) Parrinello–Rahman started far from equilibrium can oscillate
+    wildly: pre-equilibrate with a robust barostat first.</div>
+  <p class="sw"><b>Typical software:</b> LAMMPS (<code>fix nvt</code>, <code>fix langevin</code>, <code>fix temp/csvr</code>, <code>fix npt</code>),
+    GROMACS (<code>v-rescale</code> = Bussi, <code>nose-hoover</code>, <code>C-rescale</code> barostat), OpenMM (LangevinMiddle, MonteCarloBarostat), NAMD, i-PI.<br>
+    <b>Links:</b> <a href="../levels/atomistic.html#thermo">ensembles table and Berendsen in the atomistic page</a> · <a href="#langevin">Langevin dynamics in detail</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="metropolis">3. Metropolis Monte Carlo</h2>
+  <p><b>The idea.</b> To compute equilibrium averages we do not need real trajectories, only configurations $x$ visited with the
+    Boltzmann probability $\pi(x)\propto e^{-U(x)/k_BT}$. Metropolis et al. (1953) build a random walk (a Markov chain) whose
+    long-run visiting frequency is exactly $\pi$. The key is <b>detailed balance</b>: in equilibrium the flow from $x$ to $x'$
+    equals the flow back,</p>
+  <div class="eqbox">$$\pi(x)\,g(x\to x')\,A(x\to x')=\pi(x')\,g(x'\to x)\,A(x'\to x)\quad\Rightarrow\quad A=\min\!\Big(1,\ e^{-\Delta U/k_BT}\Big)\ \text{ for symmetric proposals } g.$$</div>
+  <ol class="steps">
+    <li><strong>Propose</strong>a trial move with a symmetric rule, e.g. $x'=x+\delta\,(2u-1)$, $u\sim U(0,1)$; for atoms move one particle, for spins flip one.</li>
+    <li><strong>Energy change</strong>$\Delta U=U(x')-U(x)$, usually local and cheap (only neighbours of the moved particle).</li>
+    <li><strong>Accept/reject</strong>draw $u'$; accept if $u'\lt e^{-\Delta U/k_BT}$ (always if downhill). <b>If rejected, the old state is counted again</b>.</li>
+    <li><strong>Tune</strong>adjust $\delta$ during equilibration so the acceptance rate is ~25–50%: tiny steps are almost always accepted but go nowhere; huge steps are almost always rejected.</li>
+    <li><strong>Measure with error bars</strong>successive samples are correlated: the statistical error of a mean is
+      $\sigma_{\bar A}^2\approx\frac{\mathrm{var}(A)}{n}\,2\tau_{\text{int}}$ with $\tau_{\text{int}}=\tfrac12+\sum_{k\ge1}\rho(k)$ the integrated autocorrelation time.</li>
+  </ol>
+
+  <div class="widget" id="mc">
+    <p class="widget-title">Metropolis sampling of a double well</p>
+    <p class="widget-sub">$U(x)=(x^2-1)^2$, target $\pi(x)\propto e^{-U/k_BT}$ (dashed). Left: histogram of samples. Right: the last
+      600 steps of the chain and its autocorrelation function. Try a tiny step (high acceptance, slow random walk), a huge step
+      (low acceptance), and low temperature (the barrier traps the chain in one well — the histogram becomes lopsided).</p>
+    <div class="widget-row">
+      <canvas id="mc-hist" class="light"></canvas>
+      <canvas id="mc-trace" class="light"></canvas>
+    </div>
+    <div class="controls">
+      <label>log₁₀ step δ <input type="range" id="mc-step" min="-2" max="1" step="0.05" value="-0.2"><output id="mc-step-out"></output></label>
+      <label><span>k<sub>B</sub>T</span> <input type="range" id="mc-T" min="0.05" max="1.5" step="0.01" value="0.3"><output id="mc-T-out"></output></label>
+      <button class="btn primary" id="mc-run">Pause</button>
+      <button class="btn" id="mc-reset">Reset</button>
+    </div>
+    <div class="readout pre" id="mc-readout"></div>
+  </div>
+  <p>Barriers are the enemy of plain Metropolis: at $k_BT=0.1$ the crossing probability per attempt is $\sim e^{-10}$. Enhanced
+    sampling methods — parallel tempering (replica exchange between temperatures), umbrella sampling, Wang–Landau, metadynamics —
+    exist exactly for this. On lattices, cluster moves (Swendsen–Wang, Wolff) beat critical slowing down in the Ising model.</p>
+  <p class="usedat"><b>Used at:</b> <span class="tag atom">Atomistic</span> (alloy ordering, adsorption in GCMC, cluster expansions) <span class="tag meso">Mesoscale</span> (Potts, lattice polymers)</p>
+  <div class="grid grid-2 sw">
+    <div class="card pc plus"><h3>Strengths</h3><ul>
+      <li>Needs only energies, no forces; works for discrete states (spins, site occupations).</li>
+      <li>Unphysical moves allowed: particle swaps, insertions/deletions (grand canonical), cluster flips.</li>
+      <li>Exact sampling of $\pi$ in the long-run limit; trivially NVT, NPT or μVT.</li></ul></div>
+    <div class="card pc minus"><h3>Weaknesses</h3><ul>
+      <li>No physical time: dynamics and transport are not accessible.</li>
+      <li>Single-particle moves are inefficient in dense or collective systems.</li>
+      <li>Correlated samples: error bars need autocorrelation analysis.</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> (1) Forgetting to count the old state again after a rejection biases every average.
+    (2) Non-symmetric proposals need the Hastings correction $g(x'\to x)/g(x\to x')$ in the acceptance. (3) Changing $\delta$
+    <em>during</em> production breaks detailed balance — tune during equilibration only. (4) A run that never crossed a barrier
+    reports a beautifully converged — and wrong — average.</div>
+  <p class="sw"><b>Typical software:</b> RASPA, Cassandra, MCCCS Towhee (molecular MC), CASM/ICET/smol (cluster-expansion MC),
+    LAMMPS (<code>fix gcmc</code>, <code>fix atom/swap</code>), SPPARKS (lattice MC).<br>
+    <b>Links:</b> <a href="../levels/atomistic.html#mc">live Ising-model Metropolis</a> · <a href="#kmc">kinetic Monte Carlo (next)</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="kmc">4. Kinetic Monte Carlo</h2>
+  <p><b>The idea.</b> In a solid an atom vibrates ~$10^{13}$ times per second but hops to a new site only rarely. If we know
+    the list of possible <em>events</em> and their rates, we can skip the vibrations and jump straight from one event to the next.
+    Each rate comes from harmonic transition-state theory,</p>
+  <div class="eqbox">$$k_i=\nu_0\,\exp\!\Big(-\frac{E_{a,i}}{k_BT}\Big),\qquad \nu_0\sim10^{12}\text{–}10^{13}\,\mathrm{s^{-1}},$$</div>
+  <p>and because escapes are independent Poisson processes, the waiting time until the <em>next</em> event is exponentially
+    distributed with the total rate $R=\sum_ik_i$. This is the residence-time (Bortz–Kalos–Lebowitz, “n-fold way”) algorithm:</p>
+  <ol class="steps">
+    <li><strong>Rate catalogue</strong>enumerate all possible events $i$ from the current state and their rates $k_i$ (barriers from DFT nudged-elastic-band or a bond-counting model).</li>
+    <li><strong>Total rate</strong>$R=\sum_ik_i$ (keep running sums per event class so this is $O(1)$–$O(\log N)$, not $O(N)$).</li>
+    <li><strong>Select</strong>draw $u_1\in(0,1]$ and pick the event $j$ with $\sum_{i\lt j}k_i\lt u_1R\le\sum_{i\le j}k_i$ — probability $k_j/R$.</li>
+    <li><strong>Execute</strong>perform event $j$; update the rates of events in its neighbourhood only.</li>
+    <li><strong>Advance the clock</strong>$\Delta t=-\ln(u_2)/R$ with a second random number $u_2\in(0,1]$. Note: no event is ever rejected.</li>
+  </ol>
+
+  <div class="widget" id="kmc-demo">
+    <p class="widget-title">Kinetic Monte Carlo: adatoms forming islands on a surface</p>
+    <p class="widget-sub">64 × 64 lattice, 12% coverage. An adatom with $n$ occupied neighbours hops to an empty neighbour with rate
+      $\nu_0e^{-(E_d+nE_b)/k_BT}$, $E_d=0.40$ eV, $E_b=0.20$ eV per bond, $\nu_0=10^{12}$ s⁻¹. Free atoms (orange) diffuse
+      fast, edge atoms rarely detach. Lower the temperature and watch the physical time per event jump by many orders of magnitude.</p>
+    <div class="widget-row">
+      <canvas id="kmc-canvas"></canvas>
+      <canvas id="kmc-plot" class="light"></canvas>
+    </div>
+    <div class="controls">
+      <label>T (K) <input type="range" id="kmc-T" min="200" max="800" step="5" value="450"><output id="kmc-T-out"></output></label>
+      <label>events / frame <input type="range" id="kmc-speed" min="0" max="3.7" step="0.1" value="2.5"><output id="kmc-speed-out"></output></label>
+      <button class="btn primary" id="kmc-run">Pause</button>
+      <button class="btn" id="kmc-reset">Reset (random adatoms)</button>
+    </div>
+    <div class="readout pre" id="kmc-readout"></div>
+  </div>
+  <p class="usedat"><b>Used at:</b> <span class="tag atom">Atomistic</span> (diffusion, vacancy kinetics, irradiation damage) <span class="tag meso">Mesoscale</span> (thin-film growth, precipitation, catalysis, grain growth via SPPARKS)</p>
+  <div class="grid grid-2 sw">
+    <div class="card pc plus"><h3>Strengths</h3><ul>
+      <li>Reaches seconds to hours of physical time with atomic resolution.</li>
+      <li>Rejection-free: every step does something.</li>
+      <li>Directly uses DFT barriers; the clock is real physical time.</li></ul></div>
+    <div class="card pc minus"><h3>Weaknesses</h3><ul>
+      <li>Only events in the catalogue can happen — unexpected mechanisms are missed (off-lattice adaptive KMC with saddle searches helps).</li>
+      <li>Low-barrier “flicker” events (back-and-forth hops) dominate $R$ and stall the clock.</li>
+      <li>Usually a rigid lattice: no strain or elastic interactions unless coupled.</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> (1) Rates must satisfy detailed balance with the energy model, or the “equilibrium”
+    is wrong. (2) Using $\Delta t=1/R$ instead of $-\ln u/R$ gives the right mean but wrong statistics of waiting times.
+    (3) Prefactor $\nu_0$ uncertainty of 10× directly scales all times; activation-energy errors of 0.1 eV change rates by
+    ~50× at room temperature — calibrate before trusting absolute times.</div>
+  <p class="sw"><b>Typical software:</b> SPPARKS, KMCLib, kmos, Zacros, MonteCoffee (catalysis), EON (adaptive KMC), KIMERA, MMonCa (irradiation).<br>
+    <b>Links:</b> <a href="../levels/atomistic.html#kmc">KMC in the atomistic level page</a> · <a href="../levels/electronic.html#passes">where barriers come from (DFT/NEB)</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="langevin">5. Langevin, Brownian &amp; DPD</h2>
+  <p><b>The idea.</b> When we coarse-grain — drop the solvent molecules around a colloid, or merge a group of atoms into one bead —
+    the eliminated degrees of freedom do not vanish. They show up as <b>friction</b> (they absorb momentum) and <b>random kicks</b>
+    (they deliver thermal energy). The Langevin equation adds both:</p>
+  <div class="eqbox">$$m\,d\mathbf v=\mathbf F(\mathbf r)\,dt-\gamma m\,\mathbf v\,dt+\sqrt{2\gamma m k_BT}\;d\mathbf W(t).$$</div>
+  <p>The <b>fluctuation–dissipation theorem</b> ties the noise strength to the friction: if they were set independently the
+    particles would heat up or freeze. When friction dominates inertia ($t\gg1/\gamma$) the velocity can be eliminated, giving
+    overdamped <b>Brownian dynamics</b> with the Einstein relation $D=k_BT/(m\gamma)$:</p>
+  <div class="eqbox">$$d\mathbf r=\frac{D}{k_BT}\mathbf F\,dt+\sqrt{2D}\,d\mathbf W,\qquad \big\langle|\mathbf r(t)-\mathbf r(0)|^2\big\rangle=2dDt \ \ (d\text{ dimensions}).$$</div>
+  <ol class="steps">
+    <li><strong>Choose the level of description</strong>underdamped Langevin (inertia matters, $t\lesssim1/\gamma$) or overdamped Brownian dynamics (colloids, polymers in solvent).</li>
+    <li><strong>Deterministic part</strong>velocity-Verlet-like kicks and drifts with the conservative force $\mathbf F$.</li>
+    <li><strong>Stochastic part (O-step)</strong>exact Ornstein–Uhlenbeck update $\mathbf v\leftarrow e^{-\gamma\Delta t}\mathbf v+\sqrt{(1-e^{-2\gamma\Delta t})k_BT/m}\;\boldsymbol\xi$, $\boldsymbol\xi\sim N(0,1)$. The BAOAB ordering (kick–drift–O–drift–kick) gives very accurate configurational sampling.</li>
+    <li><strong>Brownian step</strong>$\mathbf r\leftarrow\mathbf r+\frac{D}{k_BT}\mathbf F\Delta t+\sqrt{2D\Delta t}\,\boldsymbol\xi$ (Euler–Maruyama).</li>
+    <li><strong>Measure</strong>MSD, velocity autocorrelation, radius of gyration — and check $\langle\tfrac12mv^2\rangle=\tfrac12k_BT$ per degree of freedom.</li>
+  </ol>
+
+  <div class="widget" id="bd">
+    <p class="widget-title">Brownian particles and the Einstein relation</p>
+    <p class="widget-sub">300 free particles in 2D (displayed in a periodic box; displacements are tracked unwrapped). Right: mean
+      squared displacement per coordinate, $\langle\Delta x^2\rangle$, on log–log axes against the Einstein line $2Dt$ with
+      $D=k_BT/(m\gamma)$. In underdamped Langevin mode the short-time motion is ballistic, $\langle\Delta x^2\rangle=(k_BT/m)\,t^2$
+      (slope 2), crossing over to diffusion (slope 1) at $t\approx1/\gamma$.</p>
+    <div class="widget-row">
+      <canvas id="bd-box" class="light"></canvas>
+      <canvas id="bd-msd" class="light"></canvas>
+    </div>
+    <div class="legend">
+      <span><i style="background:#2f5bd3"></i>simulated MSD</span>
+      <span><i class="dash"></i>Einstein $2Dt$</span>
+      <span><i style="background:#d9822b"></i>ballistic $(k_BT/m)t^2$</span>
+    </div>
+    <div class="controls">
+      <label>Model
+        <select id="bd-mode">
+          <option value="od">overdamped (Brownian dynamics)</option>
+          <option value="ud" selected>underdamped Langevin</option>
+        </select></label>
+      <label>friction γ <input type="range" id="bd-gamma" min="-0.5" max="1.5" step="0.05" value="0"><output id="bd-gamma-out"></output></label>
+      <label><span>k<sub>B</sub>T</span> <input type="range" id="bd-T" min="0.2" max="3" step="0.1" value="1"><output id="bd-T-out"></output></label>
+      <label>steps / frame <input type="range" id="bd-speed" min="1" max="400" step="1" value="20"><output id="bd-speed-out"></output></label>
+      <button class="btn primary" id="bd-run">Pause</button>
+      <button class="btn" id="bd-reset">Restart</button>
+    </div>
+    <div class="readout pre" id="bd-readout"></div>
+  </div>
+  <div class="card"><h3>Dissipative particle dynamics (DPD)</h3>
+    <p>Langevin friction acts on each particle's absolute velocity, so momentum is not conserved and hydrodynamic flow is
+      destroyed. DPD (Hoogerbrugge–Koelman 1992, Español–Warren 1995) applies friction and noise <em>pairwise</em>, along the line between
+      neighbours $i,j$ within a cut-off $r_c$:</p>
+    $$\mathbf F_{ij}=\underbrace{a_{ij}\big(1-\tfrac{r}{r_c}\big)\hat{\mathbf r}}_{\text{soft conservative}}
+      \;\underbrace{-\,\gamma\,w_D(r)\,(\hat{\mathbf r}\cdot\mathbf v_{ij})\,\hat{\mathbf r}}_{\text{dissipative}}
+      \;+\;\underbrace{\sigma\,w_R(r)\,\frac{\theta_{ij}}{\sqrt{\Delta t}}\,\hat{\mathbf r}}_{\text{random}},\qquad w_D=w_R^2,\ \ \sigma^2=2\gamma k_BT .$$
+    <p>Equal and opposite pair forces conserve momentum, so DPD reproduces Navier–Stokes hydrodynamics at large scales with very
+      soft beads — each representing several molecules — and large time steps. Used for polymer melts, membranes, blood flow, emulsions.</p>
+  </div>
+  <p class="usedat"><b>Used at:</b> <span class="tag meso">Mesoscale</span> (colloids, polymers, membranes, soft matter) <span class="tag atom">Atomistic</span> (Langevin thermostat, implicit solvent)</p>
+  <div class="grid grid-2 sw">
+    <div class="card pc plus"><h3>Strengths</h3><ul>
+      <li>Huge speed-ups by eliminating solvent; time steps far beyond atomistic MD.</li>
+      <li>Correct canonical sampling built in (it is also a thermostat).</li>
+      <li>DPD keeps hydrodynamics; BD is the natural model for colloids.</li></ul></div>
+    <div class="card pc minus"><h3>Weaknesses</h3><ul>
+      <li>Plain Langevin/BD has no hydrodynamic interactions (needs Rotne–Prager tensors or lattice-Boltzmann coupling).</li>
+      <li>Coarse-grained time is not real time: dynamics are often too fast and must be rescaled.</li>
+      <li>Parameters ($\gamma$, $a_{ij}$) must be mapped to real systems (Flory–Huggins χ for DPD).</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> (1) Noise must be scaled as $\sqrt{\Delta t}$, not $\Delta t$ — otherwise the
+    temperature depends on the time step. (2) Using the same random number for both particles of a DPD pair with the wrong sign
+    breaks momentum conservation. (3) Euler–Maruyama with large $\Delta t$ in a steep potential overshoots; use smaller steps or
+    BAOAB. (4) Measure the MSD only in the diffusive regime, i.e. at $t\gg1/\gamma$.</div>
+  <p class="sw"><b>Typical software:</b> LAMMPS (<code>fix langevin</code>, <code>pair dpd</code>), HOOMD-blue, ESPResSo, GROMACS (<code>sd</code>, <code>bd</code> integrators), OpenMM, ReaDDy, Brownian-dynamics codes for colloids.<br>
+    <b>Links:</b> <a href="#thermostats">Langevin as a thermostat (widget above)</a> · <a href="../levels/atomistic.html#passes">diffusion coefficients from MSD</a> ·
+    <a href="../levels/mesoscale.html">mesoscale level</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="potts">6. Potts models &amp; cellular automata</h2>
+  <p><b>The idea.</b> At the grain scale nobody tracks atoms. Instead the material is a lattice of cells, each carrying a label
+    (grain orientation, recrystallised or not, solid or liquid), and simple <em>local rules</em> update the labels. Two rule types
+    dominate:</p>
+  <div class="grid grid-2">
+    <div class="card"><h3>Q-state Potts Monte Carlo</h3>
+      <p>Energy $E=J\sum_{\langle ij\rangle}(1-\delta_{q_iq_j})$ counts grain-boundary bonds. Metropolis flips a site to a neighbour's
+        label with probability $\min(1,e^{-\Delta E/k_BT_s})$. Curvature-driven coarsening emerges by itself: $\bar R^2\propto t$.
+        Time is measured in Monte Carlo steps (MCS), calibrated against a real boundary mobility.</p>
+      <p><a href="../levels/mesoscale.html#grains">Live Potts grain growth on the mesoscale page →</a></p></div>
+    <div class="card"><h3>Cellular automata (CA)</h3>
+      <p>Deterministic or probabilistic rules applied to all cells <em>simultaneously</em>, e.g. for static recrystallisation:
+        a deformed cell becomes part of a new grain if a neighbour already belongs to it. Each CA step corresponds to a boundary
+        displacement $v\,\Delta t = M\,\Delta G\,\Delta t$ of one cell. Also used for solidification (CAFE), dendrites and fracture.</p></div>
+  </div>
+  <ol class="steps">
+    <li><strong>Initial state</strong>map the deformed microstructure (e.g. stored energy from crystal-plasticity FE or EBSD) onto the lattice.</li>
+    <li><strong>Nucleation</strong>place nuclei: all at $t=0$ (site saturation) or at a constant rate $\dot N$, preferentially at high stored energy or boundaries.</li>
+    <li><strong>Growth rule</strong>each step, an unrecrystallised cell with a recrystallised neighbour joins that grain (with probability $\propto$ local mobility × driving force).
+      Alternating von Neumann and Moore neighbourhoods keeps grains roughly round instead of square or diamond-shaped.</li>
+    <li><strong>Impingement</strong>grains stop where they meet — no extra rule needed.</li>
+    <li><strong>Analyse</strong>recrystallised fraction $X(t)$ against the JMAK law $X=1-\exp(-kt^n)$; grain-size distribution, texture.</li>
+  </ol>
+
+  <div class="widget" id="ca">
+    <p class="widget-title">Cellular-automaton recrystallisation and the Avrami exponent</p>
+    <p class="widget-sub">Grey = deformed matrix, colours = new grains. Right: $X(t)$ and the Avrami plot
+      $\ln(-\ln(1-X))$ vs $\ln t$, whose slope is the JMAK exponent $n$. Theory for 2D: $n\approx2$ when all nuclei exist at the
+      start (site saturation), $n\approx3$ for a constant nucleation rate.</p>
+    <div class="widget-row">
+      <canvas id="ca-canvas"></canvas>
+      <canvas id="ca-plot" class="light"></canvas>
+    </div>
+    <div class="controls">
+      <label>Nucleation
+        <select id="ca-mode">
+          <option value="sat">site saturation (all at t = 0)</option>
+          <option value="rate">constant rate</option>
+        </select></label>
+      <label>nuclei (total) <input type="range" id="ca-n" min="5" max="200" step="5" value="40"><output id="ca-n-out"></output></label>
+      <button class="btn primary" id="ca-run">Pause</button>
+      <button class="btn" id="ca-reset">Reset</button>
+    </div>
+    <div class="readout pre" id="ca-readout"></div>
+  </div>
+  <p class="usedat"><b>Used at:</b> <span class="tag meso">Mesoscale</span> (grain growth, recrystallisation, solidification, sintering)</p>
+  <div class="grid grid-2 sw">
+    <div class="card pc plus"><h3>Strengths</h3><ul>
+      <li>Very cheap: millions of cells, whole processing routes (rolling + annealing).</li>
+      <li>Topology changes (grains vanishing, impinging) are automatic.</li>
+      <li>Easy to couple to FE (stored energy in, grain structure out).</li></ul></div>
+    <div class="card pc minus"><h3>Weaknesses</h3><ul>
+      <li>Lattice anisotropy: boundaries prefer lattice directions unless neighbourhoods/probabilities are randomised.</li>
+      <li>Time and length scales must be calibrated externally (mobility, boundary energy).</li>
+      <li>Rules are phenomenological; physics is only as good as the rules.</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> (1) Potts at zero lattice temperature on a square lattice pins boundaries (lattice
+    pinning); use a small $k_BT_s$ or a hexagonal/random lattice. (2) In a CA the mapping step ↔ seconds depends on the driving
+    force — if that changes during the process, a fixed mapping is wrong. (3) Check that results do not depend on the cell size
+    (grains must span many cells).</div>
+  <p class="sw"><b>Typical software:</b> SPPARKS (Potts, KMC), DREAM.3D (synthetic microstructures), CAFE / ProCAST (solidification CA),
+    MICRESS (phase field), Neper (tessellations), in-house CA codes in most metallurgy groups.<br>
+    <b>Links:</b> <a href="../levels/mesoscale.html#grains">Potts grain growth (live)</a> · <a href="#metropolis">Metropolis rule used by Potts</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="compare">7. Comparison</h2>
+  <div class="tbl-wrap"><table>
+    <tr><th>Method</th><th>Produces</th><th>Physical time?</th><th>Reachable time</th><th>Needs</th><th>Typical use</th></tr>
+    <tr><td>MD (velocity-Verlet)</td><td>trajectories, NVE</td><td>yes</td><td>ns–µs</td><td>forces</td><td>structure, transport, mechanics at the atom scale</td></tr>
+    <tr><td>MD + thermostat/barostat</td><td>NVT / NPT trajectories</td><td>approximately</td><td>ns–µs</td><td>forces + bath parameters</td><td>equilibrium properties at given T, P</td></tr>
+    <tr><td>Metropolis MC</td><td>equilibrium samples</td><td>no</td><td>—</td><td>energies only</td><td>ordering, adsorption, phase diagrams</td></tr>
+    <tr><td>Kinetic MC</td><td>sequence of rare events</td><td>yes</td><td>µs–hours</td><td>full event &amp; rate catalogue</td><td>diffusion, growth, aging, catalysis</td></tr>
+    <tr><td>Langevin / BD</td><td>coarse-grained stochastic trajectories</td><td>coarse-grained</td><td>µs–s</td><td>effective forces, friction</td><td>colloids, polymers, implicit solvent</td></tr>
+    <tr><td>DPD</td><td>momentum-conserving CG trajectories</td><td>coarse-grained</td><td>µs–ms</td><td>soft potentials, χ-mapping</td><td>soft matter with hydrodynamics</td></tr>
+    <tr><td>Potts / CA</td><td>evolving grain maps</td><td>after calibration</td><td>s–hours</td><td>mobility, boundary energy, nucleation</td><td>recrystallisation, grain growth, solidification</td></tr>
+  </table></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">8. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>Why does the Berendsen thermostat give a too-narrow kinetic-energy distribution?</summary>
+      <p>It deterministically pulls $K$ back toward the target every step without ever adding the random fluctuations of a real
+        heat bath. The canonical distribution has relative width $\sqrt{2/N_f}$; Berendsen suppresses it, increasingly so for small $\tau$.</p></details>
+    <details><summary>Your Metropolis acceptance rate is 98%. Is that good?</summary>
+      <p>No — the step is too small. Nearly every move is accepted but the chain barely moves, so the autocorrelation time is huge.
+        Increase $\delta$ until the acceptance is ~30–50% and compare $\tau_{\text{int}}$.</p></details>
+    <details><summary>In KMC the total rate is 10⁶ s⁻¹. What is the average time step, and why use −ln(u)/R?</summary>
+      <p>$\langle\Delta t\rangle=1/R=1\ \mu$s. The waiting time of a Poisson process is exponentially distributed; $-\ln(u)/R$ samples
+        exactly that distribution, which matters for correlated or time-dependent processes.</p></details>
+    <details><summary>A Brownian particle has D = 2×10⁻¹² m²/s. How far does it move in 1 s in 3D (rms)?</summary>
+      <p>$\sqrt{6Dt}=\sqrt{1.2\times10^{-11}}\ \text{m}\approx3.5\ \mu\text{m}$.</p></details>
+    <details><summary>What breaks if you double the Langevin friction but keep the noise amplitude the same?</summary>
+      <p>The fluctuation–dissipation balance: the system cools to half the target temperature. Noise variance must be
+        $2\gamma mk_BT$ for friction $\gamma$.</p></details>
+    <details><summary>Why does a 2D site-saturated CA give an Avrami exponent of about 2?</summary>
+      <p>Grain area grows as $(vt)^2$ and the number of grains is fixed, so the extended transformed area $\propto t^2$ ⇒ $n=2$.
+        With a constant nucleation rate one extra power of $t$ appears: $n=3$.</p></details>
+  </div>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+
+<script>
+/* ---------- tiny plotting helper + random numbers shared by the widgets on this page ---------- */
+(function () {
+  const SUP = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
+  function sup(k) { return "10" + String(k).split("").map(c => SUP[c] || c).join(""); }
+  function niceStep(span, n) {
+    const raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+    return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
+  }
+  function fmt(v) {
+    const a = Math.abs(v);
+    if (a === 0) return "0";
+    if (a >= 1e4 || a < 1e-3) return v.toExponential(0);
+    return String(+v.toPrecision(3));
+  }
+  function ticks(lo, hi, log, n) {
+    const out = [];
+    if (log) { const st = Math.max(1, Math.ceil((hi - lo) / 7)); for (let k = Math.ceil(lo - 1e-9); k <= Math.floor(hi + 1e-9); k += st) out.push(k); return out; }
+    const s = niceStep(hi - lo, n);
+    for (let v = Math.ceil(lo / s - 1e-9) * s; v <= hi + 1e-9 * s; v += s) out.push(Math.abs(v) < 1e-9 * s ? 0 : v);
+    return out;
+  }
+  function axes(g, o) {
+    const X = v => o.x + (v - o.xr[0]) / (o.xr[1] - o.xr[0]) * o.w;
+    const Y = v => o.y + o.h - (v - o.yr[0]) / (o.yr[1] - o.yr[0]) * o.h;
+    g.save();
+    g.font = "11px 'Segoe UI', system-ui, sans-serif"; g.lineWidth = 1;
+    g.strokeStyle = "#ece9e1"; g.fillStyle = "#8a92a3";
+    g.textAlign = "center"; g.textBaseline = "top";
+    if (!o.noXTicks) for (const v of ticks(o.xr[0], o.xr[1], o.logx, o.nx || 5)) {
+      const px = X(v); g.beginPath(); g.moveTo(px, o.y); g.lineTo(px, o.y + o.h); g.stroke();
+      g.fillText(o.logx ? sup(v) : fmt(v), px, o.y + o.h + 4);
+    }
+    g.textAlign = "right"; g.textBaseline = "middle";
+    for (const v of ticks(o.yr[0], o.yr[1], o.logy, o.ny || 4)) {
+      const py = Y(v); g.beginPath(); g.moveTo(o.x, py); g.lineTo(o.x + o.w, py); g.stroke();
+      g.fillText(o.logy ? sup(v) : fmt(v), o.x - 5, py);
+    }
+    g.strokeStyle = "#b9b4a8"; g.strokeRect(o.x, o.y, o.w, o.h);
+    g.fillStyle = "#4b5468";
+    if (o.xlabel) { g.textAlign = "center"; g.textBaseline = "bottom"; g.fillText(o.xlabel, o.x + o.w / 2, o.y + o.h + 32); }
+    if (o.ylabel) { g.save(); g.translate(o.x - (o.ylabelOff || 40), o.y + o.h / 2); g.rotate(-Math.PI / 2);
+      g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(o.ylabel, 0, 0); g.restore(); }
+    if (o.title) { g.textAlign = "left"; g.textBaseline = "bottom"; g.fillStyle = "#1d2330"; g.font = "600 12px 'Segoe UI', system-ui, sans-serif"; g.fillText(o.title, o.x, o.y - 4); }
+    g.restore();
+    return { X, Y, clip() { g.save(); g.beginPath(); g.rect(o.x, o.y, o.w, o.h); g.clip(); }, unclip() { g.restore(); } };
+  }
+  function line(g, A, xs, ys, color, width, dash) {
+    g.save(); g.strokeStyle = color; g.lineWidth = width || 1.6; if (dash) g.setLineDash(dash);
+    g.beginPath(); let pen = false;
+    for (let i = 0; i < xs.length; i++) {
+      if (!isFinite(ys[i]) || !isFinite(xs[i])) { pen = false; continue; }
+      const px = Math.max(-1e4, Math.min(1e4, A.X(xs[i]))), py = Math.max(-1e4, Math.min(1e4, A.Y(ys[i])));
+      if (!pen) { g.moveTo(px, py); pen = true; } else g.lineTo(px, py);
+    }
+    g.stroke(); g.restore();
+  }
+  let spare = null;
+  function gauss() {
+    if (spare !== null) { const s = spare; spare = null; return s; }
+    let u = 0, v = 0; while (u === 0) u = Math.random(); v = Math.random();
+    const r = Math.sqrt(-2 * Math.log(u)); spare = r * Math.sin(2 * Math.PI * v); return r * Math.cos(2 * Math.PI * v);
+  }
+  function lgamma(x) { // Lanczos
+    const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];
+    let y = x, tmp = x + 5.5; tmp -= (x + 0.5) * Math.log(tmp); let ser = 1.000000000190015;
+    for (let j = 0; j < 6; j++) ser += c[j] / ++y;
+    return -tmp + Math.log(2.5066282746310005 * ser / x);
+  }
+  window.MiniPlot = { axes, line, fmt, sup, gauss, lgamma };
+})();
+</script>
+
+<script>
+/* ---------- Widget: thermostats on a phi^4 chain ---------- */
+(function () {
+  const cL = document.getElementById("thermo-left"), cH = document.getElementById("thermo-hist");
+  if (!cL || !cH) return;
+  const WL = 460, HL = 340, WH = 460, HH = 340;
+  const gL = Site.setupCanvas(cL, WL, HL), gH = Site.setupCanvas(cH, WH, HH);
+  const kindSel = document.getElementById("thermo-kind"), TIn = document.getElementById("thermo-T"), tauIn = document.getElementById("thermo-tau");
+  const runBtn = document.getElementById("thermo-run"), ro = document.getElementById("thermo-readout");
+  const N = 16, h = 0.02, Nf = N, NB = 60, UMAX = 2.4;
+  const q = new Float64Array(N), v = new Float64Array(N), f = new Float64Array(N);
+  let xi = 0, T0 = 1, tau = 0.5, kind = "ber", hist = new Float64Array(NB), nSamp = 0, sumU = 0, sumU2 = 0, burn = 0;
+  let trace = [], running = true, visible = false, raf = 0, time = 0;
+  const G = MiniPlot.gauss;
+  function forces() {
+    for (let i = 0; i < N; i++) {
+      const l = q[(i + N - 1) % N], r = q[(i + 1) % N];
+      f[i] = (r - q[i]) - (q[i] - l) - q[i] - q[i] * q[i] * q[i];
+    }
+  }
+  function kin() { let k = 0; for (let i = 0; i < N; i++) k += 0.5 * v[i] * v[i]; return k; }
+  function init() {
+    for (let i = 0; i < N; i++) { q[i] = 0.3 * G(); v[i] = Math.sqrt(T0) * G(); }
+    xi = 0; forces();
+  }
+  function clearHist() { hist = new Float64Array(NB); nSamp = 0; sumU = 0; sumU2 = 0; burn = 400; }
+  function vv() {
+    for (let i = 0; i < N; i++) v[i] += 0.5 * h * f[i];
+    for (let i = 0; i < N; i++) q[i] += h * v[i];
+    forces();
+    for (let i = 0; i < N; i++) v[i] += 0.5 * h * f[i];
+  }
+  function scale(lam) { for (let i = 0; i < N; i++) v[i] *= lam; }
+  function step() {
+    const target = 0.5 * Nf * T0;
+    if (kind === "lan") { // BAOAB
+      const gam = 1 / tau, c1 = Math.exp(-gam * h), c2 = Math.sqrt((1 - c1 * c1) * T0);
+      for (let i = 0; i < N; i++) v[i] += 0.5 * h * f[i];
+      for (let i = 0; i < N; i++) q[i] += 0.5 * h * v[i];
+      for (let i = 0; i < N; i++) v[i] = c1 * v[i] + c2 * G();
+      for (let i = 0; i < N; i++) q[i] += 0.5 * h * v[i];
+      forces();
+      for (let i = 0; i < N; i++) v[i] += 0.5 * h * f[i];
+    } else if (kind === "nh") {
+      const Q = Nf * T0 * tau * tau;
+      xi += 0.5 * h * (2 * kin() - Nf * T0) / Q; scale(Math.exp(-0.5 * h * xi));
+      vv();
+      scale(Math.exp(-0.5 * h * xi)); xi += 0.5 * h * (2 * kin() - Nf * T0) / Q;
+    } else {
+      vv();
+      const K = kin();
+      if (kind === "resc") scale(Math.sqrt(target / K));
+      else if (kind === "ber") scale(Math.sqrt(Math.max(0, 1 + (h / tau) * (target / K - 1))));
+      else if (kind === "bus") {
+        const c = Math.exp(-h / tau), r1 = G();
+        let s = 0; for (let i = 0; i < Nf - 1; i++) { const g = G(); s += g * g; }
+        const Knew = K + (1 - c) * (target * (s + r1 * r1) / Nf - K) + 2 * r1 * Math.sqrt(K * target / Nf * (1 - c) * c);
+        scale(Math.sqrt(Math.max(Knew, 0) / K));
+      }
+    }
+    time += h;
+    const u = 2 * kin() / (Nf * T0);
+    if (burn > 0) { burn--; } else {
+      const b = Math.floor(u / UMAX * NB);
+      if (b >= 0 && b < NB) hist[b]++;
+      nSamp++; sumU += u; sumU2 += u * u;
+    }
+    return u;
+  }
+  function draw() {
+    // left: chain + temperature trace
+    gL.clearRect(0, 0, WL, HL);
+    const cx = WL / 2, cy = 92, R = 62;
+    gL.save(); gL.strokeStyle = "#e2ded4"; gL.lineWidth = 1; gL.beginPath(); gL.arc(cx, cy, R, 0, 7); gL.stroke();
+    let px0 = 0, py0 = 0;
+    const pos = [];
+    for (let i = 0; i < N; i++) {
+      const a = 2 * Math.PI * i / N, rr = R + 22 * Math.max(-1.6, Math.min(1.6, q[i]));
+      pos.push([cx + rr * Math.cos(a), cy + rr * Math.sin(a)]);
+    }
+    gL.strokeStyle = "#8a92a3"; gL.beginPath();
+    for (let i = 0; i <= N; i++) { const p = pos[i % N]; i ? gL.lineTo(p[0], p[1]) : gL.moveTo(p[0], p[1]); }
+    gL.stroke();
+    const vmax = 2.5 * Math.sqrt(T0);
+    for (let i = 0; i < N; i++) {
+      const c = Site.colormap(0.5 + 0.5 * Math.max(-1, Math.min(1, v[i] / vmax)));
+      gL.fillStyle = `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+      gL.beginPath(); gL.arc(pos[i][0], pos[i][1], 6, 0, 7); gL.fill();
+    }
+    gL.fillStyle = "#4b5468"; gL.font = "11px 'Segoe UI', system-ui, sans-serif"; gL.textAlign = "left";
+    gL.fillText("φ⁴ ring: radial offset = q, colour = velocity", 10, 14);
+    gL.restore();
+    const A = MiniPlot.axes(gL, { x: 48, y: 196, w: WL - 62, h: HL - 236, xr: [0, trace.length > 1 ? trace.length - 1 : 1], yr: [0, 2.2], ylabel: "T / T₀", ny: 2, noXTicks: true, ylabelOff: 34 });
+    gL.save(); gL.strokeStyle = "#1d2330"; gL.setLineDash([5, 4]); gL.beginPath(); gL.moveTo(A.X(0), A.Y(1)); gL.lineTo(A.X(Math.max(1, trace.length - 1)), A.Y(1)); gL.stroke(); gL.restore();
+    A.clip(); MiniPlot.line(gL, A, trace.map((_, i) => i), trace, "#2f5bd3", 1.2); A.unclip();
+    gL.fillStyle = "#8a92a3"; gL.font = "11px 'Segoe UI', system-ui, sans-serif"; gL.textAlign = "center";
+    gL.fillText("instantaneous temperature, recent history", 48 + (WL - 62) / 2, HL - 22);
+    // right: histogram vs gamma
+    gH.clearRect(0, 0, WH, HH);
+    const a = Nf / 2;
+    let pmax = 0; const xs = [], ps = [];
+    for (let i = 0; i <= 200; i++) { const u = 0.001 + UMAX * i / 200; const p = Math.exp(a * Math.log(a) + (a - 1) * Math.log(u) - a * u - MiniPlot.lgamma(a)); xs.push(u); ps.push(p); pmax = Math.max(pmax, p); }
+    const bw = UMAX / NB;
+    let hmax = 0; const dens = [];
+    for (let b = 0; b < NB; b++) { const d = nSamp ? hist[b] / (nSamp * bw) : 0; dens.push(d); hmax = Math.max(hmax, d); }
+    const ytop = Math.min(Math.max(pmax * 1.15, hmax * 1.05), 12);
+    const B = MiniPlot.axes(gH, { x: 50, y: 22, w: WH - 64, h: HH - 66, xr: [0, UMAX], yr: [0, ytop], xlabel: "T_inst / T₀  =  2K / (N_f k_B T₀)", ylabel: "probability density", title: "kinetic-energy distribution", ylabelOff: 36 });
+    B.clip();
+    gH.fillStyle = "rgba(47, 91, 211, 0.55)";
+    for (let b = 0; b < NB; b++) { const x0 = B.X(b * bw), x1 = B.X((b + 1) * bw), y = B.Y(Math.min(dens[b], ytop * 1.2)); gH.fillRect(x0 + 0.5, y, x1 - x0 - 1, B.Y(0) - y); }
+    MiniPlot.line(gH, B, xs, ps, "#1d2330", 2, [6, 4]);
+    B.unclip();
+    gH.fillStyle = "#1d2330"; gH.font = "11px 'Segoe UI', system-ui, sans-serif"; gH.textAlign = "right";
+    gH.fillText("dashed: canonical gamma(N_f/2)", WH - 18, 38);
+    // readout
+    const mean = nSamp ? sumU / nSamp : NaN, sd = nSamp ? Math.sqrt(Math.max(0, sumU2 / nSamp - mean * mean)) : NaN;
+    const name = kindSel.options[kindSel.selectedIndex].text;
+    ro.textContent = `${name}: samples ${nSamp}   ⟨T⟩/T₀ = ${nSamp ? mean.toFixed(3) : "–"}   ` +
+      `relative fluctuation σ_T/⟨T⟩ = ${nSamp ? (sd / mean).toFixed(3) : "–"}   (canonical: √(2/N_f) = ${Math.sqrt(2 / Nf).toFixed(3)})` +
+      (kind === "nve" ? "\nNVE: no coupling — T drifts to whatever the initial energy dictates; the distribution is microcanonical." :
+        kind === "resc" ? "\nRescaling every step freezes K exactly: a spike at T/T₀ = 1, no fluctuations at all." : "");
+  }
+  function frame() {
+    if (!running || !visible) return;
+    for (let s = 0; s < 100; s++) { const u = step(); if (s % 10 === 0) { trace.push(u); if (trace.length > 400) trace.shift(); } }
+    draw();
+    raf = requestAnimationFrame(frame);
+  }
+  function start() { cancelAnimationFrame(raf); if (running && visible) raf = requestAnimationFrame(frame); }
+  kindSel.addEventListener("change", () => { kind = kindSel.value; xi = 0; clearHist(); draw(); });
+  Site.bindRange(TIn, document.getElementById("thermo-T-out"), v => v.toFixed(2), val => { T0 = val; clearHist(); });
+  Site.bindRange(tauIn, document.getElementById("thermo-tau-out"), v => Math.pow(10, v).toPrecision(2), val => { tau = Math.pow(10, val); clearHist(); });
+  runBtn.addEventListener("click", () => { running = !running; runBtn.textContent = running ? "Pause" : "Run"; start(); });
+  document.getElementById("thermo-clear").addEventListener("click", () => { clearHist(); draw(); });
+  Site.whenVisible(document.getElementById("thermo"), () => { visible = true; start(); }, () => { visible = false; cancelAnimationFrame(raf); });
+  kind = kindSel.value; init(); clearHist(); draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget: Metropolis MC on a double well ---------- */
+(function () {
+  const cH = document.getElementById("mc-hist"), cT = document.getElementById("mc-trace");
+  if (!cH || !cT) return;
+  const W = 460, H = 330;
+  const gH = Site.setupCanvas(cH, W, H), gT = Site.setupCanvas(cT, W, H);
+  const stepIn = document.getElementById("mc-step"), TIn = document.getElementById("mc-T");
+  const runBtn = document.getElementById("mc-run"), ro = document.getElementById("mc-readout");
+  const XL = -2.2, XR = 2.2, NB = 88, BUF = 20000, MAXLAG = 300;
+  const U = x => (x * x - 1) * (x * x - 1);
+  let x = -1, delta = 0.6, T = 0.3, hist, n, acc, tries, buf = new Float64Array(BUF), bpos = 0, bfill = 0, nRight = 0;
+  let running = true, visible = false, raf = 0, acf = [], tauInt = NaN, tauLower = false, frameNo = 0;
+  function reset() { x = -1; hist = new Float64Array(NB); n = 0; acc = 0; tries = 0; bpos = 0; bfill = 0; nRight = 0; acf = []; tauInt = NaN; tauLower = false; }
+  function sweep(k) {
+    for (let i = 0; i < k; i++) {
+      const xn = x + delta * (2 * Math.random() - 1);
+      const dU = U(xn) - U(x);
+      tries++;
+      if (dU <= 0 || Math.random() < Math.exp(-dU / T)) { x = xn; acc++; }
+      n++;
+      const b = Math.floor((x - XL) / (XR - XL) * NB); if (b >= 0 && b < NB) hist[b]++;
+      if (x > 0) nRight++;
+      buf[bpos] = x; bpos = (bpos + 1) % BUF; if (bfill < BUF) bfill++;
+    }
+  }
+  function computeACF() {
+    const m = bfill; if (m < 2000) { acf = []; tauInt = NaN; return; }
+    const start = (bpos - m + BUF) % BUF;
+    let mean = 0; for (let i = 0; i < m; i++) mean += buf[(start + i) % BUF]; mean /= m;
+    let c0 = 0; for (let i = 0; i < m; i++) { const d = buf[(start + i) % BUF] - mean; c0 += d * d; } c0 /= m;
+    acf = [1];
+    if (c0 < 1e-14) { tauInt = NaN; return; }
+    let tau = 0.5, stopped = false;
+    for (let k = 1; k <= MAXLAG; k++) {
+      let c = 0; for (let i = 0; i + k < m; i++) c += (buf[(start + i) % BUF] - mean) * (buf[(start + i + k) % BUF] - mean);
+      c /= (m - k) * c0; acf.push(c);
+      if (!stopped) { tau += c; if (k >= 5 * tau) stopped = true; }
+    }
+    tauInt = tau; tauLower = !stopped;   // window never closed: the sum up to MAXLAG is only a lower bound
+  }
+  function draw() {
+    // histogram
+    gH.clearRect(0, 0, W, H);
+    let Z = 0; const xs = [], ps = [];
+    for (let i = 0; i <= 400; i++) { const xx = XL + (XR - XL) * i / 400; xs.push(xx); ps.push(Math.exp(-U(xx) / T)); }
+    for (let i = 0; i < 400; i++) Z += 0.5 * (ps[i] + ps[i + 1]) * (XR - XL) / 400;
+    for (let i = 0; i < ps.length; i++) ps[i] /= Z;
+    const bw = (XR - XL) / NB;
+    let pmax = 0; for (const p of ps) pmax = Math.max(pmax, p);
+    const dens = []; let hmax = 0; for (let b = 0; b < NB; b++) { const d = n ? hist[b] / (n * bw) : 0; dens.push(d); hmax = Math.max(hmax, d); }
+    const ytop = Math.max(pmax, hmax) * 1.1 + 1e-9;
+    const A = MiniPlot.axes(gH, { x: 46, y: 22, w: W - 60, h: H - 66, xr: [XL, XR], yr: [0, ytop], xlabel: "x", ylabel: "density", title: "samples vs Boltzmann", ylabelOff: 34 });
+    A.clip();
+    // potential (scaled) in background
+    const us = xs.map(xx => U(xx) / 2 * ytop);
+    MiniPlot.line(gH, A, xs, us, "#d9822b", 1.2);
+    gH.fillStyle = "rgba(47, 91, 211, 0.55)";
+    for (let b = 0; b < NB; b++) { const x0 = A.X(XL + b * bw), x1 = A.X(XL + (b + 1) * bw), y = A.Y(dens[b]); gH.fillRect(x0 + 0.3, y, x1 - x0 - 0.6, A.Y(0) - y); }
+    MiniPlot.line(gH, A, xs, ps, "#1d2330", 2, [6, 4]);
+    gH.fillStyle = "#c4532f"; gH.beginPath(); gH.arc(A.X(x), A.Y(0) - 6, 5, 0, 7); gH.fill();
+    A.unclip();
+    gH.fillStyle = "#d9822b"; gH.font = "11px 'Segoe UI', system-ui, sans-serif"; gH.textAlign = "left"; gH.fillText("U(x) (orange, scaled)", 74, 38);
+    // trace + acf
+    gT.clearRect(0, 0, W, H);
+    const m = Math.min(600, bfill);
+    const tx = [], ty = [];
+    for (let i = 0; i < m; i++) { tx.push(i); ty.push(buf[(bpos - m + i + BUF) % BUF]); }
+    const B = MiniPlot.axes(gT, { x: 46, y: 22, w: W - 60, h: 120, xr: [0, 600], yr: [-2, 2], ylabel: "x", title: "last 600 steps", nx: 3, ny: 2, ylabelOff: 30 });
+    B.clip(); MiniPlot.line(gT, B, tx, ty, "#2f5bd3", 1.1); B.unclip();
+    const C = MiniPlot.axes(gT, { x: 46, y: 182, w: W - 60, h: H - 226, xr: [0, MAXLAG], yr: [-0.2, 1], xlabel: "lag k (steps)", ylabel: "ACF ρ(k)", title: "autocorrelation of x", nx: 6, ny: 3, ylabelOff: 30 });
+    C.clip();
+    gT.save(); gT.strokeStyle = "#b9b4a8"; gT.beginPath(); gT.moveTo(C.X(0), C.Y(0)); gT.lineTo(C.X(MAXLAG), C.Y(0)); gT.stroke(); gT.restore();
+    MiniPlot.line(gT, C, acf.map((_, i) => i), acf, "#7b4bc4", 1.6); C.unclip();
+    const ar = tries ? acc / tries : 0;
+    const ok = isFinite(tauInt) && tauInt > 0, ess = ok ? bfill / (2 * tauInt) : 0;
+    ro.textContent = `steps ${n}   acceptance ${(100 * ar).toFixed(1)} %   time in right well ${(n ? 100 * nRight / n : 0).toFixed(1)} % (exact 50 %)\n` +
+      (ok ? `τ_int ${tauLower ? "> " : "= "}${tauInt.toFixed(1)} steps${tauLower ? " (ACF still correlated at lag " + MAXLAG + ": slow mixing)" : ""}   ` +
+            `effective independent samples in last ${bfill}: ${tauLower ? "< " : "≈ "}${Math.round(ess)}`
+          : "τ_int: collecting…");
+  }
+  function frame() {
+    if (!running || !visible) return;
+    sweep(2000); frameNo++;
+    if (frameNo % 8 === 1) computeACF();
+    draw();
+    raf = requestAnimationFrame(frame);
+  }
+  function start() { cancelAnimationFrame(raf); if (running && visible) raf = requestAnimationFrame(frame); }
+  Site.bindRange(stepIn, document.getElementById("mc-step-out"), v => Math.pow(10, v).toPrecision(2), val => { delta = Math.pow(10, val); reset(); draw(); });
+  Site.bindRange(TIn, document.getElementById("mc-T-out"), v => v.toFixed(2), val => { T = val; reset(); draw(); });
+  runBtn.addEventListener("click", () => { running = !running; runBtn.textContent = running ? "Pause" : "Run"; start(); });
+  document.getElementById("mc-reset").addEventListener("click", () => { reset(); draw(); });
+  Site.whenVisible(document.getElementById("mc"), () => { visible = true; start(); }, () => { visible = false; cancelAnimationFrame(raf); });
+  reset(); draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget: kinetic Monte Carlo island growth ---------- */
+(function () {
+  const cv = document.getElementById("kmc-canvas"), cp = document.getElementById("kmc-plot");
+  if (!cv || !cp) return;
+  const L = 64, CELL = 6, W = L * CELL;
+  const g = Site.setupCanvas(cv, W, W);
+  const WP = 440, HP = W;
+  const gp = Site.setupCanvas(cp, WP, HP);
+  const TIn = document.getElementById("kmc-T"), spIn = document.getElementById("kmc-speed");
+  const runBtn = document.getElementById("kmc-run"), ro = document.getElementById("kmc-readout");
+  const kB = 8.617333e-5, NU = 1e12, ED = 0.40, EB = 0.20, COV = 0.12;
+  let occ = new Uint8Array(L * L), atoms = [], T = 450, perFrame = 300, time = 0, events = 0, hist = [], lastDt = 0;
+  let running = true, visible = false, raf = 0;
+  const rate = new Float64Array(5);
+  const nb = (s, d) => { const x = s % L, y = (s / L) | 0; return d === 0 ? y * L + (x + 1) % L : d === 1 ? y * L + (x + L - 1) % L : d === 2 ? ((y + 1) % L) * L + x : ((y + L - 1) % L) * L + x; };
+  function setRates() { for (let n = 0; n <= 4; n++) rate[n] = NU * Math.exp(-(ED + n * EB) / (kB * T)); }
+  function reset() {
+    occ = new Uint8Array(L * L); atoms = [];
+    const nA = Math.round(COV * L * L);
+    while (atoms.length < nA) { const s = (Math.random() * L * L) | 0; if (!occ[s]) { occ[s] = 1; atoms.push(s); } }
+    time = 0; events = 0; hist = [[0, -Infinity]]; lastDt = 0;
+  }
+  const cum = new Float64Array(4096);
+  function kmcStep() {
+    let R = 0;
+    for (let i = 0; i < atoms.length; i++) {
+      const s = atoms[i]; let n = 0;
+      for (let d = 0; d < 4; d++) n += occ[nb(s, d)];
+      R += (4 - n) * rate[n]; cum[i] = R;
+    }
+    if (R <= 0) return false;
+    const u = Math.random() * R;
+    let lo = 0, hi = atoms.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < u) lo = mid + 1; else hi = mid; }
+    const s = atoms[lo];
+    const empty = []; for (let d = 0; d < 4; d++) { const t = nb(s, d); if (!occ[t]) empty.push(t); }
+    if (!empty.length) return false;
+    const t = empty[(Math.random() * empty.length) | 0];
+    occ[s] = 0; occ[t] = 1; atoms[lo] = t;
+    let r2 = Math.random(); while (r2 === 0) r2 = Math.random();
+    lastDt = -Math.log(r2) / R; time += lastDt; events++;
+    return true;
+  }
+  function countIslands() {
+    const seen = new Uint8Array(L * L); let islands = 0, free = 0;
+    for (const s0 of atoms) {
+      if (seen[s0]) continue;
+      let size = 0; const st = [s0]; seen[s0] = 1;
+      while (st.length) { const s = st.pop(); size++; for (let d = 0; d < 4; d++) { const t = nb(s, d); if (occ[t] && !seen[t]) { seen[t] = 1; st.push(t); } } }
+      if (size === 1) free++; else islands++;
+    }
+    return { islands, free };
+  }
+  function fmtTime(t) {
+    if (!(t > 0)) return "0 s";
+    const u = [[1, "s"], [1e-3, "ms"], [1e-6, "µs"], [1e-9, "ns"], [1e-12, "ps"]];
+    if (t >= 3600 * 24 * 365) return (t / (3600 * 24 * 365)).toPrecision(3) + " years";
+    if (t >= 3600) return (t / 3600).toPrecision(3) + " h";
+    for (const [f, nm] of u) if (t >= f) return (t / f).toPrecision(3) + " " + nm;
+    return t.toExponential(2) + " s";
+  }
+  function draw() {
+    g.fillStyle = "#f4f2ec"; g.fillRect(0, 0, W, W);
+    for (const s of atoms) {
+      let n = 0; for (let d = 0; d < 4; d++) n += occ[nb(s, d)];
+      g.fillStyle = n === 0 ? "#d9822b" : n === 1 ? "#7fa3e6" : "#2f5bd3";
+      g.fillRect((s % L) * CELL, ((s / L) | 0) * CELL, CELL - 0.5, CELL - 0.5);
+    }
+    gp.clearRect(0, 0, WP, HP);
+    let ymin = 0, ymax = 1, xmax = Math.max(10, events);
+    const pts = hist.filter(p => isFinite(p[1]));
+    if (pts.length) { ymin = Math.floor(Math.min(...pts.map(p => p[1]))) - 0.5; ymax = Math.ceil(Math.max(...pts.map(p => p[1]))) + 0.5; }
+    if (ymax - ymin < 2) ymax = ymin + 2;
+    const A = MiniPlot.axes(gp, { x: 52, y: 22, w: WP - 66, h: HP - 70, xr: [0, xmax], yr: [ymin, ymax], logy: true, xlabel: "number of events", ylabel: "physical time (s)", title: "the KMC clock", nx: 4, ylabelOff: 40 });
+    A.clip(); MiniPlot.line(gp, A, pts.map(p => p[0]), pts.map(p => p[1]), "#2f5bd3", 1.8); A.unclip();
+    const ic = countIslands();
+    setRates();
+    ro.textContent = `T = ${T} K   events ${events}   physical time ${fmtTime(time)}   last Δt = ${lastDt ? lastDt.toExponential(2) + " s" : "–"}\n` +
+      `free adatoms (orange) ${ic.free}   islands ${ic.islands}\n` +
+      `hop rates per direction:  0 bonds ${rate[0].toExponential(1)} s⁻¹   1 bond ${rate[1].toExponential(1)}   2 bonds ${rate[2].toExponential(1)}   3 bonds ${rate[3].toExponential(1)}`;
+  }
+  function frame() {
+    if (!running || !visible) return;
+    setRates();
+    for (let i = 0; i < perFrame; i++) if (!kmcStep()) break;
+    hist.push([events, Math.log10(time)]);
+    if (hist.length > 4000) hist = hist.filter((_, i) => i % 2 === 0);
+    draw();
+    raf = requestAnimationFrame(frame);
+  }
+  function start() { cancelAnimationFrame(raf); if (running && visible) raf = requestAnimationFrame(frame); }
+  Site.bindRange(TIn, document.getElementById("kmc-T-out"), v => v.toFixed(0), val => { T = val; setRates(); });
+  Site.bindRange(spIn, document.getElementById("kmc-speed-out"), v => Math.round(Math.pow(10, v)), val => { perFrame = Math.round(Math.pow(10, val)); });
+  runBtn.addEventListener("click", () => { running = !running; runBtn.textContent = running ? "Pause" : "Run"; start(); });
+  document.getElementById("kmc-reset").addEventListener("click", () => { reset(); draw(); });
+  Site.whenVisible(document.getElementById("kmc-demo"), () => { visible = true; start(); }, () => { visible = false; cancelAnimationFrame(raf); });
+  setRates(); reset(); draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget: Brownian / Langevin particles and MSD ---------- */
+(function () {
+  const cB = document.getElementById("bd-box"), cM = document.getElementById("bd-msd");
+  if (!cB || !cM) return;
+  const WB = 380, WM = 520, HM = 380;
+  const gB = Site.setupCanvas(cB, WB, WB), gM = Site.setupCanvas(cM, WM, HM);
+  const modeSel = document.getElementById("bd-mode"), gIn = document.getElementById("bd-gamma"), TIn = document.getElementById("bd-T"), spIn = document.getElementById("bd-speed");
+  const runBtn = document.getElementById("bd-run"), ro = document.getElementById("bd-readout");
+  const N = 300, BOX = 40, h = 0.01, NTR = 4;
+  const x = new Float64Array(N), y = new Float64Array(N), x0 = new Float64Array(N), y0 = new Float64Array(N), vx = new Float64Array(N), vy = new Float64Array(N);
+  let mode = "ud", gamma = 1, kT = 1, spf = 20, nStep = 0, nextS = 1, samples = [], trails = [];
+  let running = true, visible = false, raf = 0;
+  const G = MiniPlot.gauss;
+  function reset() {
+    mode = modeSel.value; gamma = Math.pow(10, +gIn.value); kT = +TIn.value;
+    for (let i = 0; i < N; i++) {
+      x[i] = x0[i] = Math.random() * BOX; y[i] = y0[i] = Math.random() * BOX;
+      vx[i] = Math.sqrt(kT) * G(); vy[i] = Math.sqrt(kT) * G();
+    }
+    nStep = 0; nextS = 1; samples = []; trails = Array.from({ length: NTR }, () => []);
+  }
+  function step() {
+    if (mode === "od") {
+      const s = Math.sqrt(2 * (kT / gamma) * h);
+      for (let i = 0; i < N; i++) { x[i] += s * G(); y[i] += s * G(); }
+    } else {
+      const c1 = Math.exp(-gamma * h), c2 = Math.sqrt((1 - c1 * c1) * kT);
+      for (let i = 0; i < N; i++) {
+        x[i] += 0.5 * h * vx[i]; y[i] += 0.5 * h * vy[i];
+        vx[i] = c1 * vx[i] + c2 * G(); vy[i] = c1 * vy[i] + c2 * G();
+        x[i] += 0.5 * h * vx[i]; y[i] += 0.5 * h * vy[i];
+      }
+    }
+    nStep++;
+    if (nStep >= nextS) {
+      let s = 0; for (let i = 0; i < N; i++) { const dx = x[i] - x0[i], dy = y[i] - y0[i]; s += dx * dx + dy * dy; }
+      samples.push([nStep * h, s / (2 * N)]);
+      nextS = Math.max(nextS + 1, Math.ceil(nextS * 1.12));
+    }
+    if (nStep % 5 === 0) for (let k = 0; k < NTR; k++) { trails[k].push([x[k], y[k]]); if (trails[k].length > 300) trails[k].shift(); }
+  }
+  const wrap = v => ((v % BOX) + BOX) % BOX;
+  function draw() {
+    gB.fillStyle = "#fff"; gB.fillRect(0, 0, WB, WB);
+    const s = WB / BOX;
+    const cols = ["#c4532f", "#2e9a4f", "#7b4bc4", "#d9822b"];
+    for (let k = 0; k < NTR; k++) {
+      gB.save(); gB.strokeStyle = cols[k]; gB.lineWidth = 1.4; gB.beginPath(); let px = null;
+      for (const p of trails[k]) { const wx = wrap(p[0]), wy = wrap(p[1]); if (px && Math.hypot(wx - px[0], wy - px[1]) < BOX / 2) gB.lineTo(wx * s, wy * s); else gB.moveTo(wx * s, wy * s); px = [wx, wy]; }
+      gB.stroke(); gB.restore();
+    }
+    gB.fillStyle = "rgba(47, 91, 211, 0.7)";
+    for (let i = NTR; i < N; i++) { gB.beginPath(); gB.arc(wrap(x[i]) * s, wrap(y[i]) * s, 2.2, 0, 7); gB.fill(); }
+    for (let k = 0; k < NTR; k++) { gB.fillStyle = cols[k]; gB.beginPath(); gB.arc(wrap(x[k]) * s, wrap(y[k]) * s, 4, 0, 7); gB.fill(); }
+    // MSD plot (log-log)
+    gM.clearRect(0, 0, WM, HM);
+    const D = kT / gamma;
+    const tmax = Math.max(1, nStep * h);
+    const lx0 = Math.log10(h), lx1 = Math.max(Math.log10(tmax) + 0.3, lx0 + 2);
+    const yLo = Math.log10(Math.min(kT * h * h, 2 * D * h)) - 0.5;
+    const yHi = Math.log10(Math.max(2 * D * Math.pow(10, lx1), 1e-9)) + 0.5;
+    const A = MiniPlot.axes(gM, { x: 56, y: 22, w: WM - 70, h: HM - 66, xr: [lx0, lx1], yr: [yLo, yHi], logx: true, logy: true, xlabel: "time t", ylabel: "⟨Δx²⟩ per coordinate", title: "mean squared displacement", ylabelOff: 44 });
+    A.clip();
+    const lt = [], le = [], lb = [];
+    for (let i = 0; i <= 100; i++) { const l = lx0 + (lx1 - lx0) * i / 100, t = Math.pow(10, l); lt.push(l); le.push(Math.log10(2 * D * t)); lb.push(Math.log10(kT * t * t)); }
+    MiniPlot.line(gM, A, lt, le, "#1d2330", 1.6, [6, 4]);
+    if (mode === "ud") MiniPlot.line(gM, A, lt, lb, "#d9822b", 1.4);
+    MiniPlot.line(gM, A, samples.map(p => Math.log10(p[0])), samples.map(p => Math.log10(p[1])), "#2f5bd3", 2.2);
+    if (mode === "ud") { gM.save(); gM.strokeStyle = "#8a92a3"; gM.setLineDash([2, 3]); const xc = A.X(Math.log10(1 / gamma)); gM.beginPath(); gM.moveTo(xc, 22); gM.lineTo(xc, HM - 44); gM.stroke(); gM.restore(); }
+    A.unclip();
+    // readout: fitted slope over the last decade and D estimate
+    let slope = NaN, Dfit = NaN;
+    if (samples.length > 6) {
+      const last = samples[samples.length - 1], tA = last[0] / 10;
+      const sel = samples.filter(p => p[0] >= tA);
+      if (sel.length >= 3) {
+        const a = sel[0], b = sel[sel.length - 1];
+        slope = (Math.log(b[1]) - Math.log(a[1])) / (Math.log(b[0]) - Math.log(a[0]));
+        Dfit = last[1] / (2 * last[0]);
+      }
+    }
+    let ke = 0; if (mode === "ud") { for (let i = 0; i < N; i++) ke += 0.5 * (vx[i] * vx[i] + vy[i] * vy[i]); ke /= N; }
+    ro.textContent = `t = ${(nStep * h).toFixed(2)}   D = k_BT/(mγ) = ${D.toPrecision(3)}   1/γ = ${(1 / gamma).toPrecision(3)}\n` +
+      `log–log slope over the last decade: ${isFinite(slope) ? slope.toFixed(2) : "–"}  (2 = ballistic, 1 = diffusive)   ` +
+      `⟨Δx²⟩/(2t) = ${isFinite(Dfit) ? Dfit.toPrecision(3) : "–"}` +
+      (mode === "ud" ? `\n⟨½mv²⟩ per particle = ${ke.toFixed(3)}  (equipartition in 2D: k_BT = ${kT.toFixed(2)})` : "");
+  }
+  function frame() {
+    if (!running || !visible) return;
+    for (let k = 0; k < spf; k++) step();
+    draw();
+    raf = requestAnimationFrame(frame);
+  }
+  function start() { cancelAnimationFrame(raf); if (running && visible) raf = requestAnimationFrame(frame); }
+  modeSel.addEventListener("change", () => { reset(); draw(); });
+  Site.bindRange(gIn, document.getElementById("bd-gamma-out"), v => Math.pow(10, v).toPrecision(2));
+  Site.bindRange(TIn, document.getElementById("bd-T-out"), v => v.toFixed(1));
+  gIn.addEventListener("change", () => { reset(); draw(); });
+  TIn.addEventListener("change", () => { reset(); draw(); });
+  Site.bindRange(spIn, document.getElementById("bd-speed-out"), v => v.toFixed(0), val => { spf = val; });
+  runBtn.addEventListener("click", () => { running = !running; runBtn.textContent = running ? "Pause" : "Run"; start(); });
+  document.getElementById("bd-reset").addEventListener("click", () => { reset(); draw(); });
+  Site.whenVisible(document.getElementById("bd"), () => { visible = true; start(); }, () => { visible = false; cancelAnimationFrame(raf); });
+  reset(); draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget: cellular-automaton recrystallisation ---------- */
+(function () {
+  const cv = document.getElementById("ca-canvas"), cp = document.getElementById("ca-plot");
+  if (!cv || !cp) return;
+  const L = 150, W = 450;
+  const g = Site.setupCanvas(cv, W, W);
+  const WP = 460, HP = 450;
+  const gp = Site.setupCanvas(cp, WP, HP);
+  const modeSel = document.getElementById("ca-mode"), nIn = document.getElementById("ca-n");
+  const runBtn = document.getElementById("ca-run"), ro = document.getElementById("ca-readout");
+  const off = document.createElement("canvas"); off.width = L; off.height = L;
+  const go = off.getContext("2d"), img = go.createImageData(L, L);
+  let grain = new Int32Array(L * L), next = new Int32Array(L * L), noise = new Uint8Array(L * L), cols = [[0, 0, 0]];
+  let t = 0, X = [], nNuc = 0, target = 40, mode = "sat", rateN = 0, done = false;
+  let running = true, visible = false, raf = 0, last = 0;
+  const TOTAL_STEPS_RATE = 60;
+  function newColor() { const h = Math.random() * 360, s = 55 + Math.random() * 30, l = 50 + Math.random() * 18;
+    const c = (n, k = (n + h / 30) % 12, a = s / 100 * Math.min(l / 100, 1 - l / 100)) => l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return [255 * c(0), 255 * c(8), 255 * c(4)]; }
+  function nucleate(k) {
+    for (let i = 0; i < k; i++) {
+      for (let tries = 0; tries < 50; tries++) {
+        const s = (Math.random() * L * L) | 0;
+        if (grain[s] === 0) { cols.push(newColor()); grain[s] = cols.length - 1; nNuc++; break; }
+      }
+    }
+  }
+  function reset() {
+    mode = modeSel.value; target = +nIn.value;
+    grain = new Int32Array(L * L); next = new Int32Array(L * L); cols = [[0, 0, 0]]; nNuc = 0; t = 0; X = []; done = false;
+    for (let i = 0; i < L * L; i++) noise[i] = 150 + ((Math.random() * 40) | 0);
+    if (mode === "sat") nucleate(target);
+    else { rateN = target / TOTAL_STEPS_RATE; nucleate(Math.max(1, Math.round(rateN))); }
+  }
+  const VN = [[1, 0], [-1, 0], [0, 1], [0, -1]], MO = VN.concat([[1, 1], [1, -1], [-1, 1], [-1, -1]]);
+  function caStep() {
+    const nbh = (t % 2 === 0) ? MO : VN;
+    next.set(grain);
+    let changed = 0;
+    for (let y = 0; y < L; y++) for (let x = 0; x < L; x++) {
+      const s = y * L + x; if (grain[s]) continue;
+      let pick = 0, cnt = 0;
+      for (const d of nbh) {
+        const xx = x + d[0], yy = y + d[1];
+        if (xx < 0 || yy < 0 || xx >= L || yy >= L) continue;
+        const gg = grain[yy * L + xx];
+        if (gg) { cnt++; if (Math.random() * cnt < 1) pick = gg; }
+      }
+      if (pick) { next[s] = pick; changed++; }
+    }
+    const tmp = grain; grain = next; next = tmp;
+    t++;
+    if (mode === "rate" && nNuc < target) { const want = Math.round(rateN * (t + 1)); if (want > nNuc) nucleate(Math.min(want, target) - nNuc); }
+    let rx = 0; for (let i = 0; i < L * L; i++) if (grain[i]) rx++;
+    X.push([t, rx / (L * L)]);
+    if (rx === L * L) done = true;
+  }
+  function draw() {
+    const d = img.data;
+    for (let i = 0; i < L * L; i++) {
+      const gg = grain[i];
+      if (gg) { const c = cols[gg]; d[4 * i] = c[0]; d[4 * i + 1] = c[1]; d[4 * i + 2] = c[2]; }
+      else { d[4 * i] = d[4 * i + 1] = d[4 * i + 2] = noise[i]; }
+      d[4 * i + 3] = 255;
+    }
+    go.putImageData(img, 0, 0);
+    g.imageSmoothingEnabled = false; g.drawImage(off, 0, 0, W, W);
+    gp.clearRect(0, 0, WP, HP);
+    const tmax = Math.max(10, t);
+    const A = MiniPlot.axes(gp, { x: 52, y: 22, w: WP - 66, h: 140, xr: [0, tmax], yr: [0, 1], ylabel: "X", title: "recrystallised fraction X(t)", ny: 2, nx: 4, ylabelOff: 30 });
+    A.clip(); MiniPlot.line(gp, A, X.map(p => p[0]), X.map(p => p[1]), "#2e9a4f", 2); A.unclip();
+    // Avrami plot
+    const pts = X.filter(p => p[1] > 0.005 && p[1] < 0.995).map(p => [Math.log(p[0]), Math.log(-Math.log(1 - p[1]))]);
+    const B = MiniPlot.axes(gp, { x: 52, y: 214, w: WP - 66, h: HP - 258, xr: [0, Math.max(2, Math.log(tmax) + 0.2)], yr: [-6, 2], xlabel: "ln t  (CA steps)", ylabel: "ln(−ln(1−X))", title: "Avrami plot", nx: 4, ny: 4, ylabelOff: 34 });
+    B.clip();
+    MiniPlot.line(gp, B, pts.map(p => p[0]), pts.map(p => p[1]), "#2f5bd3", 2);
+    let n = NaN;
+    const fit = pts.filter((p, i) => { const xx = X.find(q => Math.abs(Math.log(q[0]) - p[0]) < 1e-12); return xx && xx[1] > 0.05 && xx[1] < 0.9; });
+    if (fit.length >= 4) {
+      let sx = 0, sy = 0, sxx = 0, sxy = 0; for (const p of fit) { sx += p[0]; sy += p[1]; sxx += p[0] * p[0]; sxy += p[0] * p[1]; }
+      const m = fit.length; n = (m * sxy - sx * sy) / (m * sxx - sx * sx); const b = (sy - n * sx) / m;
+      const x0 = fit[0][0] - 0.5, x1 = fit[fit.length - 1][0] + 0.3;
+      MiniPlot.line(gp, B, [x0, x1], [b + n * x0, b + n * x1], "#c4532f", 1.4, [5, 4]);
+    }
+    B.unclip();
+    const xr = X.length ? X[X.length - 1][1] : 0;
+    ro.textContent = `CA step ${t}   nuclei ${nNuc}   X = ${(100 * xr).toFixed(1)} %   ` +
+      `Avrami exponent (fit for 5 % < X < 90 %): n = ${isFinite(n) ? n.toFixed(2) : "–"}   theory (2D): ${mode === "sat" ? "2" : "3"}` +
+      (done ? "\nfully recrystallised — press Reset to try the other nucleation mode." : "");
+  }
+  function frame(ts) {
+    if (!running || !visible) return;
+    if (!done && ts - last > 30) { caStep(); last = ts; draw(); }
+    raf = requestAnimationFrame(frame);
+  }
+  function start() { cancelAnimationFrame(raf); if (running && visible) raf = requestAnimationFrame(frame); }
+  modeSel.addEventListener("change", () => { reset(); draw(); });
+  Site.bindRange(nIn, document.getElementById("ca-n-out"), v => v.toFixed(0));
+  nIn.addEventListener("change", () => { reset(); draw(); });
+  runBtn.addEventListener("click", () => { running = !running; runBtn.textContent = running ? "Pause" : "Run"; start(); });
+  document.getElementById("ca-reset").addEventListener("click", () => { reset(); draw(); });
+  Site.whenVisible(document.getElementById("ca"), () => { visible = true; start(); }, () => { visible = false; cancelAnimationFrame(raf); });
+  reset(); draw();
+})();
+</script>
+</body>
+</html>
