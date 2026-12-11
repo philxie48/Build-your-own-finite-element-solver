@@ -10,7 +10,7 @@
     displacement control and the arc-length method follow the whole path.
 
 Units are dimensionless: E = 1000, nu = 0.3, lengths in units of the strip thickness.
-Outputs: docs/assets/img/projects/nlfem_*.png, nlfem_bending.gif
+Outputs: docs/assets/img/projects/nlfem_*.png, nlfem_bending.webp
 """
 
 import os
@@ -27,6 +27,7 @@ from scipy.integrate import solve_bvp
 import scipy.sparse.linalg as spla
 
 from . import nlfem
+from .anim import WebPWriter, ANIM_DPI
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IMG = os.path.join(ROOT, "docs", "assets", "img", "projects")
@@ -216,7 +217,7 @@ def make_gif(c, res):
     alphas = [a for a in res["u"] if a > 0]
     frames = [0.0] + alphas + [alphas[-1]] * 6
     vmax = np.percentile(np.abs(axial_strain(m, res["u"][alphas[-1]])), 98)
-    fig, ax = plt.subplots(figsize=(5.0, 4.4), dpi=80)
+    fig, ax = plt.subplots(figsize=(5.0, 4.4), dpi=ANIM_DPI)
 
     def draw(k):
         ax.clear()
@@ -235,10 +236,10 @@ def make_gif(c, res):
             s.set_visible(False)
 
     anim = FuncAnimation(fig, draw, frames=len(frames))
-    path = os.path.join(IMG, "nlfem_bending.gif")
-    anim.save(path, writer=PillowWriter(fps=6))
+    path = os.path.join(IMG, "nlfem_bending.webp")
+    anim.save(path, writer=WebPWriter(fps=6), dpi=ANIM_DPI)
     plt.close(fig)
-    print(f"    wrote nlfem_bending.gif ({os.path.getsize(path) / 1024:.0f} kB)")
+    print(f"    wrote nlfem_bending.webp ({os.path.getsize(path) / 1024:.0f} kB)")
 
 
 # ---------------------------------------------------------------------------
@@ -400,7 +401,7 @@ def main():
     plot_deformed(c, res, a_res)
     plot_load_curves(c, res, a_res)
     make_gif(c, res)
-    for f in ("nlfem_deformed.png", "nlfem_newton.png", "nlfem_load_curve.png", "nlfem_bending.gif"):
+    for f in ("nlfem_deformed.png", "nlfem_newton.png", "nlfem_load_curve.png", "nlfem_bending.webp"):
         print(f"    {f}: {os.path.getsize(os.path.join(IMG, f)) / 1024:.0f} kB")
     print(f"total {time.time() - t0:.1f} s")
 

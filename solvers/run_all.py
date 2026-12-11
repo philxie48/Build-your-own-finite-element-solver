@@ -1,14 +1,16 @@
 """Run every solver and regenerate the website figures and data.
 
-    python -m solvers.run_all        (from the repository root)
+    python -m solvers.run_all          (from the repository root)
+    python -m solvers.run_all --anims  (only the animations, ~1 min)
 
 Outputs
-  docs/assets/img/solvers/*.png, *.gif
+  docs/assets/img/solvers/*.png, *.webp (animated)
   docs/assets/data/convergence.json
 """
 
 import json
 import os
+import sys
 
 import numpy as np
 import matplotlib
@@ -21,6 +23,7 @@ from matplotlib.patches import Polygon, Rectangle, FancyArrowPatch, ConnectionPa
 
 from . import benchmark as bm
 from . import fdm, fvm, fem
+from .anim import WebPWriter, ANIM_DPI
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IMG = os.path.join(ROOT, "docs", "assets", "img", "solvers")
@@ -316,7 +319,7 @@ def gif_heat(r, name, nsteps, save_every, N=32):
         return im, title
 
     anim = FuncAnimation(fig, update, frames=len(frames))
-    anim.save(out(name), writer=PillowWriter(fps=10), dpi=80)
+    anim.save(out(name), writer=WebPWriter(fps=10, hold_last_ms=1200), dpi=ANIM_DPI)
     plt.close(fig)
 
 
@@ -356,8 +359,102 @@ def gif_advection(nx=100, cfl=0.1, save_every=20):
         return lines + exact_lines + notes + [sup]
 
     anim = FuncAnimation(fig, update, frames=len(times))
-    anim.save(out("fvm_advection.gif"), writer=PillowWriter(fps=12), dpi=72)
+    anim.save(out("fvm_advection.webp"), writer=WebPWriter(fps=12, hold_last_ms=1200), dpi=ANIM_DPI)
     plt.close(fig)
+
+
+# ---------------------------------------------------------------------------
+# 2D shallow water: a dam break in a closed basin (Godunov-type FVM)
+# ---------------------------------------------------------------------------
+
+def fig_dam_break_check():
+    """1D dam break against Stoker's exact solution, and the L1 error vs cells."""
+    t = 0.6
+    fig, (ax, ax2) = plt.subplots(1, 2, figsize=(9.6, 3.4), gridspec_kw=dict(width_ratios=[1.7, 1]),
+                                  constrained_layout=True)
+    xf = np.linspace(0, 10, 2000)
+    he, hm, s = fvm.stoker_exact(xf, t)
+    ax.plot(xf, he, color="0.25", lw=1.6, label="exact (Stoker)")
+    for nx, c, mk in ((50, "#e0a083", "o"), (200, C_FVM, None)):
+        x, h = fvm.dam_break_1d(nx, t_end=t)
+        if mk:
+            ax.plot(x, h, mk, ms=3.5, color=c, label=f"FVM, {nx} cells")
+        else:
+            ax.plot(x, h, color=c, lw=1.6, label=f"FVM, {nx} cells")
+    ax.axvline(5, color="0.7", lw=0.8, ls=":")
+    ax.annotate("rarefaction", (2.6, 1.75), fontsize=8.5, color="0.35")
+    ax.annotate("bore (shock)", (5 + s * t + 0.1, 1.33), fontsize=8.5, color="0.35")
+    ax.set_xlabel("x  [m]"); ax.set_ylabel("depth h  [m]"); ax.set_xlim(0, 10); ax.set_ylim(0.9, 2.1)
+    ax.set_title(f"1D dam break at t = {t} s   (h: 2 m | 1 m, dam at x = 5)", fontsize=10, loc="left")
+    ax.legend(frameon=False, fontsize=8.5, loc="lower left")
+    Ns = [50, 100, 200, 400, 800]
+    errs = []
+    for nx in Ns:
+        x, h = fvm.dam_break_1d(nx, t_end=t)
+        errs.append(np.mean(np.abs(h - fvm.stoker_exact(x, t)[0])))
+    ax2.loglog(Ns, errs, "o-", color=C_FVM, lw=1.6)
+    ax2.loglog(Ns, errs[0] * (Ns[0] / np.array(Ns, float)), "--", color="0.5", lw=1, label="slope −1")
+    rate = np.log(errs[-2] / errs[-1]) / np.log(2)
+    ax2.set_xlabel("cells"); ax2.set_ylabel("mean |h − h_exact|  [m]")
+    ax2.set_title(f"error vs cells: rate {rate:.2f}", fontsize=10, loc="left")
+    ax2.legend(frameon=False, fontsize=8.5)
+    save(fig, "fvm_dam_break_check.png")
+    return rate
+
+
+def gif_dam_break(n=200, L=10.0, t_end=6.0, nframes=60):
+    """A raised column of water collapses in a closed square basin: the bore
+    runs out as a ring, reflects off the walls and the waves interfere."""
+    xc = (np.arange(n) + 0.5) * L / n
+    X, Y = np.meshgrid(xc, xc, indexing="ij")
+    h0 = np.where((X - 3.8) ** 2 + (Y - 5.6) ** 2 < 1.4 ** 2, 2.6, 1.0)
+    save_times = list(np.linspace(t_end / nframes, t_end, nframes))
+    times, snaps, vol = fvm.shallow_water_2d(h0, L, L, t_end, save_times=save_times)
+    drift = np.abs(vol - vol[0]).max() / vol[0]
+    print(f"  dam break: {len(vol) - 1} steps, relative volume drift {drift:.1e}")
+
+    from matplotlib.colors import LightSource, Normalize
+    from matplotlib.cm import ScalarMappable
+    # top view as shaded relief: colour = depth, light from the north-west shows the slopes
+    ls = LightSource(azdeg=315, altdeg=35)
+    cmap = plt.get_cmap("Blues")
+    vmin, vmax = 0.5, 2.6
+    j_mid = int(round(5.6 / L * n - 0.5))              # row through the column's centre
+
+    fig = plt.figure(figsize=(9.0, 4.4))
+    ax = fig.add_axes([0.04, 0.10, 0.40, 0.78])
+    cax = fig.add_axes([0.45, 0.10, 0.012, 0.78])
+    ax2 = fig.add_axes([0.60, 0.24, 0.38, 0.58])
+    rgb0 = ls.shade(snaps[0].T, cmap=cmap, vmin=vmin, vmax=vmax, vert_exag=0.25 * n / L, blend_mode="soft")
+    im = ax.imshow(rgb0, origin="lower", extent=(0, L, 0, L), interpolation="bilinear")
+    ax.axhline(5.6, color=C_FVM, lw=0.9, ls="--", alpha=0.8)
+    ax.set_xlabel("x  [m]"); ax.set_ylabel("y  [m]"); ax.set_xticks([0, 5, 10]); ax.set_yticks([0, 5, 10])
+    ax.set_title("water depth, seen from above", fontsize=9.5, loc="left")
+    fig.colorbar(ScalarMappable(Normalize(vmin, vmax), cmap), cax=cax); cax.set_title("h [m]", fontsize=8.5)
+    ax2.set_xlim(0, L); ax2.set_ylim(0.5, 2.7)
+    ax2.set_xlabel("x  [m]"); ax2.set_ylabel("depth h  [m]")
+    ax2.set_title("section along the dashed line (y = 5.6 m)", fontsize=9.5, loc="left")
+    ax2.axhline(1.0, color="0.75", lw=0.8, ls=":")
+    line, = ax2.plot([], [], color=C_FVM, lw=1.8)
+    holder = {"fill": None}
+    vtxt = fig.text(0.60, 0.05, "", fontsize=8.5, color="0.3")
+    ttl = fig.text(0.04, 0.95, "", fontsize=10.5)
+
+    def update(k):
+        H = snaps[k]
+        im.set_data(ls.shade(H.T, cmap=cmap, vmin=vmin, vmax=vmax, vert_exag=0.25 * n / L, blend_mode="soft"))
+        if holder["fill"] is not None:
+            holder["fill"].remove()
+        holder["fill"] = ax2.fill_between(xc, 0, H[:, j_mid], color="#c6dbef", lw=0)
+        line.set_data(xc, H[:, j_mid])
+        vtxt.set_text(f"total volume {H.sum() * (L / n) ** 2:.4f} m³  (start {vol[0]:.4f} m³)")
+        ttl.set_text(f"2D shallow water, finite volumes (MUSCL + HLL), {n}×{n} cells,   t = {times[k]:.2f} s")
+        return []
+    frames = list(range(len(times)))
+    anim = FuncAnimation(fig, update, frames=frames)
+    anim.save(out("fvm_dam_break.webp"), writer=WebPWriter(fps=12, hold_last_ms=1500), dpi=ANIM_DPI)
+    plt.close(fig)
+    return drift
 
 
 # ---------------------------------------------------------------------------
@@ -453,11 +550,8 @@ def main():
     fig_fem_mesh()
     fig_plate_hole()
 
-    # 3. Animations
-    gif_heat(0.24, "fdm_heat_explicit.gif", nsteps=300, save_every=6)
-    gif_heat(0.26, "fdm_heat_unstable.gif", nsteps=250, save_every=5)
-    gif_advection()
-
+    fig_dam_break_check()
+    animations()
     print("\nwritten:")
     for folder in (IMG, DATA):
         for fn in sorted(os.listdir(folder)):
@@ -466,10 +560,25 @@ def main():
                 print(f"  {os.path.relpath(p, ROOT)}  ({os.path.getsize(p) / 1024:.1f} KB)")
 
 
+def animations():
+    gif_heat(0.24, "fdm_heat_explicit.webp", nsteps=300, save_every=6)
+    gif_heat(0.26, "fdm_heat_unstable.webp", nsteps=250, save_every=5)
+    gif_advection()
+    gif_dam_break()
+
+
 OUTPUTS = {"compare_solutions.png", "compare_errors.png", "convergence.png", "sparsity.png",
-           "fdm_stencil.png", "fvm_cell.png", "fem_mesh.png", "fdm_heat_explicit.gif",
-           "fdm_heat_unstable.gif", "fvm_advection.gif", "fem_plate_hole.png",
-           "convergence.json"}
+           "fdm_stencil.png", "fvm_cell.png", "fem_mesh.png", "fdm_heat_explicit.webp",
+           "fdm_heat_unstable.webp", "fvm_advection.webp", "fvm_dam_break.webp",
+           "fvm_dam_break_check.png", "fem_plate_hole.png", "convergence.json"}
 
 if __name__ == "__main__":
-    main()
+    if "--anims" in sys.argv:
+        fig_dam_break_check()
+        animations()
+        for fn in sorted(OUTPUTS):
+            p = out(fn)
+            if os.path.exists(p) and fn.endswith((".webp", "check.png")):
+                print(f"  {fn}  ({os.path.getsize(p) / 1024:.0f} KB)")
+    else:
+        main()

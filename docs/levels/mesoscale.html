@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mesoscale: phase-field and microstructure — Simulation Encyclopedia</title>
+<title>Mesoscale: microstructure — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
 <style>
   .pf-row { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; align-items: start; }
@@ -12,26 +12,30 @@
   #ch-canvas, #potts-canvas { image-rendering: pixelated; }
   details { margin: .5em 0; }
   details summary { cursor: pointer; font-weight: 600; }
-  .crack-fig img { width: 100%; height: auto; background: #fff; border: 1px solid var(--line); }
+  .tbl-wrap { overflow-x: auto; }
+  .katex { position: relative; }
 </style>
 </head>
 <body data-root="../" data-page="mesoscale">
 <div id="site-nav"></div>
 
 <main class="page">
-  <div class="kicker" style="color:var(--c-meso)">Level 3 · Mesoscale</div>
-  <h1>Microstructure as fields: phase-field and grain models</h1>
+  <div class="kicker" style="color:var(--c-meso)">Level 3 · Mesoscale — microstructure</div>
+  <h1>Mesoscale: the microstructure of materials</h1>
   <p class="lede">Between single atoms and engineering parts lies the <b>microstructure</b>: grains, phases, precipitates,
-    cracks — features of micrometres that decide strength, conductivity and lifetime. Tracking every atom is too expensive and
-    tracking every sharp interface is too fiddly, so mesoscale models describe the microstructure with smooth <b>order-parameter
-    fields</b> that evolve to lower a free energy.</p>
+    dislocation structures — features from about 0.1 µm to a millimetre that evolve over microseconds to hours and decide strength,
+    conductivity and lifetime. Tracking every atom is far too expensive, yet a homogeneous continuum cannot see the features. This
+    level is defined by that <em>scale</em>, not by one model: phase field, Potts and cellular automata, dislocation dynamics,
+    crystal plasticity and kinetic Monte Carlo are all used here, each for different questions.</p>
 
   <div class="toc"><b>On this page</b><ol>
-    <li><a href="#fields">Order parameters and diffuse interfaces</a></li>
+    <li><a href="#scale">What lives at this scale</a></li>
+    <li><a href="#families">Model families used here</a></li>
+    <li><a href="#fields">Phase field: order parameters and diffuse interfaces</a></li>
     <li><a href="#flows">Allen–Cahn and Cahn–Hilliard</a></li>
     <li><a href="#ch-demo">Live: spinodal decomposition</a></li>
-    <li><a href="#grains">Live: grain growth</a></li>
-    <li><a href="#fracture">Phase-field fracture</a></li>
+    <li><a href="#grains">Live: grain growth (Potts)</a></li>
+    <li><a href="#fracture">Cracks across scales</a></li>
     <li><a href="#numerics">Numerical methods at this level</a></li>
     <li><a href="#passes">What this level passes up</a></li>
     <li><a href="#software">Software</a></li>
@@ -41,8 +45,53 @@
   </ol></div>
 
   <!-- ===================================================================== -->
-  <h2 id="fields">1. Order parameters and diffuse interfaces</h2>
-  <p>An <b>order parameter</b> $\phi(\mathbf r, t)$ is a continuous field that labels “which phase is here”: e.g. $\phi = -1$ in the
+  <h2 id="scale">1. What lives at this scale</h2>
+  <p>Zoom out from a few million atoms and the material stops looking like a lattice and starts looking like a <b>mosaic</b>:</p>
+  <div class="grid grid-4">
+    <div class="card"><span class="band" style="background:var(--c-meso)"></span><h3>Grains</h3>
+      <p>Crystals of different orientation, 1 µm – 1 mm, separated by grain boundaries that migrate during annealing.</p></div>
+    <div class="card"><span class="band" style="background:var(--c-meso)"></span><h3>Phases and precipitates</h3>
+      <p>Regions of different composition or crystal structure — dendrites in a casting, γ′ cuboids in a superalloy, Li-rich domains in a battery particle.</p></div>
+    <div class="card"><span class="band" style="background:var(--c-meso)"></span><h3>Dislocation structures</h3>
+      <p>Tangles, cells and walls of line defects, 0.1–10 µm, that carry plastic deformation and cause work hardening.</p></div>
+    <div class="card"><span class="band" style="background:var(--c-meso)"></span><h3>Pores, voids, microcracks</h3>
+      <p>Defects that nucleate and grow under load, sintering or irradiation, and decide where a part fails.</p></div>
+  </div>
+  <p>Typical lengths are <b>≈ 0.1 µm – 1 mm</b> and times <b>µs – hours</b> (annealing, ageing, solidification, creep). The questions are
+    about <em>evolution and morphology</em> — how fast grains coarsen, which shape precipitates take, how a dislocation network hardens a
+    crystal — and about the <em>effective properties</em> the morphology produces, which this level hands to the
+    <a href="continuum.html">continuum</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="families">2. Model families used here</h2>
+  <p>No single model covers the microstructure. Each family below is a different <em>description</em> of the physics; each is then solved
+    with whatever numerical method suits it. Phase field is the most general for evolving interfaces, but it is one family among several
+    — and it is used at other scales too (see the <a href="../methods/phase-field.html">phase-field method page</a>).</p>
+  <div class="tbl-wrap"><table>
+    <tr><th>Family</th><th>What it represents</th><th>Typical questions</th><th>Solved with</th></tr>
+    <tr><td><a href="../methods/phase-field.html"><b>Phase field</b></a></td><td>order-parameter fields, a free-energy functional, gradient-flow dynamics; interfaces are diffuse</td>
+      <td>solidification, precipitation, spinodal decomposition, grain growth, domain patterns</td><td>FDM, FFT spectral, FEM (sections 3–5)</td></tr>
+    <tr><td><a href="../methods/sampling-dynamics.html#potts"><b>Potts / cellular automata</b></a></td><td>a lattice of grain or phase labels updated by Monte Carlo or local rules</td>
+      <td>grain growth, recrystallisation, solidification grain structure in castings and welds</td><td>lattice Monte Carlo, CA rules (section 6)</td></tr>
+    <tr><td><b>Discrete dislocation dynamics</b> <a class="cite" href="#ref-11">[11]</a></td><td>dislocation lines as connected segments moving in an elastic crystal</td>
+      <td>work hardening, size effects in micro-pillars, dislocation patterning</td><td>segment-velocity ODEs + elastic interactions (analytic, FFT or FEM)</td></tr>
+    <tr><td><b>Crystal plasticity</b> <a class="cite" href="#ref-12">[12]</a></td><td>continuum slip on the crystallographic slip systems of each grain</td>
+      <td>grain-scale stresses, texture evolution, polycrystal RVEs</td><td>FEM (CPFEM) or FFT spectral solvers</td></tr>
+    <tr><td><a href="../methods/sampling-dynamics.html#kmc"><b>Kinetic Monte Carlo</b></a> <a class="cite" href="#ref-13">[13]</a></td><td>rare events (vacancy hops, attachment, reactions) with Arrhenius rates</td>
+      <td>diffusion-controlled precipitation, irradiation damage, thin-film growth</td><td>stochastic event selection (residence-time algorithm)</td></tr>
+    <tr><td><b>Level set / front tracking</b> <a class="cite" href="#ref-14">[14]</a></td><td>sharp interfaces, either implicit (zero contour of a distance function) or as an explicit surface mesh</td>
+      <td>grain-boundary and solidification-front motion when a sharp interface is wanted</td><td>FDM / FEM with re-initialisation or remeshing</td></tr>
+  </table></div>
+  <p>The families also feed each other: kinetic Monte Carlo and atomistics give the mobilities of phase-field and Potts models, dislocation
+    dynamics informs the hardening laws of crystal plasticity, and phase-field or Potts microstructures become the RVEs of crystal plasticity
+    and homogenisation. The live demos on this page show two typical mesoscale phenomena — un-mixing and grain coarsening — with a
+    phase-field model and a Potts model.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="fields">3. Phase field: order parameters and diffuse interfaces</h2>
+  <p>Phase field is the most widely used family for evolving phases and grains; the full framework — variants, sharp-interface limit,
+    dendrites, phase-field crystal and live solvers — is on the <a href="../methods/phase-field.html">phase-field method page</a>. The
+    essentials: an <b>order parameter</b> $\phi(\mathbf r, t)$ is a continuous field that labels “which phase is here”: e.g. $\phi = -1$ in the
     liquid and $+1$ in the solid, or the local composition $c$ of an alloy, or the damage $d$ of a cracking solid. Instead of a
     sharp boundary, the field changes smoothly across an interface of finite width $\ell$. This is the key trick: the
     interface never has to be tracked explicitly — it is wherever $\phi$ passes through zero, and it may merge, split or vanish
@@ -68,7 +117,7 @@
   </div>
 
   <!-- ===================================================================== -->
-  <h2 id="flows">2. Evolution: two kinds of gradient flow</h2>
+  <h2 id="flows">4. Evolution: two kinds of gradient flow</h2>
   <p>Microstructures evolve “downhill” in free energy. The driving force is the <b>variational derivative</b>
     $\delta F/\delta\phi = f'(\phi) - \kappa\nabla^2\phi$ (a chemical potential). How the field is allowed to move depends on whether
     it is conserved:</p>
@@ -96,7 +145,7 @@
   </ol>
 
   <!-- ===================================================================== -->
-  <h2 id="ch-demo">3. Live: spinodal decomposition (Cahn–Hilliard)</h2>
+  <h2 id="ch-demo">5. Live: spinodal decomposition (Cahn–Hilliard)</h2>
   <p>A homogeneous alloy quenched into the <b>spinodal</b> region ($f''(c) &lt; 0$, here $|c| &lt; 1/\sqrt3 \approx 0.58$) is unstable to
     tiny fluctuations: they grow spontaneously and the alloy un-mixes into A-rich and B-rich regions that then coarsen
     (Lifshitz–Slyozov<a class="cite" href="#ref-4">[4]</a>: length scale $\propto t^{1/3}$).</p>
@@ -122,10 +171,11 @@
   $$\mu_{ij} = c_{ij}^3 - c_{ij} - \kappa\,\nabla_h^2 c_{ij}, \qquad c_{ij} \leftarrow c_{ij} + \Delta t\,M\,\nabla_h^2\mu_{ij}.$$
   <p>Because $\sum_{ij}\nabla_h^2\mu_{ij} = 0$ exactly on a periodic grid, the total concentration is conserved to round-off.
     The price of the explicit scheme is a tiny time step: stability needs roughly $\Delta t \lesssim h^4/(32\,M\kappa)$ — halve
-    $h$ and the step shrinks 16×. That is why production codes use semi-implicit spectral schemes (section 6).</p>
+    $h$ and the step shrinks 16×. That is why production codes use semi-implicit spectral schemes (section 8; a live semi-implicit
+    spectral solver runs on the <a href="../methods/phase-field.html#allen-cahn-cahn-hilliard">phase-field method page</a>).</p>
 
   <!-- ===================================================================== -->
-  <h2 id="grains">4. Live: grain growth in a polycrystal</h2>
+  <h2 id="grains">6. Live: grain growth in a polycrystal</h2>
   <p>A polycrystal is a space-filling mosaic of grains with different crystal orientations. Grain boundaries carry energy
     $\gamma_{gb}$, so the structure coarsens: boundaries migrate toward their centre of curvature, small grains vanish, and the
     mean grain area grows linearly in time in the ideal, curvature-driven limit (“parabolic” grain growth,
@@ -156,38 +206,19 @@
   </div>
 
   <!-- ===================================================================== -->
-  <h2 id="fracture">5. Example: phase-field fracture</h2>
-  <p>The same diffuse-interface idea works for cracks. A <b>damage field</b> $d(\mathbf x) \in [0,1]$ marks intact material
-    ($d=0$) and fully broken material ($d=1$); the crack is smeared over a length scale $\ell_0$. In the widely used <b>AT2</b>
-    model<a class="cite" href="#ref-8">[8]</a><a class="cite" href="#ref-9">[9]</a> the total energy of a body with displacement $\mathbf u$ is</p>
-  $$\Pi(\mathbf u, d) = \int_\Omega (1-d)^2\,\psi_e\big(\boldsymbol\varepsilon(\mathbf u)\big)\,dV
-     \;+\; G_c\int_\Omega\Big(\frac{d^2}{2\ell_0} + \frac{\ell_0}{2}\,|\nabla d|^2\Big)\,dV .$$
-  <ul>
-    <li>The <b>degradation function</b> $(1-d)^2$ removes stiffness where the material is broken.</li>
-    <li>The second integral is a regularised crack surface: as $\ell_0 \to 0$ it tends to $G_c \times$ crack length in 2D (crack
-      area in 3D) — Griffith's fracture energy. In 1D the optimal profile is $d(x) = e^{-|x|/\ell_0}$.</li>
-    <li>Irreversibility (cracks do not heal) is enforced with a <b>history field</b> $\mathcal H = \max_{\tau\le t}\psi_e^+$, the largest
-      tensile elastic energy seen so far. Only the tensile part $\psi_e^+$ drives the crack (compression does not open
-      cracks). Codes either degrade only $\psi_e^+$ in the energy above, or — the cheaper <em>hybrid</em> formulation — keep
-      $(1-d)^2\psi_e$ for the stress and use $\psi_e^+$ only in the history field; both are common.</li>
-  </ul>
-  <p>It is solved with the <a href="../methods/fem.html">finite element method</a> in a <b>staggered</b> scheme: for each load step,
-    (1) solve mechanical equilibrium $\nabla\cdot\big[(1-d)^2\boldsymbol\sigma_0(\mathbf u)\big] = \mathbf 0$ with $d$ frozen;
-    (2) update $\mathcal H$; (3) solve the linear damage equation
-    $\frac{G_c}{\ell_0}\big(d - \ell_0^2\nabla^2 d\big) = 2(1-d)\,\mathcal H$ with $\mathbf u$ frozen; repeat until both fields stop
-    changing (see <a href="../methods/solving-methods.html">staggered vs monolithic coupling</a>). The mesh must resolve $\ell_0$ near the crack path.</p>
-  <figure class="crack-fig">
-    <img src="../assets/img/projects/crack_overview.png" alt="Phase-field crack propagation with and without electric current: damage field, elastic energy, current density and force/voltage curves" loading="lazy">
-    <figcaption>Phase-field fracture of a pre-notched specimen under shear (AT2 model, history field, staggered FEM solver;
-      the damage variable is called φ in the plots). (a) Without current: the crack kinks away from the notch.
-      (b) Elastic energy density concentrates ahead of the crack tip. (c) With an applied electric current: current density and
-      streamlines bending around the crack. (d) Reaction force and electrode voltage versus applied displacement — the force drops
-      as the crack grows while the voltage rises because the crack blocks the current path. From the author's project
-      <a href="https://github.com/philxie48/crack-propagation">github.com/philxie48/crack-propagation</a>.</figcaption>
-  </figure>
+  <h2 id="fracture">7. Cracks across scales</h2>
+  <p>Microcracks and voids are part of the microstructure, but fracture as a whole spans every scale — from bond breaking at a crack
+    tip to a crack running through a component. One popular description, <b>phase-field fracture</b>, smears the crack over a length
+    $\ell_0$ with a damage field $d\in[0,1]$ and minimises elastic plus regularised crack energy<a class="cite" href="#ref-8">[8]</a>,
+    with a history field and a staggered solver<a class="cite" href="#ref-9">[9]</a>. It borrows the diffuse-interface idea from this page,
+    but it is mostly a <a href="continuum.html">continuum</a> model solved with FEM on engineering parts. The model is summarised on the
+    <a href="../methods/phase-field.html#fracture">phase-field method page</a> and built and verified in the
+    <a href="../projects/coupled-fracture.html">coupled fracture project</a>.</p>
 
   <!-- ===================================================================== -->
-  <h2 id="numerics">6. Numerical methods used at this level</h2>
+  <h2 id="numerics">8. Numerical methods used at this level</h2>
+  <p>The model families above are solved with very different numerics. For the <em>field</em> models (phase field, crystal plasticity,
+    homogenisation) the choice is between three discretisations:</p>
   <div class="grid grid-3">
     <div class="card"><span class="band" style="background:var(--c-fdm)"></span><h3>Finite differences</h3>
       <p>Regular grids, explicit time stepping — what the Cahn–Hilliard demo on this page uses. Simple and easy to parallelise, but the
@@ -202,9 +233,13 @@
         implicit Newton solvers.</p>
       <p><a href="../methods/fem.html">FEM solver page →</a> · <a href="../projects/three-discretisations.html">compare methods →</a></p></div>
   </div>
+  <p>The particle and lattice families use other tools: Potts models and kinetic Monte Carlo are
+    <a href="../methods/sampling-dynamics.html">stochastic sampling</a> on a lattice; discrete dislocation dynamics integrates ODEs for the
+    velocities of line segments, with the elastic interactions from analytic kernels, FFT or FEM. Crystal plasticity is a nonlinear
+    continuum material law per grain, solved by Newton iterations inside FEM or FFT solvers.</p>
 
   <!-- ===================================================================== -->
-  <h2 id="passes">7. What this level passes to the next level</h2>
+  <h2 id="passes">9. What this level passes to the next level</h2>
   <p>The continuum level wants a single number (or tensor) per material point, not a picture of grains. <b>Homogenisation</b>
     turns a simulated microstructure — a <em>representative volume element</em> (RVE) — into effective properties by solving the
     field problem on the RVE under applied average strain or gradient, and averaging the response:</p>
@@ -216,33 +251,36 @@
     depends on the morphology — a bicontinuous structure from the Cahn–Hilliard demo conducts very differently from isolated
     droplets with the same volume fraction.</p>
   <div class="flow">
-    <span class="node" style="border-color:var(--c-meso)">microstructure (phases, grains, cracks)</span><span class="arrow">→</span>
+    <span class="node" style="border-color:var(--c-meso)">microstructure (phases, grains, dislocation structures, defects)</span><span class="arrow">→</span>
     <span class="node">RVE homogenisation (FFT or FEM)</span><span class="arrow">→</span>
     <span class="node">$\mathbf C^{\text{eff}}$, $k^{\text{eff}}$, $\sigma^{\text{eff}}_{\text{elec}}$, damage laws</span><span class="arrow">→</span>
     <span class="node" style="border-color:var(--c-cont)"><a href="continuum.html">continuum models</a></span>
   </div>
 
   <!-- ===================================================================== -->
-  <h2 id="software">8. Typical software</h2>
+  <h2 id="software">10. Typical software</h2>
   <p><span class="tag meso">phase-field</span> MOOSE (Marmot) · PRISMS-PF · MICRESS · OpenPhase · FiPy · MMSP<br>
      <span class="tag meso">grain / Potts / cellular automata</span> SPPARKS · DREAM.3D (microstructure generation)<br>
-     <span class="tag meso">crystal plasticity &amp; homogenisation</span> DAMASK · FFTMAD · Abaqus/ANSYS with RVE plugins</p>
+     <span class="tag meso">crystal plasticity &amp; homogenisation</span> DAMASK · FFTMAD · Abaqus/ANSYS with RVE plugins<br>
+     <span class="tag meso">dislocation dynamics</span> ParaDiS · MoDELib<br>
+     <span class="tag meso">kinetic Monte Carlo</span> SPPARKS · in-house lattice kMC codes</p>
 
   <!-- ===================================================================== -->
-  <h2 id="limits">9. Limitations</h2>
+  <h2 id="limits">11. Limitations</h2>
   <ul>
-    <li><b>Artificial interface width:</b> real interfaces are ~1 nm, model interfaces must span 3–5 grid cells, so $\ell$ is often
-      inflated; “thin-interface” corrections<a class="cite" href="#ref-10">[10]</a> are needed to keep kinetics quantitative.</li>
-    <li><b>Parameters come from below:</b> $f(\phi)$, $\kappa$, mobilities and $G_c$ must be fitted to CALPHAD, atomistic
-      simulations or experiments; the results are only as good as these inputs.</li>
-    <li><b>Cost in 3D:</b> fine grids × many order parameters × stiff equations; large 3D runs need HPC.</li>
-    <li><b>Potts time</b> is in Monte Carlo steps and must be calibrated to real time with a known boundary mobility.</li>
-    <li><b>Phase-field fracture</b> depends on $\ell_0$ (it acts as a material strength parameter) and needs fine meshes along the
-      crack path.</li>
+    <li><b>Parameters come from below:</b> free energies, interface energies, mobilities, dislocation mobilities and hardening laws must be
+      fitted to CALPHAD, atomistic simulations or experiments; every family is only as good as these inputs.</li>
+    <li><b>Phase field — artificial interface width:</b> real interfaces are ~1 nm, model interfaces must span 3–5 grid cells, so the width
+      is often inflated; thin-interface corrections<a class="cite" href="#ref-10">[10]</a> are needed to keep kinetics quantitative.</li>
+    <li><b>Potts and kinetic Monte Carlo time</b> is in Monte Carlo steps or event counts and must be calibrated to real time with a known
+      boundary mobility or rate catalogue; lattice artefacts (preferred boundary directions) need checking.</li>
+    <li><b>Dislocation dynamics</b> is limited to small volumes (tens of µm) and small strains (a few per cent) by the number of segments.</li>
+    <li><b>Crystal plasticity</b> has no intrinsic length scale in its basic form, so size effects need gradient extensions.</li>
+    <li><b>Cost in 3D:</b> fine grids × many fields or segments × stiff equations; large 3D runs need HPC.</li>
   </ul>
 
   <!-- ===================================================================== -->
-  <h2 id="check">10. Check yourself</h2>
+  <h2 id="check">12. Check yourself</h2>
   <div class="callout idea">
     <details><summary>Why is Cahn–Hilliard fourth order in space but Allen–Cahn only second?</summary>
       <p>Cahn–Hilliard is the divergence of a flux driven by $\nabla\mu$, and $\mu$ already contains $\nabla^2 c$: two Laplacians
@@ -256,9 +294,14 @@
     <details><summary>Why do small grains disappear in grain growth?</summary>
       <p>Boundaries move toward their centre of curvature with a velocity $\propto \gamma_{gb} M\,\kappa_{\text{curv}}$; small grains have
         highly curved boundaries (and, in 2D, fewer than six sides), so they shrink, which lowers total boundary energy.</p></details>
-    <details><summary>What does the length scale ℓ₀ do in phase-field fracture?</summary>
-      <p>It sets the width of the smeared crack and, through the model, the critical stress for crack nucleation
-        ($\sigma_c \propto \sqrt{E G_c/\ell_0}$). The mesh must be finer than $\ell_0$ along the crack path.</p></details>
+    <details><summary>Is “the mesoscale” the same thing as “phase field”?</summary>
+      <p>No. The mesoscale is a range of lengths and times (grains, phases, dislocation structures). Phase field is a model family — one
+        of several used there (Potts, dislocation dynamics, crystal plasticity, kinetic Monte Carlo) — and it is also used at the atomistic
+        scale (phase-field crystal) and on engineering parts (phase-field fracture).</p></details>
+    <details><summary>You want to predict the work hardening of a 2 µm copper pillar. Which family?</summary>
+      <p>Discrete dislocation dynamics: the hardening comes from the interactions of individual dislocations, and at 2 µm there are few
+        enough of them to track. For a polycrystalline part, crystal plasticity with a hardening law fitted to such simulations is the
+        cheaper choice.</p></details>
   </div>
 
   <h2 id="references">References and further reading</h2>
@@ -293,6 +336,18 @@
     <li id="ref-10">Karma, A. &amp; Rappel, W.-J. (1998). Quantitative phase-field modeling of dendritic growth in two and three dimensions. <i>Physical Review E</i> 57, 4323–4349.
       <a href="https://doi.org/10.1103/PhysRevE.57.4323">doi:10.1103/PhysRevE.57.4323</a>
       <span class="why">Thin-interface analysis that keeps kinetics quantitative with an inflated interface width.</span></li>
+    <li id="ref-11">Bulatov, V. V. &amp; Cai, W. (2006). <i>Computer Simulations of Dislocations</i>. Oxford University Press.
+      <a href="https://doi.org/10.1093/oso/9780198526148.001.0001">doi:10.1093/oso/9780198526148.001.0001</a>
+      <span class="why">Atomistic and continuum (discrete dislocation dynamics) models of dislocations, with codes.</span></li>
+    <li id="ref-12">Roters, F., Eisenlohr, P., Hantcherli, L., Tjahjanto, D. D., Bieler, T. R. &amp; Raabe, D. (2010). Overview of constitutive laws, kinematics, homogenization and multiscale methods in crystal plasticity finite-element modeling: theory, experiments, applications. <i>Acta Materialia</i> 58, 1152–1211.
+      <a href="https://doi.org/10.1016/j.actamat.2009.10.058">doi:10.1016/j.actamat.2009.10.058</a>
+      <span class="why">Review of crystal plasticity models and their FEM and spectral solution.</span></li>
+    <li id="ref-13">Voter, A. F. (2007). Introduction to the kinetic Monte Carlo method. In <i>Radiation Effects in Solids</i> (NATO Science Series), Springer, 1–23.
+      <a href="https://doi.org/10.1007/978-1-4020-5295-8_1">doi:10.1007/978-1-4020-5295-8_1</a>
+      <span class="why">Clear introduction to rate catalogues and the residence-time algorithm.</span></li>
+    <li id="ref-14">Osher, S. &amp; Sethian, J. A. (1988). Fronts propagating with curvature-dependent speed: algorithms based on Hamilton–Jacobi formulations. <i>Journal of Computational Physics</i> 79, 12–49.
+      <a href="https://doi.org/10.1016/0021-9991(88)90002-2">doi:10.1016/0021-9991(88)90002-2</a>
+      <span class="why">The level-set method for moving sharp interfaces.</span></li>
   </ol>
 
   <div id="site-pager"></div>

@@ -7,7 +7,7 @@ Outputs (docs/assets/img/projects/)
   pf_energy.png       free-energy decay and mass conservation
   pf_coarsening.png   characteristic length L(t) on log-log axes with a t^(1/3) guide
   pf_dispersion.png   measured early-time growth rates vs the analytical omega(k)
-  pf_spinodal.gif     spinodal decomposition and coarsening (cbar = 0)
+  pf_spinodal.webp    spinodal decomposition and coarsening (cbar = 0)
 """
 
 import os
@@ -21,6 +21,7 @@ import matplotlib.pyplot as plt
 from PIL import Image, ImageDraw, ImageFont
 
 from . import phasefield as pf
+from .anim import save_webp_frames
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IMG = os.path.join(ROOT, "docs", "assets", "img", "projects")
@@ -230,26 +231,25 @@ def explicit_vs_spectral(t_end=500.0, n=128):
               f"F = {h3['F'][-1]:.1f}, L = {h3['L'][-1]:.2f}")
 
 
-def spinodal_gif(runs, scale=1.0):
+def spinodal_gif(runs, scale=2):
     _, snaps = runs[0.0]
     cmap = matplotlib.colormaps[CMAP]
     try:
-        font = ImageFont.load_default(size=15)
+        font = ImageFont.load_default(size=13 * scale)
     except TypeError:                                 # Pillow < 10.1
         font = ImageFont.load_default()
     frames = []
     for t in gif_times():
         c = snaps[t]
         rgb = (cmap(np.clip((c.T[::-1] + 1.1) / 2.2, 0, 1))[:, :, :3] * 255).astype(np.uint8)
-        img = Image.fromarray(rgb).resize((int(N * scale), int(N * scale)), Image.NEAREST)
-        canvas = Image.new("RGB", (img.width, img.height + 26), "white")
-        canvas.paste(img, (0, 26))
+        img = Image.fromarray(rgb).resize((int(N * scale), int(N * scale)), Image.BICUBIC)
+        canvas = Image.new("RGB", (img.width, img.height + int(26 * scale)), "white")
+        canvas.paste(img, (0, int(26 * scale)))
         ImageDraw.Draw(canvas).text((6, 4), f"spinodal decomposition   t = {t:g}", fill=(29, 35, 48), font=font)
-        frames.append(canvas.quantize(colors=32, method=Image.Quantize.MEDIANCUT))
+        frames.append(canvas)
     durations = [120] * (len(frames) - 1) + [1500]
-    frames[0].save(out("pf_spinodal.gif"), save_all=True, append_images=frames[1:], duration=durations, loop=0,
-                   optimize=True)
-    print(f"  wrote pf_spinodal.gif ({os.path.getsize(out('pf_spinodal.gif')) / 1024:.0f} kB, {len(frames)} frames)")
+    save_webp_frames(out("pf_spinodal.webp"), frames, durations)
+    print(f"  wrote pf_spinodal.webp ({os.path.getsize(out('pf_spinodal.webp')) / 1024:.0f} kB, {len(frames)} frames)")
 
 
 def main():

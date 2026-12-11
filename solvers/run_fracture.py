@@ -12,7 +12,7 @@ Units: mm, kN, kN/mm^2 = GPa. E = 210, nu = 0.3, Gc = 2.7e-3 kN/mm, l = 0.016 mm
 specimen 1 mm x 1 mm (the classic SEN benchmark geometry, with a larger l so that
 h = l/2 along the crack path keeps the run to about a minute).
 Outputs: docs/assets/img/projects/frac_damage.png, frac_load_curve.png, frac_staggered.png,
-         frac_crack.gif, and (optional demo) frac_bracket.png
+         frac_crack.webp, and (optional demo) frac_bracket.png
 """
 
 import os
@@ -28,6 +28,7 @@ import matplotlib.tri as mtri
 from matplotlib.animation import FuncAnimation, PillowWriter
 
 from . import fem, fracture as fr
+from .anim import WebPWriter, ANIM_DPI
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IMG = os.path.join(ROOT, "docs", "assets", "img", "projects")
@@ -185,7 +186,7 @@ def make_gif(out):
     for j in [p for p in picks if p < len(its)]:
         frames.append((f"δ = {DELTAS[k]:.4f} mm, staggered iteration {j + 1}/{len(its)}", its[j], None))
     frames += [(f"δ = {DELTAS[-1]:.4f} mm: broken", out["d"], None)] * 6
-    fig, ax = plt.subplots(figsize=(4.4, 4.6), dpi=80)
+    fig, ax = plt.subplots(figsize=(4.4, 4.6), dpi=ANIM_DPI)
 
     def draw(f):
         title, d, i = frames[f]
@@ -197,8 +198,8 @@ def make_gif(out):
         ax.set_title(title, fontsize=8.5)
 
     anim = FuncAnimation(fig, draw, frames=len(frames))
-    path = os.path.join(IMG, "frac_crack.gif")
-    anim.save(path, writer=PillowWriter(fps=8))
+    path = os.path.join(IMG, "frac_crack.webp")
+    anim.save(path, writer=WebPWriter(fps=8), dpi=ANIM_DPI)
     plt.close(fig)
 
 
@@ -224,7 +225,7 @@ def main():
     make_gif(out)
     if "--no-bracket" not in sys.argv:
         run_bracket()
-    for f in ("frac_damage.png", "frac_load_curve.png", "frac_staggered.png", "frac_crack.gif", "frac_bracket.png"):
+    for f in ("frac_damage.png", "frac_load_curve.png", "frac_staggered.png", "frac_crack.webp", "frac_bracket.png"):
         if os.path.exists(os.path.join(IMG, f)):
             print(f"    {f}: {os.path.getsize(os.path.join(IMG, f)) / 1024:.0f} kB")
     print(f"total {time.time() - t0:.1f} s")

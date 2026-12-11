@@ -210,7 +210,7 @@
     Setting the first variation $\delta\Pi = 0$ gives back $\nabla\cdot\boldsymbol\sigma + \mathbf b = \mathbf 0$ and the traction
     boundary condition — and it is precisely the <a href="../methods/fem.html#weak">weak form</a> that the finite element method
     discretises.</p>
-  <p>The same route builds <b>phase-field</b> models at the <a href="../levels/mesoscale.html">mesoscale</a>: write a free-energy
+  <p>The same route builds <b><a href="../methods/phase-field.html">phase-field</a></b> models — a model family used mostly for microstructure at the <a href="../levels/mesoscale.html">mesoscale</a>, but also for fracture and two-phase flow: write a free-energy
     functional and let the field run downhill,
     $$F[\phi] = \int_\Omega \Big( f(\phi) + \tfrac{\kappa}{2}|\nabla\phi|^2 \Big)\,dV,\qquad
       \frac{\partial\phi}{\partial t} = -L\,\frac{\delta F}{\delta\phi} = -L\big(f'(\phi) - \kappa\nabla^2\phi\big)\quad\text{(Allen–Cahn)}.$$

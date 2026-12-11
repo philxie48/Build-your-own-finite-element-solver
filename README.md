@@ -11,8 +11,8 @@ The site has five sections, in the order you would build a simulation:
 | Section | Question | Pages and live demos |
 |---|---|---|
 | **1 · Modelling** | How do I build the physics? | Seven steps, one running case study (an aluminium bracket that heats up — will it crack at the bolt hole?): problem to model (phenomenon checklist) · choosing the scale (length–time map) · choosing the equations (equation builder) · simplifying (dimensionless numbers decide which terms to drop) · boundary conditions, parameters & data (sensitivity tornado and Monte Carlo life estimate) · coupling decisions (coupling-strength estimator) · verification & validation (validation plot) |
-| **2 · Levels** | What does each scale simulate? | Electronic (1D Schrödinger, band formation) · Atomistic (Lennard-Jones MD, Ising Monte Carlo) · Mesoscale (Cahn–Hilliard, grain growth, phase-field fracture) · Continuum (heated plate, waves vs diffusion) |
-| **3 · Methods** | How do equations become numbers? | A catalogue of 8 groups, every method with its own section: FDM, FVM, FEM · spectral, DG, isogeometric, BEM · SPH, peridynamics, MPM, lattice Boltzmann · MD integrators, thermostats, Metropolis and kinetic Monte Carlo, Langevin, cellular automata · plane waves, LCAO, real-space, tight-binding, SCF mixing · time integration and stability · direct, Krylov, multigrid and eigenvalue solvers · nonlinear solvers ([`solving_methods.md`](solving_methods.md)) · multiscale coupling and homogenisation · verification (MMS, convergence, GCI, Jacobian checks) · machine learning (MLIPs, PINNs, surrogates, learned solver acceleration). Most sections have a live widget. |
+| **2 · Levels** | What does each scale simulate? | Electronic (1D Schrödinger, band formation) · Atomistic (Lennard-Jones MD, Ising Monte Carlo) · Mesoscale / microstructure (model families, Cahn–Hilliard, Potts grain growth) · Continuum (heated plate, waves vs diffusion) |
+| **3 · Methods** | How do equations become numbers? | A catalogue of 9 groups, every method with its own section: FDM, FVM (with a 2D dam break), FEM · spectral, DG, isogeometric, BEM · SPH, peridynamics, MPM, lattice Boltzmann · MD integrators, thermostats, Metropolis and kinetic Monte Carlo, Langevin, cellular automata · plane waves, LCAO, real-space, tight-binding, SCF mixing · model families: the phase-field method (Allen–Cahn vs Cahn–Hilliard, dendrites, phase-field crystal) · time integration and stability · direct, Krylov, multigrid and eigenvalue solvers · nonlinear solvers ([`solving_methods.md`](solving_methods.md)) · multiscale coupling and homogenisation · verification (MMS, convergence, GCI, Jacobian checks) · machine learning (MLIPs, PINNs, surrogates, learned solver acceleration). Most sections have a live widget. |
 | **4 · Projects** | Can I build it? | 1 · one heat problem, three discretisations · 2 · a molecular dynamics code · 3 · a phase-field solver · 4 · nonlinear FEM with Newton–Raphson and arc-length · 5 · a coupled phase-field fracture solver |
 | **5 · Map** | Which method at which level? | Levels × methods grid generated from the catalogue |
 
@@ -38,6 +38,7 @@ solving_methods.md    nonlinear solution methods and coupling strategies
 ```
 pip install -r requirements.txt
 python -m tests.test_solvers       # Project 1: FDM / FVM / FEM
+python -m tests.test_shallow_water # FVM page: 2D shallow-water dam break
 python -m tests.test_md            # Project 2: molecular dynamics
 python -m tests.test_phasefield    # Project 3: Cahn–Hilliard
 python -m tests.test_nlfem         # Project 4: nonlinear FEM
@@ -45,6 +46,12 @@ python -m tests.test_fracture      # Project 5: phase-field fracture
 ```
 
 Each project also has a script that regenerates its figures in `docs/assets/` (`python -m solvers.run_all`, `run_md`, `run_phasefield`, `run_nlfem`, `run_fracture`). See [`solvers/README.md`](solvers/README.md) for what each file does and how long each run takes.
+
+The electron densities in the 3D viewer on the electronic-structure page come from real DFT calculations (PBE0/def2-TZVPD, PySCF):
+
+```npip install -r requirements-dft.txt
+python -m solvers.dft_densities          # ~3 min; --skip-opt reuses stored geometries (~30 s), --only h2o,nh3 redoes single molecules
+```
 
 ## View the site locally
 

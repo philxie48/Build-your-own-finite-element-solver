@@ -146,3 +146,144 @@ def advection_1d(scheme, nx, cfl, nsteps, shape="square", a=1.0, save_every=1):
 def exact_advection(x, t, shape="square", a=1.0):
     """Exact periodic solution: the initial pulse shifted by a t."""
     return initial_pulse(np.mod(x - a * t, 1.0), shape)
+
+
+# ---------------------------------------------------------------------------
+# 2D shallow-water equations: a Godunov-type finite-volume scheme
+# ---------------------------------------------------------------------------
+#
+#   d/dt [h, hu, hv] + d/dx [hu, hu^2 + g h^2/2, huv] + d/dy [hv, huv, hv^2 + g h^2/2] = 0
+#
+# h = water depth, (u, v) = depth-averaged velocity, g = gravity.  This is a
+# NON-LINEAR system of conservation laws: smooth initial data develop shocks
+# (bores), where a finite-difference discretisation of the derivatives breaks
+# down but the integral cell balance still holds.  Main process per step:
+#   1. Reconstruct:  in every cell a linear profile in each direction, slope
+#                    limited with minmod (MUSCL) -> left/right states at faces.
+#   2. Riemann:      at every face the two states form a local Riemann problem;
+#                    the HLL approximate solver gives the face flux.
+#   3. Update:       Q_P^{n+1} = Q_P^n - dt/|P| * sum over faces F_face |face|
+#                    (SSP-RK2 in time, dt from the CFL condition).
+# Because each face flux leaves one cell and enters its neighbour, total water
+# volume is conserved to round-off; reflective walls carry no mass flux.
+
+G = 9.81
+
+
+def _minmod(a, b):
+    return np.where(a * b > 0.0, np.sign(a) * np.minimum(np.abs(a), np.abs(b)), 0.0)
+
+
+def _phys_flux_x(h, hu, hv):
+    u = hu / h
+    return np.stack([hu, hu * u + 0.5 * G * h * h, hv * u])
+
+
+def _hll_x(QL, QR):
+    """HLL flux in x for arrays of left/right states, shape (3, ...)."""
+    hL, huL, hvL = QL
+    hR, huR, hvR = QR
+    uL, uR = huL / hL, huR / hR
+    cL, cR = np.sqrt(G * hL), np.sqrt(G * hR)
+    sL = np.minimum(uL - cL, uR - cR)
+    sR = np.maximum(uL + cL, uR + cR)
+    FL, FR = _phys_flux_x(*QL), _phys_flux_x(*QR)
+    F = (sR * FL - sL * FR + sL * sR * (QR - QL)) / (sR - sL)
+    F = np.where(sL >= 0.0, FL, F)
+    F = np.where(sR <= 0.0, FR, F)
+    return F
+
+
+def _swap(Q):
+    """Exchange the roles of x and y (h, hu, hv) -> (h, hv, hu), transposed."""
+    return np.stack([Q[0].T, Q[2].T, Q[1].T])
+
+
+def _div_flux_x(Q, dx):
+    """-(F_{i+1/2} - F_{i-1/2})/dx along axis 0 with reflective walls."""
+    # ghost cells: mirror depth, flip normal momentum
+    ghostL = Q[:, :1].copy(); ghostL[1] *= -1
+    ghostR = Q[:, -1:].copy(); ghostR[1] *= -1
+    ghostL2 = Q[:, 1:2].copy(); ghostL2[1] *= -1
+    ghostR2 = Q[:, -2:-1].copy(); ghostR2[1] *= -1
+    E = np.concatenate([ghostL2, ghostL, Q, ghostR, ghostR2], axis=1)
+    s = _minmod(E[:, 1:-1] - E[:, :-2], E[:, 2:] - E[:, 1:-1])   # limited slopes, cells 1..n+2
+    C = E[:, 1:-1]
+    QL = (C + 0.5 * s)[:, :-1]          # left state at faces 1/2 ... n+1/2
+    QR = (C - 0.5 * s)[:, 1:]
+    QL[0] = np.maximum(QL[0], 1e-8); QR[0] = np.maximum(QR[0], 1e-8)
+    F = _hll_x(QL, QR)                  # n+1 faces
+    return -(F[:, 1:] - F[:, :-1]) / dx
+
+
+def _rhs(Q, dx, dy):
+    R = _div_flux_x(Q, dx)
+    R += _swap(_div_flux_x(_swap(Q), dy))
+    return R
+
+
+def max_wave_speed(Q):
+    h = Q[0]
+    c = np.sqrt(G * h)
+    return max(np.max(np.abs(Q[1] / h) + c), np.max(np.abs(Q[2] / h) + c))
+
+
+def shallow_water_2d(h0, Lx, Ly, t_end, cfl=0.45, save_times=(), callback=None):
+    """Integrate the shallow-water equations on [0, Lx] x [0, Ly] with
+    reflective walls, starting from depth h0 (shape nx x ny, fluid at rest).
+
+    Returns times, snapshots of h at the requested save_times (plus t=0),
+    and the total water volume after every step."""
+    nx, ny = h0.shape
+    dx, dy = Lx / nx, Ly / ny
+    Q = np.stack([h0.astype(float), np.zeros_like(h0, float), np.zeros_like(h0, float)])
+    t = 0.0
+    snaps, times = [Q[0].copy()], [0.0]
+    volume = [Q[0].sum() * dx * dy]
+    pending = sorted(save_times)
+    while t < t_end - 1e-12:
+        dt = cfl * min(dx, dy) / max_wave_speed(Q)
+        target = min([t_end] + [s for s in pending if s > t + 1e-12])
+        dt = min(dt, target - t)
+        Q1 = Q + dt * _rhs(Q, dx, dy)                       # SSP-RK2 (Heun)
+        Q = 0.5 * (Q + Q1 + dt * _rhs(Q1, dx, dy))
+        t += dt
+        volume.append(Q[0].sum() * dx * dy)
+        if pending and abs(t - pending[0]) < 1e-9:
+            snaps.append(Q[0].copy()); times.append(t); pending.pop(0)
+        if callback is not None:
+            callback(t, Q)
+    return np.array(times), np.array(snaps), np.array(volume)
+
+
+def dam_break_1d(nx, hl=2.0, hr=1.0, L=10.0, t_end=0.6):
+    """1D dam break (a strip one cell wide in y), dam at x = L/2.
+    Returns cell centres x and the depth at t_end."""
+    x = (np.arange(nx) + 0.5) * L / nx
+    h0 = np.where(x < L / 2, hl, hr)[:, None] * np.ones((1, 3))
+    _, snaps, _ = shallow_water_2d(h0, L, 3 * L / nx, t_end, save_times=[t_end])
+    return x, snaps[-1][:, 1]
+
+
+def stoker_exact(x, t, hl=2.0, hr=1.0, x0=5.0):
+    """Exact solution of the wet-bed dam break (Stoker 1957): a rarefaction
+    moving left, a constant middle state h_m, and a bore (shock) moving right.
+    h_m solves the Rankine-Hugoniot/Riemann-invariant condition below."""
+    from scipy.optimize import brentq
+    cl, cr = np.sqrt(G * hl), np.sqrt(G * hr)
+
+    def f(hm):
+        cm = np.sqrt(G * hm)
+        um = 2.0 * (cl - cm)                                     # left rarefaction
+        # bore into still water: u_m = (h_m - h_r) * sqrt(g (h_m + h_r) / (2 h_m h_r))
+        return um - (hm - hr) * np.sqrt(0.5 * G * (hm + hr) / (hm * hr))
+
+    hm = brentq(f, hr, hl)
+    cm = np.sqrt(G * hm)
+    um = 2.0 * (cl - cm)
+    s_shock = hm * um / (hm - hr)                                # mass jump condition
+    xi = (x - x0) / t
+    h = np.where(xi <= -cl, hl,
+        np.where(xi <= um - cm, (2.0 * cl - xi) ** 2 / (9.0 * G),
+        np.where(xi <= s_shock, hm, hr)))
+    return h, hm, s_shock

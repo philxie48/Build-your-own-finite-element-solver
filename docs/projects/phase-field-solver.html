@@ -11,7 +11,7 @@
   .results td, .results th { font-size: .88rem; }
   .results td.num { font-family: var(--mono); font-size: .82rem; white-space: nowrap; }
   .pass { color: #2e9a4f; font-weight: 700; }
-  .gif { width: 384px; max-width: 100%; image-rendering: pixelated; }
+  .gif { width: 512px; max-width: 100%; }
   .file-table td:first-child { white-space: nowrap; }
   .cmp td.num { font-family: var(--mono); font-size: .85rem; }
 </style>
@@ -43,7 +43,9 @@
 
   <h2 id="plan">1. What we build</h2>
   <p>The physics (order parameters, diffuse interfaces, conserved vs non-conserved gradient flows) is on the
-    <a href="../levels/mesoscale.html">mesoscale level page</a>. There, a small explicit finite-difference demo runs in the browser. Here we build the
+    <a href="../methods/phase-field.html">phase-field method page</a>; phase field is a modelling framework, and spinodal
+    decomposition of an alloy is one of its microstructure (<a href="../levels/mesoscale.html">mesoscale</a>) applications. A small
+    explicit finite-difference demo runs on the <a href="../levels/mesoscale.html#ch-demo">mesoscale page</a>. Here we build the
     production-style solver: <a href="../methods/advanced-discretisation.html#spectral">Fourier-spectral</a> in space,
     <a href="../methods/time-integration.html#imex">implicit–explicit (IMEX)</a> in time.</p>
   <div class="flow">
@@ -141,7 +143,7 @@
 
   <h2 id="results">7. Results: spinodal decomposition and coarsening</h2>
   <figure>
-    <img class="gif" src="../assets/img/projects/pf_spinodal.gif" alt="Animation of spinodal decomposition and coarsening from t = 6 to t = 10000" style="display:block;margin:0 auto">
+    <img class="gif" src="../assets/img/projects/pf_spinodal.webp" alt="Animation of spinodal decomposition and coarsening from t = 6 to t = 10000" style="display:block;margin:0 auto">
     <figcaption>Spinodal decomposition at $\bar c=0$ on a 256 × 256 grid, $t = 6 \ldots 10^4$ (log-spaced frames). Noise of
       amplitude 0.05 grows into an interconnected pattern with wavelength $\approx 2\pi\sqrt2$, which then coarsens.</figcaption>
   </figure>

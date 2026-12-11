@@ -7,7 +7,7 @@ Outputs (docs/assets/img/projects/)
   md_drift_dt.png   energy error versus time step (slope 2 = velocity-Verlet)
   md_rdf.png        snapshots and g(r) of a gas, a liquid and a crystal
   md_msd.png        mean-squared displacement and diffusion coefficient of the liquid
-  md_melting.gif    a 2D crystal heated by a Langevin thermostat until it melts
+  md_melting.webp   a 2D crystal heated by a Langevin thermostat until it melts
 """
 
 import os
@@ -21,6 +21,7 @@ import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation, PillowWriter
 
 from . import md
+from .anim import WebPWriter, ANIM_DPI
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IMG = os.path.join(ROOT, "docs", "assets", "img", "projects")
@@ -245,7 +246,7 @@ def melting_gif(nframes=36):
     def colour(p):                                   # orientation in [-30, 30) deg -> [0, 1)
         return (np.angle(p) / (2 * np.pi) + 0.25) % 1.0
 
-    fig = plt.figure(figsize=(7.6, 3.6), dpi=70)
+    fig = plt.figure(figsize=(7.6, 3.6), dpi=110)
     ax = fig.add_axes([0.01, 0.04, 0.5, 0.86])
     ax2 = fig.add_axes([0.62, 0.17, 0.35, 0.68])
     sc = draw_atoms(ax, r["x"][0], s.box, color=colour(psi[0]), cmap="twilight", vmin=0, vmax=1)
@@ -264,9 +265,9 @@ def melting_gif(nframes=36):
 
     frames = list(range(len(r["t"]))) + [len(r["t"]) - 1] * 6     # pause on the last frame
     anim = FuncAnimation(fig, frame, frames=frames, blit=False)
-    anim.save(out("md_melting.gif"), writer=PillowWriter(fps=8))
+    anim.save(out("md_melting.webp"), writer=WebPWriter(fps=8), dpi=110)
     plt.close(fig)
-    print(f"  wrote md_melting.gif ({os.path.getsize(out('md_melting.gif')) / 1024:.0f} kB)")
+    print(f"  wrote md_melting.webp ({os.path.getsize(out('md_melting.webp')) / 1024:.0f} kB)")
 
 
 def main():

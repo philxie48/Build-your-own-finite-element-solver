@@ -11,7 +11,7 @@
   .results td, .results th { font-size: .88rem; }
   .results td.num { font-family: var(--mono); font-size: .82rem; white-space: nowrap; }
   .pass { color: #2e9a4f; font-weight: 700; }
-  .gif { max-width: 640px; width: 100%; }
+  .gif { max-width: 800px; width: 100%; }
   .file-table td:first-child { white-space: nowrap; }
 </style>
 </head>
@@ -184,7 +184,7 @@ def pair_forces(x, box, pot, i, j):
     thermal. The code therefore uses $N_f=2N$ for Langevin and $N_f=2N-2$ for NVE and Berendsen. If you get $N_f$ wrong, the
     temperature will be off by $1/N$.</p>
   <figure>
-    <img class="gif" src="../assets/img/projects/md_melting.gif" alt="Animation of a 400-atom triangular crystal heated by a Langevin thermostat until it melts" style="display:block;margin:0 auto">
+    <img class="gif" src="../assets/img/projects/md_melting.webp" alt="Animation of a 400-atom triangular crystal heated by a Langevin thermostat until it melts" style="display:block;margin:0 auto">
     <figcaption>A 400-atom crystal ($\rho=0.85$) heated with the Langevin thermostat from $T=0.3$ to $1.4$ over 40 000 steps. Each atom
       is coloured by its local lattice orientation, $\arg\psi_6/6$ with $\psi_6 = \langle e^{6i\theta}\rangle_{\text{neighbours}}$.
       The crystal is one colour. As it melts the colours break into small patches and the global order

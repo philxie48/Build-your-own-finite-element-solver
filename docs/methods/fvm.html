@@ -34,6 +34,7 @@
     <li><a href="#bc">Boundary faces</a></li>
     <li><a href="#advection">Advection: upwind, Péclet, CFL</a></li>
     <li><a href="#beyond">Unstructured FVM &amp; Riemann solvers</a></li>
+    <li><a href="#dambreak">A 2-D result: dam break</a></li>
     <li><a href="#verify">Verify &amp; source code</a></li>
     <li><a href="#references">References</a></li>
   </ol></div>
@@ -184,7 +185,7 @@
   </div>
 
   <figure>
-    <img src="../assets/img/solvers/fvm_advection.gif" alt="Animated advection of a pulse by upwind and Lax-Wendroff finite volume schemes" style="max-width:720px;width:100%">
+    <img src="../assets/img/solvers/fvm_advection.webp" alt="Animated advection of a pulse by upwind and Lax-Wendroff finite volume schemes" style="max-width:720px;width:100%">
     <figcaption>Output of the reference solver: the same three schemes on a square pulse. Upwind smears the edges,
       central/FTCS oscillates and blows up, Lax–Wendroff stays sharper but shows dispersive wiggles. The mass printed in
       each panel stays constant.</figcaption>
@@ -209,18 +210,67 @@
         without oscillations.</p></div>
   </div>
 
-  <h2 id="verify">8. Verify &amp; source code</h2>
+  <h2 id="dambreak">8. A 2-D result: a dam break in a closed basin</h2>
+  <p>Everything above comes together in one problem that finite differences handle badly and finite volumes handle
+    naturally: water released from a raised column. The <b>shallow-water equations</b> are three conservation laws, for
+    the depth $h$ and the momenta $hu$, $hv$:</p>
+  $$\frac{\partial}{\partial t}\begin{pmatrix}h\\ hu\\ hv\end{pmatrix}
+   +\frac{\partial}{\partial x}\begin{pmatrix}hu\\ hu^2+\tfrac12 gh^2\\ huv\end{pmatrix}
+   +\frac{\partial}{\partial y}\begin{pmatrix}hv\\ huv\\ hv^2+\tfrac12 gh^2\end{pmatrix}=\mathbf 0 .$$
+  <p>They are non-linear: the edge of the collapsing column steepens into a <b>bore</b>, a moving jump in depth (the
+    shallow-water shock). At a jump $\partial h/\partial x$ does not exist, so a scheme built on derivatives has nothing
+    to approximate, but the cell balance "change of water in a cell = water through its faces" still holds. The
+    solver uses the tools of section 7, cell by cell and face by face:</p>
+  <ol>
+    <li><b>Reconstruct:</b> a linear profile in each cell, with the slope limited by <i>minmod</i> so that no new
+      peaks appear (MUSCL <a class="cite" href="#ref-8">[8]</a>). This gives a left and a right state at every face.</li>
+    <li><b>Riemann solver:</b> the two states form a small dam break of their own; the HLL approximate Riemann solver
+      <a class="cite" href="#ref-7">[7]</a> turns them into one face flux.</li>
+    <li><b>Update:</b> each cell gains what flows in and loses what flows out; two-stage Runge–Kutta in time, with
+      $\Delta t$ from the CFL condition using the fastest wave $|u|+\sqrt{gh}$. Walls are mirror ghost cells, so they
+      carry no water.</li>
+  </ol>
+  <figure>
+    <img src="../assets/img/solvers/fvm_dam_break.webp" alt="Animated 3D water surface: a raised column of water collapses, a circular bore runs out, reflects off the basin walls and interferes" style="max-width:860px;width:100%" loading="lazy">
+    <figcaption>Output of the reference solver (200 × 200 cells, 10 m × 10 m basin, still water 1 m deep, a column
+      2.6 m high and 2.8 m across released at t = 0). Left: depth seen from above, shaded as if lit from the top left so that every wave front shows. The ring-shaped
+      bore runs out, reflects off the walls and the reflections cross. Right: the depth along the dashed line. The total volume printed under it does not change:
+      every face flux leaves one cell and enters its neighbour (relative drift about 10<sup>−16</sup>).</figcaption>
+  </figure>
+  <p><b>Is it right?</b> A movie cannot tell you that. The 1-D version of the same problem has an exact solution
+    (Stoker <a class="cite" href="#ref-9">[9]</a>): a rarefaction wave running back into the deep water, a flat middle
+    state of depth $h_m$, and a bore running into the shallow water. The solver is checked against it:</p>
+  <figure>
+    <img src="../assets/img/solvers/fvm_dam_break_check.png" alt="Left: 1D dam break depth profile, FVM with 50 and 200 cells against the exact solution. Right: error versus number of cells on log-log axes with slope about -1" style="max-width:860px;width:100%" loading="lazy">
+    <figcaption>Left: depth at t = 0.6 s for a dam between 2 m and 1 m of water. The bore stays sharp (2–3 cells)
+      with no wiggles, which is what the limiter is for; the middle depth matches $h_m = 1.4538$ m to four digits on
+      800 cells. Right: the mean error falls like $1/N$. That is first order, although the scheme is second order for
+      smooth flows: near a jump every scheme is limited to first order, because the jump itself is smeared over a
+      fixed number of cells.</figcaption>
+  </figure>
+  <div class="callout warn"><b>Why not just use finite differences?</b> Discretise the same equations in
+    non-conservative form (for example $\partial_t u + u\,\partial_x u + g\,\partial_x h = 0$) and the scheme still
+    converges in smooth regions, but the bore moves at the <i>wrong speed</i>: the speed of a jump is fixed by the
+    conservation law across it (the Rankine–Hugoniot condition), and only a conservative scheme is guaranteed to
+    respect it (Lax–Wendroff theorem <a class="cite" href="#ref-4">[4]</a>). This is why compressible-flow, flood
+    and shallow-water codes are finite-volume codes <a class="cite" href="#ref-10">[10]</a>.</div>
+
+  <h2 id="verify">9. Verify &amp; source code</h2>
   <p>The reference solver assembles the cell-centred system for the benchmark (with the half-cell Dirichlet faces),
     solves it and checks: second-order convergence of the error at cell centres, symmetry of the matrix, and the
-    global balance $\sum_{\text{boundary}}F_b=\int_\Omega f\,dV$.</p>
+    global balance $\sum_{\text{boundary}}F_b=\int_\Omega f\,dV$. The shallow-water solver is checked against Stoker's
+    exact dam break (rate of convergence and middle depth), for exact volume conservation and symmetry in 2-D, and for
+    a lake at rest staying at rest.</p>
   <ul>
-    <li>Solver: <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/fvm.py"><code>solvers/fvm.py</code></a></li>
-    <li>Tests: <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/tests/test_solvers.py"><code>tests/test_solvers.py</code></a></li>
+    <li>Solver: <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/fvm.py"><code>solvers/fvm.py</code></a> (Poisson, 1-D advection, 2-D shallow water)</li>
+    <li>Tests: <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/tests/test_solvers.py"><code>tests/test_solvers.py</code></a>,
+      <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/tests/test_shallow_water.py"><code>tests/test_shallow_water.py</code></a></li>
     <li>Runner: <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/run_all.py"><code>solvers/run_all.py</code></a></li>
   </ul>
   <pre><code>pip install -r requirements.txt
 python -m solvers.run_all
-python -m tests.test_solvers</code></pre>
+python -m tests.test_solvers
+python -m tests.test_shallow_water</code></pre>
   <p>Side-by-side results with FDM and FEM: <a href="../projects/three-discretisations.html">Compare</a>.</p>
 
   <h2 id="references">References and further reading</h2>
@@ -241,6 +291,18 @@ python -m tests.test_solvers</code></pre>
     <li id="ref-6">Rhie, C. M. &amp; Chow, W. L. (1983). Numerical study of the turbulent flow past an airfoil with trailing edge separation. <i>AIAA Journal</i> 21, 1525–1532.
       <a href="https://doi.org/10.2514/3.8284">doi:10.2514/3.8284</a>
       <span class="why">Rhie–Chow interpolation for collocated pressure–velocity coupling.</span></li>
+    <li id="ref-7">Harten, A., Lax, P. D. &amp; van Leer, B. (1983). On upstream differencing and Godunov-type schemes for hyperbolic conservation laws. <i>SIAM Review</i> 25, 35–61.
+      <a href="https://doi.org/10.1137/1025002">doi:10.1137/1025002</a>
+      <span class="why">The HLL approximate Riemann solver used for the face fluxes of the dam break.</span></li>
+    <li id="ref-8">van Leer, B. (1979). Towards the ultimate conservative difference scheme. V. A second-order sequel to Godunov's method. <i>Journal of Computational Physics</i> 32, 101–136.
+      <a href="https://doi.org/10.1016/0021-9991(79)90145-1">doi:10.1016/0021-9991(79)90145-1</a>
+      <span class="why">MUSCL: limited linear reconstruction in each cell.</span></li>
+    <li id="ref-9">Stoker, J. J. (1957). <i>Water Waves: The Mathematical Theory with Applications</i>. Interscience (Wiley Classics reprint 1992).
+      <a href="https://doi.org/10.1002/9781118033159">doi:10.1002/9781118033159</a>
+      <span class="why">Exact solution of the dam break over a wet bed, used to verify the solver.</span></li>
+    <li id="ref-10">Toro, E. F. &amp; García-Navarro, P. (2007). Godunov-type methods for free-surface shallow flows: a review. <i>Journal of Hydraulic Research</i> 45(6), 736–751.
+      <a href="https://doi.org/10.1080/00221686.2007.9521812">doi:10.1080/00221686.2007.9521812</a>
+      <span class="why">Finite-volume shallow-water solvers in practice: Riemann solvers, wet/dry fronts, source terms.</span></li>
   </ol>
   <div id="site-pager"></div>
 </main>

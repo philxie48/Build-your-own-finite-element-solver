@@ -80,8 +80,8 @@
     <div class="lvl" style="background:var(--c-elec)">Electronic<small>DFT</small></div>
     <div class="pass"><b>→</b>energies, forces, elastic constants → fit interatomic potentials</div>
     <div class="lvl" style="background:var(--c-atom)">Atomistic<small>MD / MC</small></div>
-    <div class="pass"><b>→</b>diffusion coefficients, interface energies, mobilities</div>
-    <div class="lvl" style="background:var(--c-meso)">Mesoscale<small>phase-field</small></div>
+    <div class="pass"><b>→</b>diffusion coefficients, interface energies, boundary and dislocation mobilities</div>
+    <div class="lvl" style="background:var(--c-meso)">Mesoscale<small>microstructure</small></div>
     <div class="pass"><b>→</b>microstructure, effective (homogenised) properties</div>
     <div class="lvl" style="background:var(--c-cont)">Continuum<small>FEM / FVM / FDM</small></div>
   </div>
@@ -98,7 +98,7 @@
       <p class="meta">Live demo: Lennard-Jones gas → liquid → crystal</p></a>
     <a class="card" href="levels/mesoscale.html"><span class="band" style="background:var(--c-meso)"></span>
       <span class="tag meso">µm · s</span><h3>Mesoscale</h3>
-      <p>Microstructure: grains, phases, cracks as continuous fields. Phase-field models.</p>
+      <p>Microstructure: grains, phases, dislocation structures. Phase-field, Potts and dislocation-dynamics models.</p>
       <p class="meta">Live demo: spinodal decomposition &amp; grain growth</p></a>
     <a class="card" href="levels/continuum.html"><span class="band" style="background:var(--c-cont)"></span>
       <span class="tag cont">mm–m · s–h</span><h3>Continuum</h3>
@@ -188,11 +188,11 @@
       unknowns: "lattice occupation states",
       method: "stochastic event selection with rates ∝ exp(−Eₐ/kT)",
       size: "reaches seconds by skipping vibrations" },
-    { id: "meso", name: "Mesoscale — phase-field", x: [-8, -3.5], y: [-9, 3.6], color: "#2e9a4f", href: "levels/mesoscale.html",
-      eq: "Allen–Cahn / Cahn–Hilliard (gradient flows of free energy)",
-      unknowns: "order parameters φ(r,t): phase, grain, damage",
-      method: "FDM / spectral / FEM in space + time stepping",
-      size: "grains, precipitates, cracks: µm, seconds–hours" },
+    { id: "meso", name: "Mesoscale — microstructure", x: [-8, -3.5], y: [-9, 3.6], color: "#2e9a4f", href: "levels/mesoscale.html",
+      eq: "microstructure evolution: phase-field gradient flows (Allen–Cahn / Cahn–Hilliard), Potts / cellular automata, dislocation dynamics, crystal plasticity",
+      unknowns: "order-parameter fields, grain labels, dislocation lines, slip per grain",
+      method: "FDM / FFT spectral / FEM for the field models; lattice Monte Carlo; ODEs for dislocation segments",
+      size: "grains, phases, precipitates, dislocation structures: ≈0.1 µm–mm, µs–hours" },
     { id: "cont", name: "Continuum — FEM / FVM / FDM", x: [-6, 0.8], y: [-6, 3.8], color: "#d9822b", href: "levels/continuum.html",
       eq: "conservation laws: ∇·σ = 0, ρc ∂T/∂t = ∇·(k∇T), Navier–Stokes, Maxwell",
       unknowns: "displacement, temperature, velocity, potential fields",
