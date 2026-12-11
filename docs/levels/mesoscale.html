@@ -66,16 +66,16 @@
   <h2 id="families">2. Model families used here</h2>
   <p>No single model covers the microstructure. Each family below is a different <em>description</em> of the physics; each is then solved
     with whatever numerical method suits it. Phase field is the most general for evolving interfaces, but it is one family among several
-    — and it is used at other scales too (see the <a href="../methods/phase-field.html">phase-field method page</a>).</p>
+    — and it is used at other scales too (see the <a href="../physics/phase-field.html">phase-field page (Physics section)</a>).</p>
   <div class="tbl-wrap"><table>
     <tr><th>Family</th><th>What it represents</th><th>Typical questions</th><th>Solved with</th></tr>
-    <tr><td><a href="../methods/phase-field.html"><b>Phase field</b></a></td><td>order-parameter fields, a free-energy functional, gradient-flow dynamics; interfaces are diffuse</td>
+    <tr><td><a href="../physics/phase-field.html"><b>Phase field</b></a></td><td>order-parameter fields, a free-energy functional, gradient-flow dynamics; interfaces are diffuse</td>
       <td>solidification, precipitation, spinodal decomposition, grain growth, domain patterns</td><td>FDM, FFT spectral, FEM (sections 3–5)</td></tr>
     <tr><td><a href="../methods/sampling-dynamics.html#potts"><b>Potts / cellular automata</b></a></td><td>a lattice of grain or phase labels updated by Monte Carlo or local rules</td>
       <td>grain growth, recrystallisation, solidification grain structure in castings and welds</td><td>lattice Monte Carlo, CA rules (section 6)</td></tr>
-    <tr><td><b>Discrete dislocation dynamics</b> <a class="cite" href="#ref-11">[11]</a></td><td>dislocation lines as connected segments moving in an elastic crystal</td>
+    <tr><td><a href="../physics/solid-mechanics.html#plasticity-microstructure"><b>Discrete dislocation dynamics</b></a> <a class="cite" href="#ref-11">[11]</a></td><td>dislocation lines as connected segments moving in an elastic crystal</td>
       <td>work hardening, size effects in micro-pillars, dislocation patterning</td><td>segment-velocity ODEs + elastic interactions (analytic, FFT or FEM)</td></tr>
-    <tr><td><b>Crystal plasticity</b> <a class="cite" href="#ref-12">[12]</a></td><td>continuum slip on the crystallographic slip systems of each grain</td>
+    <tr><td><a href="../physics/solid-mechanics.html#plasticity-microstructure"><b>Crystal plasticity</b></a> <a class="cite" href="#ref-12">[12]</a></td><td>continuum slip on the crystallographic slip systems of each grain</td>
       <td>grain-scale stresses, texture evolution, polycrystal RVEs</td><td>FEM (CPFEM) or FFT spectral solvers</td></tr>
     <tr><td><a href="../methods/sampling-dynamics.html#kmc"><b>Kinetic Monte Carlo</b></a> <a class="cite" href="#ref-13">[13]</a></td><td>rare events (vacancy hops, attachment, reactions) with Arrhenius rates</td>
       <td>diffusion-controlled precipitation, irradiation damage, thin-film growth</td><td>stochastic event selection (residence-time algorithm)</td></tr>
@@ -90,7 +90,7 @@
   <!-- ===================================================================== -->
   <h2 id="fields">3. Phase field: order parameters and diffuse interfaces</h2>
   <p>Phase field is the most widely used family for evolving phases and grains; the full framework — variants, sharp-interface limit,
-    dendrites, phase-field crystal and live solvers — is on the <a href="../methods/phase-field.html">phase-field method page</a>. The
+    dendrites, phase-field crystal and live solvers — is on the <a href="../physics/phase-field.html">phase-field page (Physics section)</a>. The
     essentials: an <b>order parameter</b> $\phi(\mathbf r, t)$ is a continuous field that labels “which phase is here”: e.g. $\phi = -1$ in the
     liquid and $+1$ in the solid, or the local composition $c$ of an alloy, or the damage $d$ of a cracking solid. Instead of a
     sharp boundary, the field changes smoothly across an interface of finite width $\ell$. This is the key trick: the
@@ -172,7 +172,7 @@
   <p>Because $\sum_{ij}\nabla_h^2\mu_{ij} = 0$ exactly on a periodic grid, the total concentration is conserved to round-off.
     The price of the explicit scheme is a tiny time step: stability needs roughly $\Delta t \lesssim h^4/(32\,M\kappa)$ — halve
     $h$ and the step shrinks 16×. That is why production codes use semi-implicit spectral schemes (section 8; a live semi-implicit
-    spectral solver runs on the <a href="../methods/phase-field.html#allen-cahn-cahn-hilliard">phase-field method page</a>).</p>
+    spectral solver runs on the <a href="../physics/phase-field.html#allen-cahn-cahn-hilliard">phase-field page (Physics section)</a>).</p>
 
   <!-- ===================================================================== -->
   <h2 id="grains">6. Live: grain growth in a polycrystal</h2>
@@ -212,7 +212,7 @@
     $\ell_0$ with a damage field $d\in[0,1]$ and minimises elastic plus regularised crack energy<a class="cite" href="#ref-8">[8]</a>,
     with a history field and a staggered solver<a class="cite" href="#ref-9">[9]</a>. It borrows the diffuse-interface idea from this page,
     but it is mostly a <a href="continuum.html">continuum</a> model solved with FEM on engineering parts. The model is summarised on the
-    <a href="../methods/phase-field.html#fracture">phase-field method page</a> and built and verified in the
+    <a href="../physics/phase-field.html#fracture">phase-field page (Physics section)</a> and built and verified in the
     <a href="../projects/coupled-fracture.html">coupled fracture project</a>.</p>
 
   <!-- ===================================================================== -->

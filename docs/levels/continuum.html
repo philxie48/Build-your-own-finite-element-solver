@@ -7,11 +7,11 @@
 <title>Continuum mechanics and field problems — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
 <style>
-  .eq-grid { grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); }
-  @media (max-width: 520px) { .eq-grid { grid-template-columns: 1fr; } }
-  .eq-card h3 { margin-bottom: .2em; padding-right: 80px; }
-  .eq-card .type { position: absolute; right: 14px; top: 14px; }
-  .eq-card .katex-display { margin: .5em 0; overflow-x: auto; overflow-y: hidden; }
+  .tbl-wrap { overflow-x: auto; }
+  table.eqtab td { vertical-align: middle; }
+  table.eqtab td:nth-child(2) { min-width: 300px; }
+  table.eqtab td:last-child { white-space: nowrap; }
+  .eqw { font-size: .84rem; color: var(--ink-soft); }
   #bc-svg { width: 100%; height: auto; display: block; }
   #heat-canvas { touch-action: none; cursor: crosshair; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -67,42 +67,37 @@
 
   <!-- ===================================================================== -->
   <h2 id="equations">2. The big equations</h2>
-  <div class="grid eq-grid">
-    <div class="card eq-card"><span class="band" style="background:var(--c-cont)"></span><span class="tag ghost type">elliptic</span>
-      <h3>Linear elasticity</h3>
-      $$\begin{gathered}\nabla\cdot\boldsymbol\sigma + \mathbf b = \mathbf 0,\qquad \boldsymbol\sigma = \mathbf C:\boldsymbol\varepsilon,\\
-        \boldsymbol\varepsilon = \tfrac12\big(\nabla\mathbf u + \nabla\mathbf u^{\mathsf T}\big)\end{gathered}$$
-      <p><b>In words:</b> forces on every tiny cube balance; stress is proportional to strain (Hooke); strain is the symmetric
-        gradient of displacement. Unknown: displacement $\mathbf u$. Gives deflections, stresses, stress concentrations.</p></div>
-    <div class="card eq-card"><span class="band" style="background:var(--c-cont)"></span><span class="tag ghost type">parabolic</span>
-      <h3>Heat conduction</h3>
-      $$\rho c_p\,\frac{\partial T}{\partial t} = \nabla\cdot\big(k\,\nabla T\big) + q$$
-      <p><b>In words:</b> the rate at which a volume heats up equals the net heat conducted in (Fourier: flux
-        $\mathbf q = -k\nabla T$, from hot to cold) plus heat generated inside (e.g. Joule heating). Unknown: temperature $T$.</p></div>
-    <div class="card eq-card"><span class="band" style="background:var(--c-cont)"></span><span class="tag ghost type">mixed</span>
-      <h3>Navier–Stokes (incompressible)</h3>
-      $$\begin{gathered}\rho\Big(\frac{\partial\mathbf v}{\partial t} + \mathbf v\cdot\nabla\mathbf v\Big) = -\nabla p + \mu\nabla^2\mathbf v + \mathbf f,\\
-        \nabla\cdot\mathbf v = 0\end{gathered}$$
-      <p><b>In words:</b> Newton's second law for a fluid parcel (inertia = pressure push + viscous friction + body force) and
-        conservation of mass. The nonlinear convection term $\mathbf v\cdot\nabla\mathbf v$ causes turbulence. Unknowns: $\mathbf v$, $p$.</p></div>
-    <div class="card eq-card"><span class="band" style="background:var(--c-cont)"></span><span class="tag ghost type">elliptic</span>
-      <h3>Electrostatics &amp; current conduction</h3>
-      $$\begin{gathered}\nabla\cdot\big(\sigma_e\nabla V\big) = 0,\\ \mathbf j = -\sigma_e\nabla V,\qquad q_{\text{Joule}} = \sigma_e|\nabla V|^2\end{gathered}$$
-      <p><b>In words:</b> charge is conserved, so current flowing into any volume flows out (Ohm's law closes it). Unknown: potential
-        $V$. Couples to heat through Joule heating — the basis of electro-thermal analysis of power electronics.</p></div>
-    <div class="card eq-card"><span class="band" style="background:var(--c-cont)"></span><span class="tag ghost type">parabolic</span>
-      <h3>Diffusion (Fick)</h3>
-      $$\frac{\partial c}{\partial t} = \nabla\cdot\big(D\,\nabla c\big),\qquad \mathbf J = -D\,\nabla c$$
-      <p><b>In words:</b> species flow down their concentration gradient. Mathematically identical to heat conduction — the same
-        solver handles both. The diffusivity $D$ typically comes from <a href="atomistic.html">MD or KMC</a>.</p></div>
-    <div class="card eq-card"><span class="band" style="background:var(--c-cont)"></span><span class="tag ghost type">hyperbolic</span>
-      <h3>Waves (elastodynamics, acoustics)</h3>
-      $$\begin{gathered}\rho\,\frac{\partial^2\mathbf u}{\partial t^2} = \nabla\cdot\boldsymbol\sigma,\\
-        \text{in 1D:}\quad \frac{\partial^2 u}{\partial t^2} = c^2\,\frac{\partial^2 u}{\partial x^2}\end{gathered}$$
-      <p><b>In words:</b> elasticity with inertia. Disturbances travel at a finite speed ($c = \sqrt{E/\rho}$ for longitudinal waves
-        in a thin bar; bulk solids carry faster P-waves and slower S-waves) and are reflected at boundaries. Impact, vibration, ultrasound.</p></div>
-  </div>
-
+  <p>Each equation below is a balance law closed by a constitutive law. The table is a summary for this level; derivations,
+    material data, boundary conditions, couplings and live demos are on the field's page in the
+    <a href="../physics/index.html">Physics</a> section (the right-hand column).</p>
+  <div class="tbl-wrap"><table class="eqtab">
+    <tr><th>Field</th><th>Equation (balance + material law)</th><th>Type</th><th>Unknown</th><th>Physics page</th></tr>
+    <tr><td><b>Linear elasticity</b><br><span class="eqw">forces balance; Hooke's law; strain from displacement</span></td>
+      <td>$\nabla\cdot\boldsymbol\sigma + \mathbf b = \mathbf 0,\ \ \boldsymbol\sigma = \mathbf C:\boldsymbol\varepsilon,\ \ \boldsymbol\varepsilon = \tfrac12(\nabla\mathbf u + \nabla\mathbf u^{\mathsf T})$</td>
+      <td>elliptic</td><td>$\mathbf u$</td><td><a href="../physics/solid-mechanics.html">Solid mechanics →</a></td></tr>
+    <tr><td><b>Heat conduction</b><br><span class="eqw">energy balance; Fourier $\mathbf q = -k\nabla T$</span></td>
+      <td>$\rho c_p\,\partial_t T = \nabla\cdot(k\nabla T) + q$</td>
+      <td>parabolic</td><td>$T$</td><td><a href="../physics/heat.html">Heat →</a></td></tr>
+    <tr><td><b>Navier–Stokes (incompressible)</b><br><span class="eqw">momentum + mass; Newtonian viscosity</span></td>
+      <td>$\rho(\partial_t\mathbf v + \mathbf v\cdot\nabla\mathbf v) = -\nabla p + \mu\nabla^2\mathbf v + \mathbf f,\ \ \nabla\cdot\mathbf v = 0$</td>
+      <td>mixed</td><td>$\mathbf v, p$</td><td><a href="../physics/fluid-flow.html">Fluid flow →</a></td></tr>
+    <tr><td><b>Diffusion (Fick)</b><br><span class="eqw">species balance; $\mathbf J = -D\nabla c$</span></td>
+      <td>$\partial_t c = \nabla\cdot(D\nabla c)$</td>
+      <td>parabolic</td><td>$c$</td><td><a href="../physics/mass-transport.html">Mass transport →</a></td></tr>
+    <tr><td><b>Current conduction</b><br><span class="eqw">charge balance; Ohm $\mathbf j = -\sigma_e\nabla V$</span></td>
+      <td>$\nabla\cdot(\sigma_e\nabla V) = 0,\ \ q_\text{Joule} = \sigma_e|\nabla V|^2$</td>
+      <td>elliptic</td><td>$V$</td><td><a href="../physics/electricity.html">Electricity →</a></td></tr>
+    <tr><td><b>Magnetostatics / eddy currents</b><br><span class="eqw">Ampère + Faraday; $\mathbf B = \mu\mathbf H$, Ohm</span></td>
+      <td>$\nabla\times(\mu^{-1}\nabla\times\mathbf A) + \sigma_e\,\partial_t\mathbf A = \mathbf j_s$</td>
+      <td>elliptic / parabolic</td><td>$\mathbf A$</td><td><a href="../physics/magnetism.html">Magnetism →</a></td></tr>
+    <tr><td><b>Waves (elastodynamics, acoustics)</b><br><span class="eqw">elasticity with inertia; finite wave speed</span></td>
+      <td>$\rho\,\partial_t^2\mathbf u = \nabla\cdot\boldsymbol\sigma$; in 1D $u_{tt} = c^2u_{xx}$, $c = \sqrt{E/\rho}$ (thin bar)</td>
+      <td>hyperbolic</td><td>$\mathbf u$</td><td><a href="../physics/solid-mechanics.html#waves">Solid mechanics: waves →</a></td></tr>
+  </table></div>
+  <p>Two patterns are worth noticing. Heat conduction and Fickian diffusion are <em>the same equation</em> with different
+    symbols, so one solver handles both; the diffusivity $D$ typically comes from <a href="atomistic.html">MD or KMC</a>. And
+    current conduction feeds heat through Joule heating — the basis of electro-thermal analysis of power electronics. Which field
+    influences which, and how strongly, is mapped in the <a href="../physics/index.html#coupling">coupling matrix</a>.</p>
   <!-- ===================================================================== -->
   <h2 id="classes">3. Elliptic, parabolic, hyperbolic — and why solvers care</h2>
   <p>For a second-order PDE $A\,u_{xx} + 2B\,u_{xy} + C\,u_{yy} + \dots = 0$ the sign of $B^2 - AC$ classifies the equation (with

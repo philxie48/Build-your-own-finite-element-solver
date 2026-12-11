@@ -56,7 +56,7 @@
     kN/mm² = GPa: $E=210$, $\nu=0.3$, $G_c=2.7\times10^{-3}$ kN/mm (steel-like, the classic benchmark values) and a
     length scale $\ell=0.016$ mm. A crack starts at the notch tip and runs horizontally to the right edge. Plane strain,
     P1 triangles, gradients $\nabla N=J^{-T}\nabla_\xi N$ from <code>solvers/fem.py</code>.</p>
-  <p>The model is introduced on the <a href="../methods/phase-field.html#fracture">phase-field method page</a> (phase-field fracture is one member of the phase-field family); here it is built and verified.</p>
+  <p>The model is introduced on the <a href="../physics/phase-field.html#fracture">phase-field page</a> (phase-field fracture is one member of the phase-field family); here it is built and verified.</p>
 
   <h2 id="steps">2. Build steps at a glance</h2>
   <ol class="steps">
@@ -308,7 +308,7 @@ python -m tests.test_fracture                # ~5 s: the four checks</code></pre
       crack blocks the current). Plot the voltage between the grips during cracking.</li>
   </ol>
 
-  <div class="callout"><b>Related pages.</b> <a href="../methods/phase-field.html#fracture">Phase-field method: fracture</a> ·
+  <div class="callout"><b>Related pages.</b> <a href="../physics/phase-field.html#fracture">Phase field: fracture</a> ·
     <a href="../modelling/coupling.html">Coupling decisions</a> ·
     <a href="../methods/multiscale-coupling.html#staggered">Staggered (partitioned) coupling</a> ·
     <a href="../methods/solving-methods.html">Nonlinear solvers &amp; coupling</a> ·

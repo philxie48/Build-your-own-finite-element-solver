@@ -1,7 +1,7 @@
 /* The methods catalogue: one source for methods/index.html and map.html.
    levels: which simulation levels use the method — elec, atom, meso, cont.
    use:    per level, "core" (standard choice) or "some" (used in some codes / niche).
-   href:   relative to docs/ (may include #anchor); omit for planned pages.                               */
+   href:   relative to docs/ (may include #anchor).                               */
 window.CATALOGUE = [
   {
     id: "fields", title: "Discretising fields", sub: "Turning a PDE in space into a finite set of unknowns",
@@ -39,6 +39,8 @@ window.CATALOGUE = [
         blurb: "Pick rare events by their rates; reaches seconds by skipping vibrations." },
       { name: "Langevin, Brownian & DPD", href: "methods/sampling-dynamics.html#langevin", use: { atom: "some", meso: "core" },
         blurb: "Coarse-grained particles with friction and noise; polymers, colloids, soft matter." },
+      { name: "Potts / cellular automata", href: "methods/sampling-dynamics.html#potts", use: { meso: "core" },
+        blurb: "Lattice rules for grain growth, recrystallisation and solidification." },
     ],
   },
   {
@@ -54,19 +56,6 @@ window.CATALOGUE = [
         blurb: "Parametrised minimal-basis Hamiltonians; thousands of atoms." },
       { name: "SCF mixing (Pulay, Broyden, Kerker)", href: "methods/electronic-methods.html#scf", use: { elec: "core" },
         blurb: "Making the self-consistent loop converge without charge sloshing." },
-    ],
-  },
-  {
-    id: "models", title: "Model families", sub: "Formulations of the physics that are not tied to one scale or one algorithm — solved with the numerical methods in the other groups",
-    items: [
-      { name: "Phase-field method", href: "methods/phase-field.html", use: { meso: "core", cont: "core", atom: "some" },
-        blurb: "Diffuse interfaces: an order parameter, a free energy and a gradient flow. Microstructure, solidification, fracture." },
-      { name: "Potts / cellular automata", href: "methods/sampling-dynamics.html#potts", use: { meso: "core" },
-        blurb: "Lattice rules for grain growth and recrystallisation." },
-      { name: "Discrete dislocation dynamics", href: "levels/mesoscale.html#families", use: { meso: "core" },
-        blurb: "Dislocation lines as moving segments with elastic interactions; work hardening from the bottom up." },
-      { name: "Crystal plasticity", href: "levels/mesoscale.html#families", use: { meso: "core", cont: "some" },
-        blurb: "Slip on crystallographic systems inside each grain; polycrystals as finite-element meshes." },
     ],
   },
   {

@@ -9,9 +9,10 @@
   const SECTIONS = [
     { id: "modelling", title: "1 · Modelling", href: "modelling/index.html", color: "var(--c-model)" },
     { id: "levels", title: "2 · Levels", href: "levels/electronic.html", color: "var(--c-cont)" },
-    { id: "methods", title: "3 · Methods", href: "methods/index.html", color: "var(--c-fem)" },
-    { id: "projects", title: "4 · Projects", href: "projects/index.html", color: "var(--c-fvm)" },
-    { id: "map", title: "5 · Map", href: "map.html", color: "var(--ink)" },
+    { id: "physics", title: "3 · Physics", href: "physics/index.html", color: "var(--c-phys)" },
+    { id: "methods", title: "4 · Methods", href: "methods/index.html", color: "var(--c-fem)" },
+    { id: "projects", title: "5 · Projects", href: "projects/index.html", color: "var(--c-fvm)" },
+    { id: "map", title: "6 · Map", href: "map.html", color: "var(--ink)" },
   ];
   const PAGES = [
     { id: "home", href: "index.html", title: "Home", section: null },
@@ -27,6 +28,14 @@
     { id: "atomistic", href: "levels/atomistic.html", title: "Atomistic (MD/MC)", section: "levels", color: "var(--c-atom)" },
     { id: "mesoscale", href: "levels/mesoscale.html", title: "Mesoscale (microstructure)", section: "levels", color: "var(--c-meso)" },
     { id: "continuum", href: "levels/continuum.html", title: "Continuum", section: "levels", color: "var(--c-cont)" },
+    { id: "physics", href: "physics/index.html", title: "Overview", section: "physics" },
+    { id: "ph-heat", href: "physics/heat.html", title: "Heat", section: "physics" },
+    { id: "ph-solid", href: "physics/solid-mechanics.html", title: "Solid mechanics", section: "physics" },
+    { id: "ph-fluid", href: "physics/fluid-flow.html", title: "Fluid flow", section: "physics" },
+    { id: "ph-mass", href: "physics/mass-transport.html", title: "Mass transport", section: "physics" },
+    { id: "ph-elec", href: "physics/electricity.html", title: "Electricity", section: "physics" },
+    { id: "ph-mag", href: "physics/magnetism.html", title: "Magnetism & EM waves", section: "physics" },
+    { id: "phase-field", href: "physics/phase-field.html", title: "Phase field", section: "physics" },
     { id: "methods", href: "methods/index.html", title: "Catalogue", section: "methods" },
     { id: "fdm", href: "methods/fdm.html", title: "Finite difference", section: "methods", color: "var(--c-fdm)" },
     { id: "fvm", href: "methods/fvm.html", title: "Finite volume", section: "methods", color: "var(--c-fvm)" },
@@ -35,7 +44,6 @@
     { id: "meshless", href: "methods/meshless-particle.html", title: "Meshless & lattice Boltzmann", section: "methods" },
     { id: "sampling", href: "methods/sampling-dynamics.html", title: "Particles & sampling", section: "methods" },
     { id: "electronic-methods", href: "methods/electronic-methods.html", title: "Electronic-structure methods", section: "methods" },
-    { id: "phase-field", href: "methods/phase-field.html", title: "Phase-field method", section: "methods" },
     { id: "time-integration", href: "methods/time-integration.html", title: "Time integration", section: "methods" },
     { id: "linear-algebra", href: "methods/linear-algebra.html", title: "Linear & eigen solvers", section: "methods" },
     { id: "nonlinear", href: "methods/solving-methods.html", title: "Nonlinear solvers & coupling", section: "methods", color: "var(--ink-soft)" },
@@ -48,7 +56,7 @@
     { id: "p-pf", href: "projects/phase-field-solver.html", title: "3 · Phase-field solver", section: "projects" },
     { id: "p-nlfem", href: "projects/nonlinear-fem.html", title: "4 · Nonlinear FEM", section: "projects" },
     { id: "p-frac", href: "projects/coupled-fracture.html", title: "5 · Coupled fracture", section: "projects" },
-    { id: "map", href: "map.html", title: "Levels × methods", section: "map" },
+    { id: "map", href: "map.html", title: "Levels & physics × methods", section: "map" },
   ];
 
   const body = document.body;

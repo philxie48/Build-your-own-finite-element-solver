@@ -39,7 +39,7 @@
 <main class="page">
 
   <h2 style="border-top:none;padding-top:0">How this encyclopedia is organised</h2>
-  <p class="lede">Five sections, in the order you would actually build a simulation.</p>
+  <p class="lede">Six sections, in the order you would actually build a simulation: decide what to model, at which scale, with which physics, then how to compute it.</p>
   <div class="grid grid-3 sections">
     <a class="card" href="modelling/index.html"><span class="band" style="background:var(--c-model)"></span>
       <span class="tag model">1 · Modelling</span><h3>How to build the physics</h3>
@@ -47,15 +47,18 @@
     <a class="card" href="levels/electronic.html"><span class="band" style="background:var(--c-cont)"></span>
       <span class="tag cont">2 · Levels</span><h3>What each scale simulates</h3>
       <p>Electronic, atomistic, mesoscale and continuum: their equations, algorithms and what they pass to each other.</p></a>
+    <a class="card" href="physics/index.html"><span class="band" style="background:var(--c-phys)"></span>
+      <span class="tag" style="background:var(--c-phys)">3 · Physics</span><h3>Fields and their laws</h3>
+      <p>Heat, solid mechanics, fluid flow, mass transport, electricity, magnetism and phase field: each field's balance law, material law and couplings.</p></a>
     <a class="card" href="methods/index.html"><span class="band" style="background:var(--c-fem)"></span>
-      <span class="tag fem">3 · Methods</span><h3>How equations become numbers</h3>
+      <span class="tag fem">4 · Methods</span><h3>How equations become numbers</h3>
       <p>A catalogue of numerical techniques: discretisation, particles, time integration, solvers, coupling, verification, ML.</p></a>
     <a class="card" href="projects/index.html"><span class="band" style="background:var(--c-fvm)"></span>
-      <span class="tag fvm">4 · Projects</span><h3>Build it yourself</h3>
+      <span class="tag fvm">5 · Projects</span><h3>Build it yourself</h3>
       <p>Complete small codes written from scratch, with tests. Project 1: one heat problem, three discretisations.</p></a>
     <a class="card" href="map.html"><span class="band" style="background:var(--ink)"></span>
-      <span class="tag" style="background:var(--ink)">5 · Map</span><h3>Levels × methods</h3>
-      <p>One grid showing which method is used at which level.</p></a>
+      <span class="tag" style="background:var(--ink)">6 · Map</span><h3>Levels &amp; physics × methods</h3>
+      <p>Two grids: which method is used at which level, and for which physics.</p></a>
   </div>
 
   <h2>The multiscale map</h2>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Phase-field method — Simulation Encyclopedia</title>
+<title>Phase field: interfaces as smooth fields — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
 <style>
   details { margin: .5em 0; } details summary { cursor: pointer; font-weight: 600; }
@@ -43,8 +43,8 @@
 <div id="site-nav"></div>
 
 <main class="page">
-  <div class="kicker" style="color:var(--c-model)">Methods · Model families</div>
-  <h1>The phase-field method: interfaces as smooth fields</h1>
+  <div class="kicker" style="color:var(--c-phys)">Physics · Fields</div>
+  <h1>Phase field: interfaces as smooth fields</h1>
   <p class="lede">Phase field is a <b>family of models</b> — a field theory, in the same sense that elasticity is a theory for
     the displacement field. You choose an order-parameter field that labels “which phase is here”, write a free-energy functional
     for it, and let the field evolve downhill in that energy. The result is a PDE, which you then solve with finite differences,
@@ -55,6 +55,7 @@
     <li><a href="#what">What phase field is (and is not)</a></li>
     <li><a href="#ingredients">The ingredients</a></li>
     <li><a href="#allen-cahn-cahn-hilliard">Allen–Cahn and Cahn–Hilliard</a></li>
+    <li><a href="#showcase">Showcase: spinodal decomposition in 3D</a></li>
     <li><a href="#sharp-interface">The sharp-interface limit</a></li>
     <li><a href="#multiphase">Many grains, many phases, alloys</a></li>
     <li><a href="#solidification">Solidification and dendrites</a></li>
@@ -68,6 +69,18 @@
     <li><a href="#check">Check yourself</a></li>
     <li><a href="#references">References</a></li>
   </ol></div>
+
+  <div class="callout" id="template"><p><b>Phase field on the common field template.</b> Like every page of the
+    <a href="index.html">Physics section</a>, phase field fits the pattern field → balance law + constitutive law → PDE → type →
+    boundary conditions. <b>Field:</b> an order parameter $\phi(\mathbf r,t)$ (non-conserved: phase label, grain, damage) or a
+    conserved one, the composition $c(\mathbf r,t)$. <b>Balance law:</b> for $c$, species conservation
+    $\partial_t c + \nabla\cdot\mathbf J = 0$; for $\phi$ there is none — it simply relaxes. <b>Constitutive law:</b> the
+    free-energy functional $F[\phi]$ and its variational derivative $\mu = \delta F/\delta\phi$, with a linear kinetic law
+    ($\partial_t\phi = -L\mu$, or flux $\mathbf J = -M\nabla\mu$) — a gradient flow, so $dF/dt \le 0$. <b>PDE:</b> nonlinear and
+    parabolic, second order (Allen–Cahn) or fourth order (Cahn–Hilliard), stiff. <b>Boundary conditions:</b> usually periodic or
+    no-flux ($\mathbf n\cdot\nabla\phi = 0$, $\mathbf n\cdot\mathbf J = 0$). <b>Key dimensionless number:</b> interface width over
+    pattern size. Its couplings to heat (latent heat, undercooling), mechanics (eigenstrain, fracture) and the other fields are in the
+    <a href="index.html#coupling">coupling matrix</a>.</p></div>
 
   <!-- ===================================================================== -->
   <h2 id="what">1. What phase field is — and what it is not</h2>
@@ -97,11 +110,11 @@
     <div class="pfd-band num">
       <div class="pfd-lab">The numerical method — chosen separately</div>
       <div class="pfd-row">
-        <span class="pfd-chip"><a href="fdm.html">FDM</a> regular grids</span>
-        <span class="pfd-chip"><a href="advanced-discretisation.html#spectral">FFT spectral</a> periodic boxes</span>
-        <span class="pfd-chip"><a href="fem.html">FEM</a> geometry, mechanics, AMR</span>
-        <span class="pfd-chip"><a href="fvm.html">FVM</a> coupled flow</span>
-        <span class="pfd-chip">+ <a href="time-integration.html#imex">IMEX time stepping</a></span>
+        <span class="pfd-chip"><a href="../methods/fdm.html">FDM</a> regular grids</span>
+        <span class="pfd-chip"><a href="../methods/advanced-discretisation.html#spectral">FFT spectral</a> periodic boxes</span>
+        <span class="pfd-chip"><a href="../methods/fem.html">FEM</a> geometry, mechanics, AMR</span>
+        <span class="pfd-chip"><a href="../methods/fvm.html">FVM</a> coupled flow</span>
+        <span class="pfd-chip">+ <a href="../methods/time-integration.html#imex">IMEX time stepping</a></span>
       </div>
     </div>
   </div>
@@ -203,7 +216,67 @@
     $t=400$ is about 6 % higher than with $\Delta t=0.1$ — large stabilised steps slow the dynamics down.</p>
 
   <!-- ===================================================================== -->
-  <h2 id="sharp-interface">4. The sharp-interface limit: when is a diffuse interface “right”?</h2>
+  <h2 id="showcase">4. Showcase: spinodal decomposition in 3D</h2>
+  <p>The widget above is two-dimensional. This recorded simulation solves the same Cahn–Hilliard equation, with the same
+    double well $f=\frac14(c^2-1)^2$, $\kappa=M=1$ and the same stabilised semi-implicit Fourier-spectral scheme
+    <a class="cite" href="#ref-7">[7]</a> ($S=2$), in a <b>periodic cube of 96 × 96 × 96 grid points</b> (885 000 unknowns) with
+    $h=\delta=\sqrt{\kappa/W}$, so the equilibrium interface $\tanh\big(x/(\sqrt2\,\delta)\big)$ is resolved by about three points.
+    Lengths are in $\delta$, times in $\tau=\delta^2/(MW)$. The start is a homogeneous mixture $\bar c$ plus uniform noise of
+    amplitude 0.05. Each step costs one forward and one inverse 3D FFT; the step grows as $\Delta t=\max(0.1,\,0.002\,t)$ up to
+    $\Delta t=1$ and then stays there (6597 steps to $t=5000$). Larger steps would still be stable, but the stabilising term acts
+    as a drag on moving interfaces and measurably slows the coarsening. The surface drawn is $c=0$, extracted with marching cubes;
+    the two mixtures run in parallel, about 4 minutes of NumPy in total.</p>
+  <figure>
+    <img src="../assets/img/physics/spinodal3d.webp" loading="lazy" style="max-width:1200px;width:100%"
+      alt="Animation of a 3D 50/50 mixture separating: a fine red and blue sponge-like surface fills a rotating cube, then coarsens into fewer, thicker, smoothly curved tunnels. Right: the two length scales rising on log-log axes next to a dashed t to the one-third line, with readouts of the mean composition and the free energy.">
+    <figcaption><b>50/50 mixture ($\bar c=0$), $t=10$ to $5000\,\tau$.</b> Red is the surface of the $c=+1$ phase seen from the
+      $c=-1$ side, blue the surface of the $c=-1$ phase; where the box faces cut a tunnel you look into it and see the other colour.
+      What to look for: (1) In the first frame the composition waves near the fastest-growing wavelength
+      $\lambda_m=2\pi\sqrt2\,\delta\approx8.9\,\delta$ have just been amplified out of the noise (the linear stage); the plateau of $L$
+      up to $t\approx30$ is the end of that stage, then coarsening starts. (2) The structure is <b>bicontinuous</b>: a periodic
+      connected-component count finds the $c\gt0$ phase in one piece at $t=10$, 215, 947 and 5000, and the interfaces are saddle-shaped,
+      close to zero mean curvature, as in large 3D simulations of symmetric mixtures <a class="cite" href="#ref-26">[26]</a>.
+      (3) Coarsening: thin necks pinch off and small loops vanish, so the pattern looks the same, only larger — $L=2\pi/\langle k\rangle$
+      grows from 12.2 to 32.2 $\delta$ between $t=100$ and 5000. (4) The readouts: the mean composition stays 0 to $10^{-17}$ and the
+      free energy only falls (to 19 % of its start value).</figcaption>
+  </figure>
+  <figure>
+    <img src="../assets/img/physics/spinodal3d_3070.webp" loading="lazy" style="max-width:1200px;width:100%"
+      alt="Animation of a 3D 30/70 mixture: first a few dozen small red blobs appear in an empty cube, they grow and join into a network of red tubes, which coarsens into a few thick branches. Right: the length scales on log-log axes and the readouts.">
+    <figcaption><b>30/70 mixture ($\bar c=-0.4$), $t=60$ to $3000\,\tau$.</b> Still inside the spinodal ($f''(-0.4)=-0.52$), but the
+      growth is four times slower ($\omega_{\max}=f''(\bar c)^2/4\kappa=0.068$ against 0.25) and the fastest wavelength longer
+      ($12.3\,\delta$). The highest crests of the growing wave cross $c=0$ first and appear as isolated blobs (48 at $t=60$); they
+      grow and merge into a network of tubes (37 separate $c\gt0$ regions at $t\approx290$, only 4 at $t=3000$). In the 2D
+      widget a 35/65 mixture breaks into droplets; in 3D the minority phase (28.6 % of the volume at the end) stays connected — a
+      connected path is much easier to keep in three dimensions.</figcaption>
+  </figure>
+  <div class="callout ok"><p><b>How we know it is right.</b> The verification runs on smaller grids in
+    <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/tests/test_showcase_spinodal3d.py"><code>tests/test_showcase_spinodal3d.py</code></a>
+    (six tests, 26 s); the showcase is
+    <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/showcase_spinodal3d.py"><code>solvers/showcase_spinodal3d.py</code></a>.
+    (i) <b>Linear stage:</b> from noise of amplitude $10^{-6}$, 477 Fourier modes ($\bar c=0$, 32³ grid) and 180 modes ($\bar c=-0.4$) with
+    $0\lt k\lt1.15\,k_c$ grow at the analytic rate $\omega(k)=-Mk^2\big(f''(\bar c)+\kappa k^2\big)$ of Cahn's linear theory
+    <a class="cite" href="#ref-22">[22]</a> to within 1.3 % and 0.4 % of $\omega_{\max}$ (largest relative error 0.8 % for the modes with
+    $|\omega|\gt0.2\,\omega_{\max}$); what remains is the first-order time error — the scheme's own amplification factor is matched to
+    $2\times10^{-10}$. (ii) <b>Mass:</b> the $\mathbf k=0$ mode is multiplied by exactly 1, so the mean composition changes by at most
+    $6\times10^{-17}$ in the tests, and by $1.3\times10^{-17}$ ($\bar c=0$) and $6.6\times10^{-17}$ ($\bar c=-0.4$) over the showcase runs.
+    (iii) <b>Free energy</b> decreases at every step, also at $\Delta t=10$ and 100, and at every recorded step of both showcase runs;
+    the gradient energy summed over the half spectrum agrees with $-\sum c\,\nabla^2c$ in real space to $2\times10^{-16}$.
+    (iv) <b>Resolution</b> (64 $\delta$ box, $t\le2000$): $\Delta t\le0.25$ instead of 1 changes $L(t)$ by at most 1.5 %, and
+    $h=\frac23\delta$ instead of $\delta$ (with new noise) by at most 3 %.</p>
+    <p><b>The coarsening exponent, honestly.</b> Lifshitz–Slyozov and Wagner <a class="cite" href="#ref-23">[23]</a><a class="cite" href="#ref-24">[24]</a>
+    showed that coarsening by bulk diffusion grows the length scale as $t^{1/3}$, and the same law governs late-stage spinodal patterns
+    <a class="cite" href="#ref-25">[25]</a>. Fitted for $500\le t\le5000$, the 50/50 run gives $V/A\propto t^{0.32}$ for the volume per
+    interface area, but only $L\propto t^{0.25}$ for $L=2\pi/\langle k\rangle$ (30/70, $300\le t\le3000$: 0.31 and 0.26; the 64³ test,
+    $100\le t\le1000$: 0.25). In the self-similar regime every length must scale the same way, so the disagreement says we are still in
+    the <b>transient</b>, not that the law fails: corrections make the effective exponent approach 1/3 slowly from below
+    <a class="cite" href="#ref-25">[25]</a>, and a 3D study on a 1024³ grid reports a long initial transient before the coarsening rate
+    settles and $S_V^{-3}=(A/V)^{-3}$ grows linearly in time <a class="cite" href="#ref-27">[27]</a>. At $t=5000$ our pattern is a third
+    of the box, so running longer here would measure the box, not the law. Without the $\Delta t\le1$ cap the stabilisation drag
+    lowers the fitted $L$ exponent by a further 0.02.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="sharp-interface">5. The sharp-interface limit: when is a diffuse interface “right”?</h2>
   <p>Real interfaces between a metal and its melt are about a nanometre wide; the dendrites they form are micrometres to
     millimetres. A phase-field model is meaningful only if its predictions <em>do not depend</em> on the artificial width it uses.
     Matched asymptotic expansions in the small parameter (width / pattern size) show what each model reduces to:</p>
@@ -230,7 +303,7 @@
     numerical device, and the model must be shown to be insensitive to it. Know which case you are in before you tune $\kappa$.</div>
 
   <!-- ===================================================================== -->
-  <h2 id="multiphase">5. Many grains, many phases, alloys</h2>
+  <h2 id="multiphase">6. Many grains, many phases, alloys</h2>
   <div class="grid grid-3">
     <div class="card"><span class="band" style="background:var(--c-meso)"></span><h3>Multi-order-parameter grain growth</h3>
       <p>Fan and Chen <a class="cite" href="#ref-10">[10]</a> give each grain orientation its own non-conserved field $\eta_i$, $i=1\dots p$:</p>
@@ -248,10 +321,10 @@
   </div>
   <p>The <a href="../levels/mesoscale.html#grains">mesoscale page</a> shows curvature-driven grain growth with a Potts Monte Carlo model —
     a different model family that reproduces the same coarsening law. Choosing between them is a modelling decision; the comparison is in
-    <a href="#compare">section 13</a>.</p>
+    <a href="#compare">section 14</a>.</p>
 
   <!-- ===================================================================== -->
-  <h2 id="solidification">6. Solidification: dendrites</h2>
+  <h2 id="solidification">7. Solidification: dendrites</h2>
   <p>A crystal growing into an undercooled melt releases latent heat at its surface. Bumps on the surface stick out into colder liquid
     and grow faster (the Mullins–Sekerka instability); capillarity limits how sharp they get; and a small anisotropy of the interface
     energy picks the directions of the arms. Kobayashi's 1993 model <a class="cite" href="#ref-13">[13]</a> captures all three with a
@@ -299,7 +372,7 @@
     and why quantitative codes check that a crystal rotated 45° to the grid grows the same way.</div>
 
   <!-- ===================================================================== -->
-  <h2 id="elasticity">7. Coupling to elasticity: precipitates that feel their neighbours</h2>
+  <h2 id="elasticity">8. Coupling to elasticity: precipitates that feel their neighbours</h2>
   <p>When a precipitate has a different lattice parameter from its matrix, it is coherently strained, and the elastic energy can dominate
     its shape. The phase-field way is simply to add the elastic energy to $F$. The composition (or order parameter) carries an
     <b>eigenstrain</b> $\boldsymbol\varepsilon^0(\mathbf r)=\boldsymbol\varepsilon^{00}\,h(\phi)$, and</p>
@@ -310,10 +383,10 @@
     where $B$ depends only on the <em>direction</em> $\mathbf n=\mathbf k/k$. Directions with small $B$ are elastically soft, so precipitates
     align along them — the cuboids and rafts of $\gamma'$ in nickel superalloys, plates and needles in other systems
     <a class="cite" href="#ref-16">[16]</a>. With inhomogeneous moduli or plasticity the equilibrium problem is solved iteratively (FFT) or with
-    <a href="fem.html">FEM</a>.</p>
+    <a href="../methods/fem.html">FEM</a>.</p>
 
   <!-- ===================================================================== -->
-  <h2 id="pfc">8. Phase-field crystal: atoms on diffusive time scales</h2>
+  <h2 id="pfc">9. Phase-field crystal: atoms on diffusive time scales</h2>
   <p>An ordinary phase field averages over the atoms: a crystal is just “$\phi=1$”, so dislocations, grain-boundary structure and
     elasticity have to be added by hand. The <b>phase-field crystal</b> (PFC) model of Elder and co-workers
     <a class="cite" href="#ref-17">[17]</a><a class="cite" href="#ref-18">[18]</a> keeps the same framework but chooses a free energy whose minimum is a
@@ -359,7 +432,7 @@
     stays uniform; a seed grows at $(0.25,-0.30)$ and $(0.5,-0.45)$ and fills the box by $t\approx600$ in the first case.</p>
 
   <!-- ===================================================================== -->
-  <h2 id="fracture">9. Phase-field fracture</h2>
+  <h2 id="fracture">10. Phase-field fracture</h2>
   <p>Fracture mechanics borrowed the diffuse-interface idea for cracks. A damage field $d\in[0,1]$ smears the crack over a length $\ell$,
     and the total energy of a body is <a class="cite" href="#ref-19">[19]</a></p>
   $$\Pi(\mathbf u,d)=\int_\Omega g(d)\,\psi_e(\boldsymbol\varepsilon(\mathbf u))\,dV+\frac{G_c}{c_w}\int_\Omega\Big(\frac{w(d)}{\ell}+\ell\,|\nabla d|^2\Big)dV,\qquad g(d)=(1-d)^2,$$
@@ -367,7 +440,7 @@
     damage). As $\ell\to0$ the second integral converges to $G_c\times$ crack area (Γ-convergence, after Ambrosio and Tortorelli
     <a class="cite" href="#ref-20">[20]</a>), so the model reproduces Griffith's theory while cracks nucleate, branch and merge without any
     tracking. Here $d$ is a <em>regularisation</em> of a sharp crack, not a thermodynamic order parameter, and the model is applied to
-    engineering parts, mm to m, with <a href="fem.html">FEM</a>. The full model — history field, tension–compression split, staggered
+    engineering parts, mm to m, with <a href="../methods/fem.html">FEM</a>. The full model — history field, tension–compression split, staggered
     solver — is built and verified in the <a href="../projects/coupled-fracture.html">coupled fracture project</a>; a short overview
     is on the <a href="../levels/mesoscale.html#fracture">mesoscale page</a>.</p>
   <figure class="crack-fig">
@@ -381,7 +454,7 @@
   </figure>
 
   <!-- ===================================================================== -->
-  <h2 id="numerics">10. How phase-field equations are solved</h2>
+  <h2 id="numerics">11. How phase-field equations are solved</h2>
   <p>Once written down, a phase-field model is a stiff nonlinear PDE system. The choice of discretisation follows the geometry and the
     coupling, not the physics:</p>
   <div class="grid grid-2">
@@ -389,17 +462,17 @@
       <p>Easiest to write — the <a href="../levels/mesoscale.html#ch-demo">mesoscale Cahn–Hilliard demo</a> is 20 lines. The price is the
         stability limit. With the 5-point Laplacian in 2D, Allen–Cahn needs $\Delta t\lesssim h^2/(4L\kappa)$, but Cahn–Hilliard, being fourth
         order, needs $\Delta t\lesssim h^4/(32M\kappa)$: halve $h$ and the step shrinks 16×.
-        <a href="fdm.html">FDM page →</a></p></div>
+        <a href="../methods/fdm.html">FDM page →</a></p></div>
     <div class="card"><span class="band" style="background:var(--c-cont)"></span><h3>Semi-implicit Fourier spectral</h3>
       <p>On periodic boxes, treat the stiff linear part implicitly — it is diagonal in Fourier space, so “implicit” costs one division per
         wave-vector — and the nonlinear part explicitly <a class="cite" href="#ref-7">[7]</a>. Steps 100–1000× larger than explicit FD; the
         workhorse for alloy microstructures and PFC. Convex splitting <a class="cite" href="#ref-21">[21]</a> or the stabilisation used above make
-        every step energy-decreasing. <a href="advanced-discretisation.html#spectral">Spectral methods →</a> ·
-        <a href="time-integration.html#imex">IMEX →</a></p></div>
+        every step energy-decreasing. <a href="../methods/advanced-discretisation.html#spectral">Spectral methods →</a> ·
+        <a href="../methods/time-integration.html#imex">IMEX →</a></p></div>
     <div class="card"><span class="band" style="background:var(--c-fem)"></span><h3>Finite elements</h3>
       <p>Real geometry, boundary conditions other than periodic, coupling to mechanics (fracture, precipitates under load), implicit Newton
         solvers. Cahn–Hilliard's fourth derivative needs either $C^1$ elements (e.g. isogeometric splines) or the <b>mixed form</b>: solve for
-        $c$ and $\mu$ together as two second-order equations with ordinary $C^0$ elements. <a href="fem.html">FEM page →</a></p></div>
+        $c$ and $\mu$ together as two second-order equations with ordinary $C^0$ elements. <a href="../methods/fem.html">FEM page →</a></p></div>
     <div class="card"><span class="band" style="background:var(--ink-soft)"></span><h3>Adaptive meshes</h3>
       <p>The interface is a tiny fraction of the domain but needs the finest resolution. Quadtree/octree refinement (finite differences or
         FEM) concentrates cells there and makes 3D dendrites and polycrystals affordable; the step must then respect the smallest cell.</p></div>
@@ -419,7 +492,7 @@
     OpenPhase (multi-phase-field), FiPy (finite volume), MMSP, and many in-house FFT codes; PFC is usually hand-written spectral code.</p>
 
   <!-- ===================================================================== -->
-  <h2 id="scales">11. One framework, many scales</h2>
+  <h2 id="scales">12. One framework, many scales</h2>
   <div class="tbl-wrap"><table>
     <tr><th>Variant</th><th>Field(s)</th><th>Typical lengths and times</th><th>Usual solver</th><th>Level</th></tr>
     <tr><td><a href="#pfc">Phase-field crystal</a></td><td>atomic density $\psi$</td><td>nm – 100 nm resolved per atom; diffusive times (µs – ms)</td><td>FFT spectral</td><td><span class="tag atom">atomistic</span> <span class="tag meso">meso</span></td></tr>
@@ -436,7 +509,7 @@
     of several model families used at each of them.</p>
 
   <!-- ===================================================================== -->
-  <h2 id="pitfalls">12. Pitfalls</h2>
+  <h2 id="pitfalls">13. Pitfalls</h2>
   <div class="callout warn"><ul style="margin:0;padding-left:18px">
     <li><b>Under-resolved interfaces.</b> Fewer than ~3 points across the interface: fronts get stuck to the grid (pinning), move at the wrong
       speed, or show spurious oscillations (spectral methods).</li>
@@ -454,13 +527,13 @@
   </ul></div>
 
   <!-- ===================================================================== -->
-  <h2 id="compare">13. Comparison and summary</h2>
+  <h2 id="compare">14. Comparison and summary</h2>
   <div class="tbl-wrap"><table>
     <tr><th>Approach</th><th>Interface</th><th>Thermodynamics</th><th>Strengths</th><th>Weaknesses</th></tr>
     <tr><td><b>Phase field</b></td><td>diffuse, implicit (a field)</td><td>built in: one free energy, $dF/dt\le0$</td><td>topology changes for free; easy to couple elasticity, diffusion, heat</td><td>must resolve the interface; width must be controlled</td></tr>
     <tr><td>Sharp interface: front tracking</td><td>explicit surface mesh</td><td>imposed as jump conditions</td><td>exact interface, no width parameter</td><td>remeshing, merging and splitting are hard</td></tr>
     <tr><td>Sharp interface: level set</td><td>zero contour of a distance function</td><td>imposed via the velocity law</td><td>topology changes, sharp in principle</td><td>re-initialisation, mass loss; physics in the velocity, not an energy</td></tr>
-    <tr><td><a href="sampling-dynamics.html#potts">Potts / cellular automata</a></td><td>lattice labels</td><td>lattice energy or rules</td><td>very cheap, many grains</td><td>lattice artefacts; time in MC steps or rule steps</td></tr>
+    <tr><td><a href="../methods/sampling-dynamics.html#potts">Potts / cellular automata</a></td><td>lattice labels</td><td>lattice energy or rules</td><td>very cheap, many grains</td><td>lattice artefacts; time in MC steps or rule steps</td></tr>
     <tr><td><a href="#pfc">Phase-field crystal</a></td><td>atomic density peaks</td><td>periodic free energy</td><td>atomic detail on diffusive times; defects emerge</td><td>idealised energy; no fast dynamics</td></tr>
   </table></div>
   <div class="callout ok"><b>In one sentence.</b> Phase field = order parameter + free-energy functional + gradient-flow dynamics; you pick
@@ -468,7 +541,7 @@
     quantities are conserved, and the answer is independent of grid, time step and (for quantitative models) interface width.</div>
 
   <!-- ===================================================================== -->
-  <h2 id="check">14. Check yourself</h2>
+  <h2 id="check">15. Check yourself</h2>
   <div class="callout idea">
     <details><summary>Someone says “we used phase field instead of FEM”. What is wrong with the sentence?</summary>
       <p>Phase field is a model, FEM a discretisation — they are not alternatives. Many phase-field codes <em>are</em> FEM codes (MOOSE,
@@ -559,6 +632,24 @@
     <li id="ref-21">Eyre, D. J. (1998). Unconditionally gradient stable time marching the Cahn–Hilliard equation. <i>MRS Proceedings</i> 529, 39.
       <a href="https://doi.org/10.1557/PROC-529-39">doi:10.1557/PROC-529-39</a>
       <span class="why">Convex splitting: time steps that decrease the energy for any Δt.</span></li>
+    <li id="ref-22">Cahn, J. W. (1961). On spinodal decomposition. <i>Acta Metallurgica</i> 9, 795–801.
+      <a href="https://doi.org/10.1016/0001-6160(61)90182-1">doi:10.1016/0001-6160(61)90182-1</a>
+      <span class="why">Linear theory of spinodal decomposition: the growth rate ω(k) checked in the 3D showcase.</span></li>
+    <li id="ref-23">Lifshitz, I. M. &amp; Slyozov, V. V. (1961). The kinetics of precipitation from supersaturated solid solutions. <i>Journal of Physics and Chemistry of Solids</i> 19, 35–50.
+      <a href="https://doi.org/10.1016/0022-3697(61)90054-3">doi:10.1016/0022-3697(61)90054-3</a>
+      <span class="why">Coarsening by bulk diffusion: the mean size grows as t^(1/3).</span></li>
+    <li id="ref-24">Wagner, C. (1961). Theorie der Alterung von Niederschlägen durch Umlösen (Ostwald-Reifung). <i>Zeitschrift für Elektrochemie</i> 65, 581–591.
+      <a href="https://doi.org/10.1002/bbpc.19610650704">doi:10.1002/bbpc.19610650704</a>
+      <span class="why">The same t^(1/3) ripening law, derived independently (the “W” in LSW).</span></li>
+    <li id="ref-25">Huse, D. A. (1986). Corrections to late-stage behavior in spinodal decomposition: Lifshitz–Slyozov scaling and Monte Carlo simulations. <i>Physical Review B</i> 34, 7845–7850.
+      <a href="https://doi.org/10.1103/PhysRevB.34.7845">doi:10.1103/PhysRevB.34.7845</a>
+      <span class="why">Why spinodal patterns approach the t^(1/3) law only slowly: effective exponents below 1/3 at accessible times.</span></li>
+    <li id="ref-26">Kwon, Y., Thornton, K. &amp; Voorhees, P. W. (2007). Coarsening of bicontinuous structures via nonconserved and conserved dynamics. <i>Physical Review E</i> 75, 021120.
+      <a href="https://doi.org/10.1103/PhysRevE.75.021120">doi:10.1103/PhysRevE.75.021120</a>
+      <span class="why">Large 3D simulations of 50/50 mixtures: self-similar bicontinuous structures with interfaces near zero mean curvature.</span></li>
+    <li id="ref-27">Andrews, W. B., Voorhees, P. W. &amp; Thornton, K. (2020). Simulation of coarsening in two-phase systems with dissimilar mobilities. <i>Computational Materials Science</i> 173, 109418.
+      <a href="https://doi.org/10.1016/j.commatsci.2019.109418">doi:10.1016/j.commatsci.2019.109418</a>
+      <span class="why">3D Cahn–Hilliard coarsening on a 1024³ grid: t^(1/3) kinetics only after a long transient.</span></li>
   </ol>
 
   <div id="site-pager"></div>

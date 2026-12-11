@@ -64,6 +64,30 @@ convergence, frame indifference.
 Tests (`tests/test_fracture.py`): 1D bar strength vs the analytical AT2 value, irreversibility under load–unload,
 energy split, staggered convergence at every accepted step.
 
+## Physics showcases — one recorded simulation per field
+
+Each Physics page (`docs/physics/`) has a live browser demo plus one larger recorded simulation, written to
+`docs/assets/img/physics/` as animated WebP. Every script prints its own checks; every one has a test file.
+
+| file | what it does | run time |
+|---|---|---|
+| `showcase_heat.py` | the Modelling bracket through one machine cycle: 2D finite volumes on 500 × 150 cells with the hole masked, Crank–Nicolson with Rannacher steps at the kinks of the machine curve, face convection; energy ledger; 1D fin check | ~1.5 min |
+| `showcase_waves.py` | P-SV elastic waves from an explosive source scattering off a free hole in aluminium: Virieux velocity–stress staggered grid, vacuum-formalism hole, split-field PML; exact 2D explosive-source solution | ~4 min |
+| `showcase_kh.py` | Kelvin–Helmholtz roll-up and vortex pairing: pseudo-spectral 2D Navier–Stokes (vorticity form, 2/3 de-aliasing, integrating-factor RK4), 384², Re 2000, passive dye; Rayleigh-equation linear-stability solver | ~6.5 min |
+| `showcase_turing.py` | Gray–Scott reaction–diffusion (Pearson 1993): spots, labyrinth and a Turing instability; exact spectral diffusion + RK4 reaction (Strang splitting), 400²; linear Turing analysis | ~4.5 min |
+| `showcase_hotspot.py` | copper strip with a hole and a notch carrying 120 A: steady conduction with σ(T) and transient heat with the Joule source, two-way coupled (cut-cell finite volumes, Crank–Nicolson, LU-preconditioned CG) | ~3 min |
+| `showcase_fdtd.py` | 2D Yee FDTD (TMz) with CPML: a 10 GHz plane wave through a double slit, compared with Fraunhofer/Young | ~2 min |
+| `showcase_spinodal3d.py` | 3D Cahn–Hilliard on a periodic 96³ grid (same stabilised semi-implicit spectral scheme as `phasefield.py`, `rfftn`, growing Δt ≤ 1): 50/50 and 30/70 mixtures, c = 0 isosurface (marching cubes), L = 2π/⟨k⟩ and V/A length scales, periodic domain count | ~4 min |
+
+Tests (`tests/test_showcase_<name>.py`, each under 30 s):
+- heat: 1D fin solution (far/near ratio 1/cosh mL), energy balance, steady state at the end of the hold, symmetry;
+- waves: P and S wave speeds, exact 2D solution, discrete energy conservation without PML, monotone decay with PML, CFL blow-up, mirror symmetry;
+- kh: Taylor–Green decay, inviscid energy/enstrophy conservation, Michalke's growth rate from the full solver;
+- turing: exact diffusion of a Fourier mode and a Gaussian, second-order splitting, fastest-growing Turing wavelength, no instability for equal diffusivities;
+- hotspot: current-crowding factors against the exact strip-with-hole table, steady energy balance, 1D fin and two-way plateau;
+- fdtd: Yee phase speed, PEC-cavity energy and TM11 frequency, fringe spacing against λL/d and the two-source result;
+- spinodal3d: half-spectrum Parseval energy, mass conservation, monotone energy at Δt up to 100, linear growth rates against Cahn's ω(k), coarsening exponent window, periodic domain count.
+
 ## Run
 
 From the repository root:
@@ -77,6 +101,13 @@ python -m tests.test_md            # ~10 s
 python -m tests.test_phasefield    # ~10 s
 python -m tests.test_nlfem         # ~1 s
 python -m tests.test_fracture      # ~5 s
+python -m tests.test_showcase_heat        # ~3 s
+python -m tests.test_showcase_waves       # ~10-20 s
+python -m tests.test_showcase_kh          # ~5 s
+python -m tests.test_showcase_turing      # ~9 s
+python -m tests.test_showcase_hotspot     # ~9 s
+python -m tests.test_showcase_fdtd        # ~12 s
+python -m tests.test_showcase_spinodal3d  # ~23 s
 
 python -m solvers.run_all          # ~2 min: Project 1 figures, animations and convergence.json (--anims: animations only)
 python -m solvers.run_md           # ~1 min

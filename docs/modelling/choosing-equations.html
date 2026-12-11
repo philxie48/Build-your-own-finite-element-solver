@@ -143,6 +143,11 @@
   </table>
   <p>Notice that every balance law contains a <b>flux</b> ($\boldsymbol\sigma$, $\mathbf q$, $\mathbf j$, $\mathbf J$) that it
     does not determine. That is exactly the gap the constitutive laws fill.</p>
+  <p style="font-size:.92rem;color:var(--ink-soft)"><b>Full reference</b> for each balance law, field by field (integral and local
+    form, boundary conditions, couplings): <a href="../physics/solid-mechanics.html#balance">momentum — solid mechanics</a> ·
+    <a href="../physics/fluid-flow.html#balance">mass &amp; momentum — fluid flow</a> · <a href="../physics/heat.html#balance">energy — heat</a> ·
+    <a href="../physics/electricity.html#balance">charge — electricity</a> · <a href="../physics/mass-transport.html#balance">species — mass transport</a> ·
+    <a href="../physics/magnetism.html#balance">Maxwell's equations — magnetism</a> · overview in <a href="../physics/index.html">Physics</a>.</p>
 
   <!-- ===================================================================== -->
   <h2 id="kinematics">3. Kinematics: small or finite strain?</h2>
@@ -182,17 +187,17 @@
     at a lower level — see <a href="choosing-scale.html#multiscale">hierarchical multiscale</a>):</p>
   <table class="lawtab">
     <tr><th>Law</th><th>Equation</th><th>Parameters</th><th>Valid when…</th><th>Fails when…</th></tr>
-    <tr><td>Hooke + thermal strain</td><td>$\boldsymbol\sigma = \mathbf C:(\boldsymbol\varepsilon - \boldsymbol\varepsilon_{th})$, $\boldsymbol\varepsilon_{th} = \alpha\Delta T\,\mathbf I$</td>
+    <tr><td><a href="../physics/solid-mechanics.html#constitutive">Hooke + thermal strain</a></td><td>$\boldsymbol\sigma = \mathbf C:(\boldsymbol\varepsilon - \boldsymbol\varepsilon_{th})$, $\boldsymbol\varepsilon_{th} = \alpha\Delta T\,\mathbf I$</td>
       <td>$E$, $\nu$ (or $\mathbf C$), $\alpha$</td><td>stresses below yield, small strain</td><td>yielding, rubber-like large strains, damage</td></tr>
-    <tr><td>Fourier</td><td>$\mathbf q = -k\,\nabla T$</td><td>$k$</td><td>almost all solids and fluids at engineering scales</td>
+    <tr><td><a href="../physics/heat.html#constitutive">Fourier</a></td><td>$\mathbf q = -k\,\nabla T$</td><td>$k$</td><td>almost all solids and fluids at engineering scales</td>
       <td>nanostructures smaller than the phonon mean free path; picosecond laser heating</td></tr>
-    <tr><td>Fick</td><td>$\mathbf J = -D\,\nabla c$</td><td>$D$</td><td>dilute, ideal mixtures</td>
+    <tr><td><a href="../physics/mass-transport.html#constitutive">Fick</a></td><td>$\mathbf J = -D\,\nabla c$</td><td>$D$</td><td>dilute, ideal mixtures</td>
       <td>uphill diffusion in phase-separating alloys (needs <a href="../levels/mesoscale.html">Cahn–Hilliard</a>); stress-driven diffusion</td></tr>
-    <tr><td>Ohm</td><td>$\mathbf j = -\sigma_e\,\nabla V$</td><td>$\sigma_e$</td><td>metals, electrolytes at moderate fields</td>
+    <tr><td><a href="../physics/electricity.html#constitutive">Ohm</a></td><td>$\mathbf j = -\sigma_e\,\nabla V$</td><td>$\sigma_e$</td><td>metals, electrolytes at moderate fields</td>
       <td>semiconductor junctions, very high fields, superconductors</td></tr>
-    <tr><td>Newtonian viscosity</td><td>$\boldsymbol\sigma = -p\mathbf I + 2\mu\,\mathbf D$</td><td>$\mu$</td><td>water, air, oils</td>
+    <tr><td><a href="../physics/fluid-flow.html#constitutive">Newtonian viscosity</a></td><td>$\boldsymbol\sigma = -p\mathbf I + 2\mu\,\mathbf D$</td><td>$\mu$</td><td>water, air, oils</td>
       <td>polymers, blood, slurries (non-Newtonian); rarefied gases</td></tr>
-    <tr><td>Plasticity</td><td>yield $f(\boldsymbol\sigma) = \sigma_{\text{eq}} - \sigma_y \le 0$; flow $\dot{\boldsymbol\varepsilon}_p = \dot\gamma\,\partial f/\partial\boldsymbol\sigma$</td>
+    <tr><td><a href="../physics/solid-mechanics.html#plasticity-microstructure">Plasticity</a></td><td>yield $f(\boldsymbol\sigma) = \sigma_{\text{eq}} - \sigma_y \le 0$; flow $\dot{\boldsymbol\varepsilon}_p = \dot\gamma\,\partial f/\partial\boldsymbol\sigma$</td>
       <td>$\sigma_y$, hardening law</td><td>metals beyond yield, at temperatures well below melting</td>
       <td>$T \gtrsim 0.4\,T_m$ (creep, rate dependence); cyclic ratcheting needs kinematic hardening</td></tr>
   </table>
@@ -210,7 +215,7 @@
     Setting the first variation $\delta\Pi = 0$ gives back $\nabla\cdot\boldsymbol\sigma + \mathbf b = \mathbf 0$ and the traction
     boundary condition — and it is precisely the <a href="../methods/fem.html#weak">weak form</a> that the finite element method
     discretises.</p>
-  <p>The same route builds <b><a href="../methods/phase-field.html">phase-field</a></b> models — a model family used mostly for microstructure at the <a href="../levels/mesoscale.html">mesoscale</a>, but also for fracture and two-phase flow: write a free-energy
+  <p>The same route builds <b><a href="../physics/phase-field.html">phase-field</a></b> models — a model family used mostly for microstructure at the <a href="../levels/mesoscale.html">mesoscale</a>, but also for fracture and two-phase flow: write a free-energy
     functional and let the field run downhill,
     $$F[\phi] = \int_\Omega \Big( f(\phi) + \tfrac{\kappa}{2}|\nabla\phi|^2 \Big)\,dV,\qquad
       \frac{\partial\phi}{\partial t} = -L\,\frac{\delta F}{\delta\phi} = -L\big(f'(\phi) - \kappa\nabla^2\phi\big)\quad\text{(Allen–Cahn)}.$$

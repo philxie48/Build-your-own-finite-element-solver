@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Electricity: potential, current and charge — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  details { margin: .5em 0; } details summary { cursor: pointer; font-weight: 600; }
+  .tbl-wrap { overflow-x: auto; }
+  .controls select { font: inherit; font-size: .86rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .fig-svg { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; max-width: 620px; margin: 0 auto; display: block; }
+  .ph-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .8rem; color: var(--ink-soft); margin-top: 6px; }
+  .ph-legend i { display: inline-block; width: 18px; height: 0; border-top: 2px solid #333; vertical-align: middle; margin-right: 5px; }
+  #cur-readout b { color: var(--ink); }
+  .regime { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 1em 0; }
+</style>
+</head>
+<body data-root="../" data-page="ph-elec">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-phys)">Physics · Fields</div>
+  <h1>Electricity: potential, current and charge</h1>
+  <p class="lede">The electric field theory used in engineering is mostly two simple elliptic problems: <b>steady conduction</b>
+    (current flows through a conductor, $\nabla\cdot(\sigma\nabla\varphi) = 0$) and <b>electrostatics</b> (charges sit on
+    conductors and polarise the insulators around them, $-\nabla\cdot(\varepsilon\nabla\varphi) = \rho_q$). Both have no
+    time derivative because charge rearranges itself almost instantly. This page is the reference for both: the field
+    variables, the balance law, Ohm's law with real conductivities, the PDE and its boundary conditions, a live solver for
+    current crowding around a hole, and the couplings to heat (Joule heating, thermoelectricity), atoms (electromigration)
+    and mechanics (piezoelectricity). Time-varying magnetic effects are on the companion page,
+    <a href="magnetism.html">Magnetism &amp; EM waves</a>.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#field">The field: potential, field, current</a></li>
+    <li><a href="#balance">Balance law: charge conservation</a></li>
+    <li><a href="#constitutive">Constitutive laws and material data</a></li>
+    <li><a href="#pde">The PDE, its type and time scales</a></li>
+    <li><a href="#bc">Boundary conditions</a></li>
+    <li><a href="#demo">Live: current crowding around a hole</a></li>
+    <li><a href="#methods">Numerical methods and traps</a></li>
+    <li><a href="#coupling">Couplings (Joule heating, thermoelectricity, …)</a></li>
+    <li><a href="#scales">Where the description holds</a></li>
+    <li><a href="#bracket">In the bracket</a></li>
+    <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="field">1. The field: potential, field and current</h2>
+  <p>The primary unknown is the <b>electric potential</b> $\varphi(\mathbf x)$ — a scalar, in volts (V = J/C). Everything
+    else follows from it:</p>
+  <ul>
+    <li>the <b>electric field</b> $\mathbf E = -\nabla\varphi$ (V/m), a vector pointing “downhill” in potential. Writing
+      $\mathbf E$ as a gradient is exact in statics and a good approximation whenever magnetic induction is negligible
+      ($\nabla\times\mathbf E = -\partial_t\mathbf B\approx 0$, see <a href="magnetism.html#eddy">magnetism</a>);</li>
+    <li>the <b>current density</b> $\mathbf j$ (A/m²), the charge passing through unit area per second — a vector;</li>
+    <li>the <b>charge density</b> $\rho_q$ (C/m³) and the <b>electric displacement</b> $\mathbf D = \varepsilon\mathbf E$
+      (C/m²), which counts free charge in a polarisable material <a class="cite" href="#ref-1">[1]</a>.</li>
+  </ul>
+  <p>Only <em>differences</em> of $\varphi$ are physical: adding a constant to the potential (choosing which terminal is 0 V)
+    changes no field, no current and no heat. A model whose result changes when you do that has a bug — see the
+    <a href="../modelling/coupling.html#lesson">17-orders-of-magnitude lesson</a>.</p>
+  <figure>
+    <svg class="fig-svg" viewBox="0 0 560 190" role="img" aria-label="A resistor bar between a positive electrode and a grounded electrode, with vertical equipotential lines and horizontal current arrows">
+      <rect x="90" y="50" width="380" height="90" fill="#f6efd9" stroke="#8a6d1f" stroke-width="1.5"/>
+      <rect x="78" y="44" width="12" height="102" fill="#c4532f"/>
+      <rect x="470" y="44" width="12" height="102" fill="#2f5bd3"/>
+      <g stroke="#8a6d1f" stroke-dasharray="4 4" stroke-width="1.2">
+        <line x1="148" y1="50" x2="148" y2="140"/><line x1="206" y1="50" x2="206" y2="140"/><line x1="264" y1="50" x2="264" y2="140"/>
+        <line x1="322" y1="50" x2="322" y2="140"/><line x1="380" y1="50" x2="380" y2="140"/><line x1="438" y1="50" x2="438" y2="140"/>
+      </g>
+      <defs><marker id="arr-e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d2330"/></marker></defs>
+      <g stroke="#1d2330" stroke-width="1.6" marker-end="url(#arr-e)">
+        <line x1="110" y1="72" x2="190" y2="72"/><line x1="230" y1="95" x2="310" y2="95"/><line x1="350" y1="118" x2="430" y2="118"/>
+      </g>
+      <text x="84" y="34" font-size="13" text-anchor="middle" fill="#c4532f">φ = V</text>
+      <text x="476" y="34" font-size="13" text-anchor="middle" fill="#2f5bd3">φ = 0</text>
+      <text x="280" y="170" font-size="13" text-anchor="middle" fill="#4b5468">dashed: equipotentials φ = const · arrows: j = σE = −σ∇φ</text>
+    </svg>
+    <figcaption>Steady current in a uniform bar: equipotentials are evenly spaced planes, current flows straight across them.
+      Holes, notches and material changes bend both families — the subject of the <a href="#demo">live demo</a>.</figcaption>
+  </figure>
+
+  <!-- ===================================================================== -->
+  <h2 id="balance">2. Balance law: charge conservation</h2>
+  <p>Charge is conserved: what flows out of a volume $V$ through its surface $\partial V$ is lost from inside,
+    <a class="cite" href="#ref-1">[1]</a></p>
+  $$\frac{d}{dt}\int_V \rho_q\,dV + \oint_{\partial V}\mathbf j\cdot\mathbf n\,dA = 0
+    \qquad\Longleftrightarrow\qquad \frac{\partial\rho_q}{\partial t} + \nabla\cdot\mathbf j = 0 .$$
+  <p>The second equation of electricity is <b>Gauss's law</b>, which ties the charge to the field it produces:</p>
+  $$\oint_{\partial V}\mathbf D\cdot\mathbf n\,dA = \int_V\rho_q\,dV
+    \qquad\Longleftrightarrow\qquad \nabla\cdot\mathbf D = \rho_q .$$
+  <p>Combining both with Ohm's law ($\mathbf j = \sigma\mathbf E$, next section) in a uniform material gives an equation for the
+    net charge alone:</p>
+  $$\frac{\partial\rho_q}{\partial t} + \frac{\sigma}{\varepsilon}\,\rho_q = 0
+    \quad\Rightarrow\quad \rho_q(t) = \rho_q(0)\,e^{-t/\tau_e},\qquad \tau_e = \frac{\varepsilon}{\sigma}.$$
+  <p>Net charge inside a conductor decays on the <b>charge relaxation time</b> $\tau_e$. For copper the formula gives
+    $\varepsilon_0/\sigma\approx 8.85\times10^{-12}/5.96\times10^{7}\approx 1.5\times10^{-19}$ s — so short that it is
+    unphysical: Ohm's law itself only holds on time scales longer than the electron collision time
+    $\tau_c\approx 2.5\times10^{-14}$ s (Drude, $\tau_c = m_e\sigma/ne^2$), and a careful analysis shows that the real approach to
+    equilibrium in a good conductor is governed by the collision time and plasma oscillations, not by $\varepsilon_0/\sigma$
+    <a class="cite" href="#ref-6">[6]</a><a class="cite" href="#ref-7">[7]</a>. Either way the conclusion is the same as on
+    <a href="../modelling/choosing-equations.html">Choosing the equations</a>: on engineering time scales the interior of a
+    conductor carries no net charge, and charge conservation reduces to</p>
+  $$\nabla\cdot\mathbf j = 0\qquad\text{(current in = current out, at every instant).}$$
+
+  <!-- ===================================================================== -->
+  <h2 id="constitutive">3. Constitutive laws and material data</h2>
+  <p>Two material laws close the system <a class="cite" href="#ref-2">[2]</a><a class="cite" href="#ref-3">[3]</a>:</p>
+  $$\underbrace{\mathbf j = \sigma\,\mathbf E = -\sigma\nabla\varphi}_{\text{Ohm's law}}
+    \qquad\qquad \underbrace{\mathbf D = \varepsilon_0\varepsilon_r\,\mathbf E}_{\text{linear dielectric}}$$
+  <p>The electrical conductivity $\sigma$ (S/m, i.e. 1/(Ω·m)) spans about 25 orders of magnitude between metals and
+    good insulators — the widest range of any material property. Typical room-temperature values:</p>
+  <div class="tbl-wrap"><table>
+    <tr><th>Material</th><th>$\sigma$ (S/m)</th><th>$\varepsilon_r$</th><th>$\tau_e=\varepsilon/\sigma$</th><th>Source</th></tr>
+    <tr><td>Copper</td><td>$6.0\times10^{7}$</td><td>—</td><td>(collision time $\sim10^{-14}$ s governs)</td><td><a class="cite" href="#ref-4">[4]</a></td></tr>
+    <tr><td>Aluminium (pure)</td><td>$3.8\times10^{7}$</td><td>—</td><td>idem</td><td><a class="cite" href="#ref-4">[4]</a></td></tr>
+    <tr><td>Al alloy 6061-T6 (≈ 43 % IACS)</td><td>$\approx 2.5\times10^{7}$</td><td>—</td><td>idem</td><td><a class="cite" href="#ref-5">[5]</a></td></tr>
+    <tr><td>Iron / stainless steel</td><td>$1.0\times10^{7}$ / $\approx 0.2\times10^{7}$</td><td>—</td><td>idem</td><td><a class="cite" href="#ref-4">[4]</a></td></tr>
+    <tr><td>Silicon (intrinsic)</td><td>$\approx 4\times10^{-4}$</td><td>11.7</td><td>$\approx 0.3$ µs</td><td><a class="cite" href="#ref-4">[4]</a><a class="cite" href="#ref-1">[1]</a></td></tr>
+    <tr><td>Pure water</td><td>$\approx 5.5\times10^{-6}$</td><td>80.1</td><td>$\approx 0.1$ ms</td><td>$\varepsilon_r$: <a class="cite" href="#ref-1">[1]</a>; $\sigma$: ultrapure limit 18.2 MΩ·cm</td></tr>
+    <tr><td>Soda-lime glass</td><td>$\sim10^{-10}$</td><td>6.9</td><td>$\sim 0.6$ s</td><td><a class="cite" href="#ref-4">[4]</a></td></tr>
+    <tr><td>PTFE</td><td>$\lt 10^{-16}$</td><td>2.1</td><td>days or longer</td><td><a class="cite" href="#ref-4">[4]</a></td></tr>
+  </table></div>
+  <p>(The conductivity of ultrapure water, $5.5\,\mu$S/m, comes from its self-ionisation; tap water is 100–1000 times more
+    conductive.) The last column is the most useful one for modelling: a material behaves as a <b>conductor</b> on time scales
+    much longer than $\tau_e$ (the steady current problem) and as an <b>insulator</b> on time scales much shorter (the
+    electrostatic problem). Glass is an insulator for a 1 ms spark but a conductor over a day.</p>
+  <p><b>Temperature dependence.</b> In metals, $\sigma$ falls with temperature because electrons scatter off lattice
+    vibrations: $\rho_e(T)\approx\rho_{e,0}\,[1+\alpha_R(T-T_0)]$ with $\alpha_R\approx 0.0039$ K⁻¹ for copper around room
+    temperature <a class="cite" href="#ref-5">[5]</a> (aluminium is similar). A copper conductor at 100 °C has about 30 % more resistance than at 20 °C.
+    In semiconductors and insulators the opposite holds: the number of carriers rises roughly as $e^{-E_g/2k_BT}$, so the
+    conductivity rises steeply with temperature <a class="cite" href="#ref-7">[7]</a><a class="cite" href="#ref-8">[8]</a>.</p>
+  <p><b>Range of validity.</b> Ohm's law is linear and local. It fails (i) at very high fields — dielectric breakdown (air
+    ≈ 3 MV/m), velocity saturation of carriers in semiconductors, (ii) in devices whose physics is the nonlinearity (diodes,
+    transistors: drift–diffusion equations instead <a class="cite" href="#ref-8">[8]</a>), (iii) at sizes comparable to the electron mean free path (a few tens of
+    nanometres in copper, see <a href="#scales">§10</a>), and (iv) at frequencies comparable to $1/\tau_c$ (infrared and
+    optics), where $\sigma$ becomes frequency dependent. Anisotropic materials (graphite, composites, single crystals) need a
+    conductivity tensor, $\mathbf j = \boldsymbol\sigma\mathbf E$.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="pde">4. The PDE, its type and time scales</h2>
+  <p>Substituting the constitutive laws into the balance laws gives the two workhorse equations
+    <a class="cite" href="#ref-3">[3]</a>:</p>
+  $$\underbrace{\nabla\cdot\big(\sigma\nabla\varphi\big) = 0}_{\text{steady conduction}}
+    \qquad\qquad
+    \underbrace{-\nabla\cdot\big(\varepsilon\nabla\varphi\big) = \rho_q}_{\text{electrostatics (Poisson)}}$$
+  <p>In a uniform material both reduce to the <b>Laplace equation</b> $\nabla^2\varphi = 0$ (or Poisson, with a source). They
+    are <b>elliptic</b>: there is no time and no direction of propagation; the value at every point depends on all boundaries
+    at once, and a change anywhere is felt everywhere immediately. For solvers this means: one linear system, symmetric
+    positive definite once a potential is fixed somewhere, ideal for conjugate gradients with multigrid
+    (<a href="../methods/linear-algebra.html#krylov">Krylov</a>, <a href="../methods/linear-algebra.html#multigrid">multigrid</a>).
+    The same mathematics governs steady heat conduction and potential flow — which is why the <a href="#demo">demo</a> can be
+    checked against a classical result from fluid dynamics.</p>
+  <p><b>Interfaces.</b> Where two materials meet, $\varphi$ is continuous, and so is the normal current $\mathbf j\cdot\mathbf n$
+    (conduction) or the normal displacement $\mathbf D\cdot\mathbf n$ minus any surface charge (electrostatics). In
+    conduction, current lines refract at the interface and avoid poor conductors; equipotentials bunch up inside them.</p>
+  <p><b>Time scales and the dimensionless numbers that decide the regime.</b></p>
+  <div class="regime">
+    <div class="card"><b>$\tau_e/t_{\text{process}}$</b><br>Charge relaxation vs. the process time. $\ll 1$: steady conduction
+      ($\nabla\cdot\mathbf j = 0$). $\gg 1$: electrostatics (charges stay put). $\sim 1$: the <em>leaky dielectric</em> case
+      — $\partial_t\rho_q + \nabla\cdot(\sigma\mathbf E) = 0$ with Gauss's law; e.g. charge on a wet or slightly conductive
+      polymer.</div>
+    <div class="card"><b>$\omega\varepsilon/\sigma$</b><br>Displacement vs. conduction current under AC. Copper at 1 GHz:
+      $\sim10^{-9}$ (pure conductor). Intrinsic silicon at 1 MHz: $\approx 1.6$ — displacement and conduction currents are comparable.
+      Lossy dielectrics need the complex conductivity $\sigma + i\omega\varepsilon$.</div>
+    <div class="card"><b>$L/\delta$ and $L/\lambda$</b><br>Size vs. skin depth and wavelength. If either is not small, the
+      electric problem is no longer separate from the magnetic one: see <a href="magnetism.html#eddy">eddy currents</a> and
+      <a href="magnetism.html#waves">waves</a>. A 30 mm copper bar at 50 Hz ($\delta\approx 9$ mm) already carries a
+      non-uniform AC current.</div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="bc">5. Boundary conditions</h2>
+  <div class="tbl-wrap"><table>
+    <tr><th>Condition</th><th>Mathematics</th><th>Physical meaning</th></tr>
+    <tr><td>Dirichlet</td><td>$\varphi = \varphi_0$</td><td>An electrode or a terminal connected to a supply; ground ($\varphi = 0$).
+      Every conduction model needs at least one, otherwise $\varphi$ is fixed only up to a constant and the matrix is singular.</td></tr>
+    <tr><td>Neumann, zero</td><td>$\mathbf j\cdot\mathbf n = 0$</td><td>An insulated surface (air, paint, oxide): no current
+      leaves. Natural condition in FEM — nothing to implement. Holes and free edges.</td></tr>
+    <tr><td>Neumann, given</td><td>$\mathbf j\cdot\mathbf n = -j_{\text{in}}$</td><td>A prescribed injected current.
+      Uniform injection is an idealisation: real contacts concentrate current at their edges.</td></tr>
+    <tr><td>Robin (contact)</td><td>$\mathbf j\cdot\mathbf n = (\varphi - \varphi_{\text{ext}})/r_c$</td><td>Contact or
+      interface resistance $r_c$ (Ω·m²) — bolted joints, clamped terminals, oxide films. Often dominates the total
+      resistance of a joint.</td></tr>
+    <tr><td>Floating conductor</td><td>$\varphi = $ unknown const, $\oint\mathbf j\cdot\mathbf n = 0$</td><td>A conductor
+      connected to nothing: its potential is part of the solution (one extra unknown, one extra equation).</td></tr>
+    <tr><td>Open space (electrostatics)</td><td>$\varphi\to 0$ as $r\to\infty$</td><td>The field around a conductor in air extends
+      to infinity: truncate far away, use infinite elements, or use the <a href="../methods/advanced-discretisation.html#bem">BEM</a>.</td></tr>
+  </table></div>
+  <p>Elliptic problems need no initial condition. If charge relaxation is modelled (leaky dielectrics), the initial charge
+    distribution is the initial condition.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="demo">6. Live: current crowding around a hole</h2>
+  <p>A strip of width $W$ carries a steady current from the left electrode ($\varphi = 1$) to the right one ($\varphi = 0$);
+    the long edges and the hole are insulated. The solver below discretises $\nabla\cdot(\sigma\nabla\varphi) = 0$ with a
+    finite-volume scheme on a 240 × 80 grid. The hole is not staircased: each cell face conducts in proportion to the part of
+    it that lies in the metal (a <b>cut-cell</b> or face-aperture scheme), so the curved boundary is represented to second
+    order. The linear system is solved by the <b>conjugate gradient</b> method with a diagonal (Jacobi) preconditioner, six
+    iterations per frame (about 350 in total to a relative residual of $10^{-10}$), so you can watch the disturbance spread out from the hole as the iterations converge.</p>
+  <div class="widget" id="cur" data-gate-label="Start the solver">
+    <p class="widget-title">Current flow around a hole — Laplace solver with Joule heating</p>
+    <p class="widget-sub">Colour: Joule heating density $q = |\mathbf j|^2/\sigma$ relative to the uniform strip,
+      $q_0 = j_0^2/\sigma$. White lines: current streamlines (equal current between neighbours). Dashed lines: equipotentials.
+      Change the hole size and geometry; the solver restarts.</p>
+    <canvas id="cur-canvas"></canvas>
+    <div class="controls">
+      <label>Geometry <select id="cur-geo" aria-label="geometry">
+        <option value="1">one hole</option><option value="2">two holes in line (spacing 2d)</option><option value="n">semicircular edge notch</option>
+      </select></label>
+      <label>diameter d/W <input type="range" id="cur-d" min="0.10" max="0.70" step="0.01" value="0.27"><output id="cur-d-out"></output></label>
+      <label><input type="checkbox" id="cur-eq" checked> equipotentials</label>
+      <label><input type="checkbox" id="cur-sl" checked> current lines</label>
+    </div>
+    <div class="readout" id="cur-readout"></div>
+  </div>
+  <p><b>What to read off.</b> The <b>crowding factor</b> $K = j_{\max}/j_0$ compares the largest current density (always on the
+    hole edge, at the two ends of the hole's diameter across the strip) with the nominal $j_0 = I/(Wt)$. For a small hole in a wide plate the
+    problem is identical to inviscid potential flow around a cylinder — the same Laplace equation with a no-flux wall — whose
+    surface speed peaks at <b>twice</b> the free-stream value <a class="cite" href="#ref-9">[9]</a>; the solution is
+    $\varphi = -E_0\,(r + a^2/r)\cos\theta$, $|\mathbf j| = 2j_0|\sin\theta|$ on $r = a$. In a strip of finite width the
+    current has to squeeze past the hole, and $K$ grows: the readout compares the grid result with an exact series solution for
+    a hole centred in an infinite strip (method of images: a periodic column of holes; computed in Python to ten digits).
+    The grid value agrees to within about 1 % over the whole slider range (0.1 % for $d/W\ge 0.3$; checked in Python with
+    the same scheme), and the resistance increase to 0.5 %. Measured against the net-section current density $I/((W-d)t)$ the factor <em>falls</em> towards 1 as the hole
+    grows — a narrow ligament carries an almost uniform current.</p>
+  <div class="callout idea"><p><b>2, not 3.</b> The same hole in the same strip concentrates <em>stress</em> by $K_t = 3$ (Kirsch,
+    infinite plate) and $K_t\approx 3.3$ at the bracket's $d/W = 0.27$, but concentrates <em>current</em> only by $K\approx 2.13$.
+    Elasticity is a vector problem: the hole must also carry the transverse (Poisson) contraction and the free surface must be
+    traction-free in two directions; conduction is a scalar Laplace problem with one no-flux condition. Do not borrow stress
+    concentration factors for current, heat flux or fluid speed. Because Joule heating goes with $|\mathbf j|^2$, the hot spot at
+    the edge is $K^2\approx 4.5$ times the nominal heating — exactly what the colour map shows.</p></div>
+  <p>Things to try: shrink the hole to $d/W = 0.1$ and see $K$ approach 2 and the extra resistance approach the small-hole result
+    $\Delta L = \tfrac{\pi}{2}d^2/W$ (the hole acts like an extra length of strip $\Delta L$); place two holes in line and see each
+    one <em>shield</em> the other ($K$ drops below the single-hole value); compare the edge notch with a hole of the same radius
+    in a strip twice as wide — by mirror symmetry they are the same problem, and the readout uses that as its reference.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="showcase">7. Showcase: an electro-thermal hot spot</h2>
+  <p>The demo above stops at the current: it shows where Joule heat is <em>generated</em>, not how hot the metal gets. This recorded
+    simulation follows the heat as well, both ways (<a href="#joule">§9, Joule heating and $\sigma(T)$</a>). A copper foil strip,
+    100 × 20 mm and $t = 0.1$ mm thick, with a Ø 8 mm hole on its centre line ($d/W = 0.4$) and a semicircular 4 mm notch in its lower edge,
+    carries $I = 120$ A between two massive terminals that stay at 20 °C. That is $j_0 = I/(Wt) = 60$ A/mm² — twenty times a
+    busbar, but usual for thin foils and tracks, whose large surface per unit volume lets them shed the heat. Both faces are cooled by
+    forced air, $h = 100$ W/(m²K). The strip is so thin ($\mathrm{Bi} = ht/k \approx 3\times10^{-5}$) that $\varphi$ and $T$ are uniform
+    through it, and the model is the pair</p>
+  $$\nabla\cdot\big(\sigma(T)\nabla\varphi\big) = 0,\qquad
+    \rho c\,t\,\frac{\partial T}{\partial t} = \nabla\cdot(k\,t\,\nabla T) + t\,\sigma|\nabla\varphi|^2 - 2h\,(T - T_\infty),\qquad
+    \sigma(T) = \frac{\sigma_0}{1+\alpha_R(T-T_0)},$$
+  <p>with $\sigma_0 = 5.96\times10^{7}$ S/m, $\alpha_R = 0.0039$ K⁻¹ <a class="cite" href="#ref-5">[5]</a>, $k = 400$ W/(m·K),
+    $\rho c = 3.45$ MJ/(m³K). The current is held fixed (the strip is one element of a circuit), so a hotter strip dissipates more,
+    $P = I^2R(T)$. Electrically the terminals are equipotentials, and the edges, hole and notch are insulated; thermally the terminals
+    are held at 20 °C and the edges are insulated. The current settles in ~$10^{-14}$ s, so $\varphi$ is solved quasi-statically at every
+    thermal step. Scheme: cell-centred <a href="../methods/fvm.html">finite volumes</a> on 1000 × 200 square cells of 0.1 mm with the
+    demo's cut-cell face apertures (the hole and notch are not staircased), harmonic-mean face conductivities, and the Joule heat computed
+    per face, $g_f(\varphi_P-\varphi_Q)^2$, and shared between the two cells, so that its sum equals $I^2R$ exactly.
+    <a href="../methods/time-integration.html#theta">Crank–Nicolson</a> <a class="cite" href="#ref-13">[13]</a> in time with
+    $\Delta t = 0.04$ s, the Joule source extrapolated to the half step, and a backward-Euler start
+    <a class="cite" href="#ref-14">[14]</a> (the source switches on at $t = 0$). At every step $\varphi$ is re-solved with $\sigma(T)$ by
+    conjugate gradients preconditioned with the LU factors of the cold matrix: 3.4 iterations per solve. The 300 steps take about 80 s.</p>
+  <figure>
+    <img src="../assets/img/physics/showcase_hotspot.webp" loading="lazy" style="max-width:1225px;width:100%"
+      alt="Animation of the temperature in a 100 by 20 millimetre copper foil strip carrying 120 amperes, with a hole at x = 40 millimetres and a semicircular notch in the lower edge at x = 65 millimetres. White current lines bend around the hole and the notch. Over about 8 seconds the strip warms from 20 degrees to a steady state with cool ends at the terminals and a hot region around the hole and notch, the hottest point, about 64 degrees, at the edge of the hole. Below, the hot-spot temperature against time with and without the temperature dependence of the conductivity, and an energy ledger.">
+    <figcaption>Top: temperature (colour), current lines carrying 1/12 of the current each (white), and the hottest point (×).
+      Bottom left: the hottest point against time, with $\sigma(T)$ (solid) and with $\sigma$ fixed at its 20 °C value (dashed); dotted lines are the
+      separately computed steady states. Bottom right: the two-way readout and the energy ledger since switch-on. What to look for:
+      (1) the current lines crowd at the two ends of the hole's vertical diameter and at the notch tip, and the heat is generated there —
+      but copper spreads it: the heat source is 2.4² ≈ 6 times the nominal value at the hole edge, while the temperature is not a sharp spot but a
+      broad ridge, because the in-plane conduction length $\sqrt{kt/2h} = 14$ mm is larger than the hole. (2) Even so the defects
+      decide where it is hottest: at steady state 63.8 °C at the top edge of the hole, 59.4 °C between hole and notch and 58.0 °C at the notch
+      tip, against 48.0 °C on the plain strip 20 mm from the terminal. (3) The two-way coupling is not a small correction: the resistance
+      rises by 11.5 % (0.909 → 1.014 mΩ), $I^2R$ from 13.1 to 14.6 W, and the hot-spot rise from 38.1 K (one-way) to 43.8 K (+15 %);
+      the time to steady state grows too, because the feedback reduces the effective cooling (loop gain $\alpha_R\Delta T_0\approx 0.12$).
+      (4) At steady state 10.8 W leaves through the faces and 3.8 W into the terminals.</figcaption>
+  </figure>
+  <div class="callout ok"><p><b>How we know it is right.</b> (i) <b>Current crowding:</b> the potential solver on a hole centred in a long
+    strip (100 cells across $W$) gives $K = 2.1693$ at $d/W = 0.3$ and $2.5909$ at $d/W = 0.5$, against the exact infinite-strip values
+    2.1672 and 2.5895 of the <a href="#demo">demo's</a> table (+0.10 % and +0.05 %), and the extra resistance $\Delta L/W = 0.1526$ and
+    0.4944 against 0.1527 and 0.4945; for a small hole ($d/W = 0.1$) $K = 2.031$, approaching the potential-flow value 2 (exact 2.017).
+    (ii) <b>Energy balance:</b> at steady state $I^2R$ (from terminal current and voltage) $= \sum\sigma|\nabla\varphi|^2\,tA$ = heat
+    to the air + heat into the terminals, to better than $10^{-10}$ (relative; $4\times10^{-13}$ in the two-way run); during the transient, Joule heat in = losses + heat stored at
+    every step, to $3\times10^{-12}$ of the 173 J dissipated in 12 s. (iii) <b>1D limits:</b> without the hole and notch the steady
+    field equals the fin solution with a uniform source, $\theta = \theta_0[1-\cosh m(x-L/2)/\cosh(mL/2)]$ with
+    $\theta_0 = j_0^2t/(2h\sigma_0) = 30.20$ K, to $3.9\times10^{-5}\theta_0$, converging at order 1.98; with insulated ends and $\sigma(T)$
+    the plateau is the exact $\theta_0/(1-\alpha_R\theta_0) = 34.234$ K to $10^{-12}$ (and twice $\theta_0$ at the current where
+    $\alpha_R\theta_0 = 0.5$, the approach to thermal runaway); the transient follows $\theta_s\big(1-e^{-(1-\alpha_R\theta_0)t/\tau}\big)$,
+    $\tau = \rho c\,t/2h = 1.72$ s, to $1.3\times10^{-4}$. (iv) The transient ends within 0.02 K of the steady state.
+    Script: <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/showcase_hotspot.py"><code>solvers/showcase_hotspot.py</code></a>;
+    tests: <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/tests/test_showcase_hotspot.py"><code>tests/test_showcase_hotspot.py</code></a>.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="methods">8. Numerical methods and classic traps</h2>
+  <p>Conduction and electrostatics are the friendliest PDEs in this section: linear, elliptic, symmetric positive definite.
+    Almost any method works; the choice is about geometry, conservation and what you post-process.</p>
+  <ul>
+    <li><b><a href="../methods/fem.html">Finite elements</a></b> with nodal (Lagrange) elements for $\varphi$ are the standard
+      for complex 3D geometry. The current $-\sigma\nabla\varphi$ is then discontinuous between elements and one order less
+      accurate than $\varphi$; use flux recovery or mixed (Raviart–Thomas) elements when the current itself is the quantity of
+      interest.</li>
+    <li><b><a href="../methods/fvm.html">Finite volumes</a></b> conserve current exactly cell by cell — attractive when the current
+      feeds a heat or mass balance (Joule heating, electrochemistry). Use the <em>harmonic</em> mean of $\sigma$ on faces between
+      different materials: the arithmetic mean lets current leak through an insulator.</li>
+    <li><b><a href="../methods/fdm.html">Finite differences</a></b> on regular grids for layered and image-based geometries (the
+      demo uses a cut-cell variant).</li>
+    <li><b><a href="../methods/advanced-discretisation.html#bem">Boundary elements</a></b> for electrostatics in open space
+      (capacitance, fields around insulators and electrodes): only surfaces are meshed and the decay to infinity is exact.</li>
+    <li><b>Solvers:</b> conjugate gradients with algebraic multigrid scale to $10^8$ unknowns
+      (<a href="../methods/linear-algebra.html">linear solvers</a>).</li>
+  </ul>
+  <div class="callout warn">
+    <p><b>Classic traps.</b></p>
+    <ol>
+      <li><b>Floating potential.</b> Only Neumann conditions → singular matrix; fix $\varphi$ at one point (or impose zero mean).</li>
+      <li><b>Conductivity contrast.</b> Copper next to PTFE is a contrast of $10^{24}$ — far beyond double precision. Do not
+        mesh insulators in a conduction problem; make them boundaries ($\mathbf j\cdot\mathbf n = 0$).</li>
+      <li><b>Corner singularities.</b> At a re-entrant corner of interior angle $\alpha \gt \pi$ the current density grows as
+        $r^{\pi/\alpha-1}$ — infinite at a sharp 270° corner. The peak value keeps rising with mesh refinement; that is the
+        physics of a sharp corner, not a bug. Report values at a distance, or model the real fillet radius.</li>
+      <li><b>Joule heat converges slower.</b> $q = \sigma|\nabla\varphi|^2$ is a squared gradient: it has the accuracy of the
+        gradient, not of the potential. Check the mesh on $q$, not on $\varphi$.</li>
+      <li><b>Point and edge electrodes</b> have logarithmic (2D) or $1/r$ (3D) singularities; model the real contact area.</li>
+    </ol>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="coupling">9. Couplings to other fields</h2>
+  <p>Every coupling below needs a mechanism and a size estimate before it goes into a model — the
+    <a href="../modelling/coupling.html">coupling decisions</a> page explains how to decide one-way vs two-way.</p>
+  <h3 id="joule">Joule heating (electric → heat) and $\sigma(T)$ (heat → electric)</h3>
+  <p>Current dissipates power at the rate</p>
+  $$q = \mathbf j\cdot\mathbf E = \frac{|\mathbf j|^2}{\sigma}\quad[\text{W/m}^3],$$
+  <p>which enters the heat equation as a volumetric source (<a href="heat.html#coupling">heat → coupling</a>). Size: a copper
+    busbar at $j = 2$ A/mm² dissipates $(2\times10^{6})^2/5.96\times10^{7}\approx 6.7\times10^{4}$ W/m³; behind a hole with
+    $K = 2.13$, $4.5$ times more at the edge. The back-coupling is the temperature dependence of $\sigma$: hotter metal
+    conducts worse, dissipates more at fixed current, and gets hotter still. The loop gain is $\beta\Delta T_0$; when it reaches 1
+    there is no steady state — <b>thermal runaway</b>, a physical instability (worked through on the
+    <a href="../modelling/coupling.html#live">coupling page</a>). Conduction is so much faster than heat diffusion that it is
+    always solved quasi-statically inside each thermal time step.</p>
+  <h3 id="thermoelectric">Thermoelectric effects (Seebeck, Peltier, Thomson)</h3>
+  <p>A temperature gradient drives electrons too: Ohm's law becomes $\mathbf j = \sigma(-\nabla\varphi - S\nabla T)$, with the
+    Seebeck coefficient $S$. Where current crosses a junction between materials, heat $\Pi\,\mathbf j\cdot\mathbf n$ is absorbed
+    or released, with the Peltier coefficient $\Pi = ST$ <a class="cite" href="#ref-10">[10]</a>. Size: metals have
+    $|S|$ of a few µV/K (copper ≈ 2 µV/K; thermocouple pairs ≈ 40 µV/K), so in power conductors the effect is
+    negligible next to Joule heat — but it is the whole point of thermocouples and, with $|S|\approx 200$ µV/K
+    (Bi₂Te₃ alloys), of thermoelectric coolers and generators.</p>
+  <h3 id="electromigration">Electromigration (electric → atoms)</h3>
+  <p>At very high current densities, the “electron wind” pushes metal atoms along with the current: atoms pile up at one end
+    (hillocks) and voids open at the other. Black's empirical law for the median time to failure,
+    $t_{50} = A\,j^{-n}e^{E_a/k_BT}$ with $n\approx 2$ <a class="cite" href="#ref-11">[11]</a>, captures the strong current and
+    temperature dependence. Size: relevant in chip interconnects and fine solder joints ($j\gtrsim 10^{8}$–$10^{10}$ A/m²),
+    negligible in busbars ($\sim10^{6}$ A/m²). It couples electricity to <a href="mass-transport.html#coupling">mass transport</a>
+    (and through voids, back to $\sigma$). Current crowding (the demo's $K$) is where voids nucleate.</p>
+  <h3 id="piezo">Piezoelectricity and electrostatic forces (electric ⇄ mechanics)</h3>
+  <p>In crystals without a centre of symmetry, strain polarises the material and an electric field strains it. The linear
+    constitutive law couples stress $\boldsymbol\sigma$, strain $\boldsymbol\varepsilon$, field and displacement through the
+    piezoelectric tensor $\mathbf d$: $\boldsymbol\varepsilon = \mathbf s:\boldsymbol\sigma + \mathbf d^{\mathsf T}\mathbf E$,
+    $\mathbf D = \mathbf d:\boldsymbol\sigma + \boldsymbol\epsilon^{\sigma}\mathbf E$ <a class="cite" href="#ref-12">[12]</a>.
+    Quartz has $d_{11}\approx 2.3$ pC/N; PZT ceramics have $d_{33}$ of several hundred pC/N, which is why PZT is the material of
+    ultrasonic transducers, injectors and precision actuators. The FE model solves electrostatics and elasticity
+    simultaneously (one extra scalar unknown per node), see <a href="solid-mechanics.html#coupling">solid mechanics</a>. In
+    ordinary materials the electrostatic (Maxwell) stress $\tfrac12\varepsilon_0E^2$ is the only mechanical effect of the field —
+    $\lesssim 10^{-9}$ Pa inside a current-carrying metal, but $\approx 10^{4}$ Pa across a 2 µm MEMS gap at 100 V, enough to drive
+    electrostatic actuators.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="scales">10. Where the description holds</h2>
+  <p>Ohm's law with a material constant $\sigma$ is a <a href="../levels/continuum.html">continuum</a> law: it averages over many
+    electron collisions. In copper the mean free path is $\ell = v_F\tau_c\approx 1.6\times10^{6}\ \text{m/s}\times
+    2.5\times10^{-14}\ \text{s}\approx 40$ nm <a class="cite" href="#ref-7">[7]</a>. Below roughly that size the description
+    breaks:</p>
+  <ul>
+    <li><b>Thin films and nanowires</b> (tens of nm): surface and grain-boundary scattering raise the resistivity well above
+      the bulk value — $\sigma$ becomes size dependent. Chip interconnects live here.</li>
+    <li><b>Ballistic and quantum transport</b> (nm, low temperature): electrons cross the conductor without scattering;
+      conductance is quantised and computed from the electronic structure (<a href="../levels/electronic.html">electronic level</a>).</li>
+    <li><b>Microstructured conductors</b> (porous, composite, polycrystalline): the continuum law holds locally, and the
+      effective $\sigma$ of the material follows from solving exactly the demo's Laplace problem on the microstructure —
+      homogenisation at the <a href="../levels/mesoscale.html">mesoscale</a>.</li>
+    <li><b>Where $\sigma$ comes from:</b> electron–phonon scattering computed from first principles, or measured; at the
+      <a href="../levels/atomistic.html">atomistic level</a> ionic conductivity of electrolytes and ceramics follows from
+      diffusion of charged species (Nernst–Einstein).</li>
+  </ul>
+
+  <!-- ===================================================================== -->
+  <h2 id="bracket">11. In the bracket</h2>
+  <div class="callout ok">
+    <p><b>Electricity does not enter the bracket model.</b> The aluminium strap of the
+      <a href="../modelling/problem-to-model.html">running case study</a> is an excellent conductor, but no current flows through
+      it: it is not part of a circuit, and both ends are at the same (ground) potential. With $\mathbf j = 0$ there is no Joule
+      heat, no electromigration and no electrostatic force worth estimating. The heat that cycles the strap comes from the
+      machine part, not from a current. This is the honest result of the
+      <a href="../modelling/problem-to-model.html#inventory">phenomenon inventory</a>: list it, estimate it (zero), drop it.</p>
+    <p>Where it <em>would</em> enter: had the same strap been a <b>current-carrying busbar</b>, its Ø8 mm hole at $d/W = 0.27$
+      would crowd the current by $K\approx 2.13$ (the demo's default) and raise the local Joule heating by $K^2\approx 4.5$ —
+      a hot spot exactly where the thermal stress concentration already sits, and a one-way electric → heat → mechanics
+      coupling to add to the model. (One electrical-chemical effect is worth a line on the inventory: a steel bolt in an
+      aluminium part forms a galvanic couple if water is present. That is corrosion — electrochemistry at the surface — not a
+      conduction field in the strap.)</p>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">12. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>Why can you use $\nabla\cdot\mathbf j = 0$ in a copper conductor but not for charge sprayed onto a PTFE film?</summary>
+      <p>The relaxation time decides. In copper net charge disappears within ~$10^{-14}$ s (the collision time), so on any
+        engineering time scale current in = current out. PTFE has $\tau_e = \varepsilon/\sigma$ of days or more: deposited
+        charge stays where it was put, and the right model is electrostatics with that charge as the source.</p></details>
+    <details><summary>A copper busbar 30 × 5 mm carries 300 A and has an 8 mm hole on its centreline. Estimate the nominal and peak Joule heating.</summary>
+      <p>$j_0 = 300/150\ \text{mm}^2 = 2$ A/mm², $q_0 = j_0^2/\sigma = (2\times10^6)^2/5.96\times10^{7}\approx 6.7\times10^{4}$ W/m³.
+        With $d/W = 0.27$, $K\approx 2.13$, so the edge sees $K^2q_0\approx 3.0\times10^{5}$ W/m³. (The hole adds as much resistance as $\Delta L\approx 0.12W\approx 3.6$ mm of extra bar — negligible for the total.)</p></details>
+    <details><summary>Your conduction model has insulated walls everywhere except one electrode with a prescribed current. The solver fails. Why?</summary>
+      <p>With only Neumann conditions $\varphi$ is determined up to a constant: the stiffness matrix is singular. Moreover the
+        problem only has a solution if the injected currents sum to zero. Add a ground (Dirichlet) somewhere — typically at the
+        exit electrode.</p></details>
+    <details><summary>The peak current density at an inside corner of your FE model rises by 15 % every time you halve the mesh size. Bug?</summary>
+      <p>No: at a sharp re-entrant corner $|\mathbf j|\propto r^{\pi/\alpha-1}$ is singular (for 270°, $r^{-1/3}$; each halving of
+        $h$ multiplies the corner value by about $2^{1/3}\approx 1.26$ in the limit). Model the real fillet radius or evaluate the current away from the corner.</p></details>
+    <details><summary>Why is the current crowding factor at a small hole 2, while the stress concentration factor is 3?</summary>
+      <p>Current obeys a scalar Laplace equation with one no-flux condition on the hole, identical to potential flow around a
+        cylinder (surface speed $2U$). Elasticity is a vector problem with two traction-free conditions and Poisson coupling;
+        its solution (Kirsch) gives a peak hoop stress of $3\sigma_\infty$. Same geometry, different PDE, different factor.</p></details>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Griffiths, D. J. (2017). <i>Introduction to Electrodynamics</i>, 4th ed. Cambridge University Press.
+      <a href="https://doi.org/10.1017/9781108333511">doi:10.1017/9781108333511</a>
+      <span class="why">Charge conservation, Gauss's law, Ohm's law, dielectrics; table of dielectric constants (water 80.1, silicon 11.7).</span></li>
+    <li id="ref-2">Jackson, J. D. (1999). <i>Classical Electrodynamics</i>, 3rd ed. Wiley.
+      <span class="why">The rigorous reference for boundary-value problems of electrostatics and interface conditions.</span></li>
+    <li id="ref-3">Haus, H. A. &amp; Melcher, J. R. (1989). <i>Electromagnetic Fields and Energy</i>. Prentice Hall (free on MIT OpenCourseWare, RES.6-001).
+      <span class="why">Quasi-statics done properly: when electroquasistatics and steady conduction apply, charge relaxation, leaky dielectrics.</span></li>
+    <li id="ref-4">Callister, W. D. &amp; Rethwisch, D. G. (2018). <i>Materials Science and Engineering: An Introduction</i>, 10th ed. Wiley.
+      <span class="why">Room-temperature conductivities of metals, semiconductors and insulators; dielectric constants of glasses and polymers.</span></li>
+    <li id="ref-5">Matula, R. A. (1979). Electrical resistivity of copper, gold, palladium, and silver. <i>J. Phys. Chem. Ref. Data</i> 8, 1147–1298.
+      <a href="https://doi.org/10.1063/1.555614">doi:10.1063/1.555614</a> — and, for the alloy, ASM International (1990), <i>ASM Handbook</i> Vol. 2,
+      <i>Properties and Selection: Nonferrous Alloys and Special-Purpose Materials</i> (6061-T6: ≈ 43 % IACS).
+      <span class="why">Temperature dependence of copper's resistivity; conductivity of the bracket alloy.</span></li>
+    <li id="ref-6">Ohanian, H. C. (1983). On the approach to electro- and magneto-static equilibrium. <i>Am. J. Phys.</i> 51, 1020–1022.
+      <a href="https://doi.org/10.1119/1.13364">doi:10.1119/1.13364</a>
+      <span class="why">Why $\varepsilon_0/\sigma$ is unphysically short for good conductors.</span></li>
+    <li id="ref-7">Ashcroft, N. W. &amp; Mermin, N. D. (1976). <i>Solid State Physics</i>. Holt, Rinehart and Winston.
+      <span class="why">Drude and Sommerfeld models: collision time, Fermi velocity, mean free path; carrier statistics in semiconductors.</span></li>
+    <li id="ref-8">Sze, S. M. &amp; Ng, K. K. (2007). <i>Physics of Semiconductor Devices</i>, 3rd ed. Wiley.
+      <span class="why">Where Ohm's law stops: drift–diffusion, velocity saturation, temperature dependence of carriers.</span></li>
+    <li id="ref-9">Batchelor, G. K. (1967). <i>An Introduction to Fluid Dynamics</i>. Cambridge University Press.
+      <span class="why">Irrotational flow past a circular cylinder — the surface-speed factor 2 used to check the demo.</span></li>
+    <li id="ref-10">Goldsmid, H. J. (2010). <i>Introduction to Thermoelectricity</i>. Springer.
+      <a href="https://doi.org/10.1007/978-3-642-00716-3">doi:10.1007/978-3-642-00716-3</a>
+      <span class="why">Seebeck, Peltier and Thomson effects; thermoelectric materials.</span></li>
+    <li id="ref-11">Black, J. R. (1969). Electromigration — a brief survey and some recent results. <i>IEEE Trans. Electron Devices</i> 16(4), 338–347.
+      <a href="https://doi.org/10.1109/T-ED.1969.16754">doi:10.1109/T-ED.1969.16754</a>
+      <span class="why">Black's equation for electromigration lifetime.</span></li>
+    <li id="ref-12">Ikeda, T. (1990). <i>Fundamentals of Piezoelectricity</i>. Oxford University Press.
+      <span class="why">Piezoelectric constitutive equations and material constants.</span></li>
+    <li id="ref-13">Crank, J. &amp; Nicolson, P. (1947). A practical method for numerical evaluation of solutions of partial differential equations of
+      the heat-conduction type. <i>Mathematical Proceedings of the Cambridge Philosophical Society</i> 43(1), 50–67.
+      <a href="https://doi.org/10.1017/S0305004100023197">doi:10.1017/S0305004100023197</a>
+      <span class="why">The time-stepping scheme of the showcase's heat equation.</span></li>
+    <li id="ref-14">Rannacher, R. (1984). Finite element solution of diffusion problems with irregular data. <i>Numerische Mathematik</i> 43(2), 309–327.
+      <a href="https://doi.org/10.1007/BF01390130">doi:10.1007/BF01390130</a>
+      <span class="why">Backward-Euler start-up steps that stop Crank–Nicolson ringing after a sudden switch-on.</span></li>
+  </ol>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* ===================== Current crowding: cut-cell FV + Jacobi-PCG ===================== */
+(function () {
+  const canvas = document.getElementById("cur-canvas");
+  if (!canvas) return;
+  const NY = 80, NX = 240, W = 1, h = W / NY, L = NX * h, N = NX * NY;
+  const CW = 900, CH = 322, X0 = 30, Y0 = 34, PW = 780, PH = 260, S = PW / L;
+  const QMAX = 5;
+  const ctx = Site.setupCanvas(canvas, CW, CH);
+  const off = document.createElement("canvas"); off.width = NX; off.height = NY;
+  const octx = off.getContext("2d"), img = octx.createImageData(NX, NY);
+  const AX = new Float64Array((NX + 1) * NY), AY = new Float64Array(NX * (NY + 1));
+  const D = new Float64Array(N), B = new Float64Array(N), X = new Float64Array(N), Rr = new Float64Array(N);
+  const Z = new Float64Array(N), P = new Float64Array(N), AP = new Float64Array(N), Q = new Float64Array(N);
+  const inside = new Uint8Array(N), PSI = new Float64Array((NX + 1) * (NY + 1));
+  // exact infinite-strip reference (series solution, Python), d/W = 0.05, 0.10, ..., 0.75
+  const KTAB = [2.0041, 2.0167, 2.0381, 2.0694, 2.1118, 2.1672, 2.2383, 2.3287, 2.4434, 2.5895, 2.7773, 3.0221, 3.3480, 3.7949, 4.4346];
+  const DLTAB = [0.0039, 0.0158, 0.0360, 0.0650, 0.1035, 0.1527, 0.2140, 0.2894, 0.3817, 0.4945, 0.6329, 0.8044, 1.0199, 1.2966, 1.6630];
+  const tab = (T, d) => { const u = Math.min(Math.max((d - 0.05) / 0.05, 0), T.length - 1.0001), i = Math.floor(u), f = u - i; return T[i] * (1 - f) + T[i + 1] * f; };
+  const geoSel = document.getElementById("cur-geo"), eqBox = document.getElementById("cur-eq"), slBox = document.getElementById("cur-sl");
+  const out = document.getElementById("cur-readout");
+  let holes = [], geo = "1", dW = 0.27, it = 0, rz = 0, bnorm = 1, res = 1, done = false, active = false, raf = 0;
+
+  const ov = (s0, s1, c, hf) => Math.max(0, Math.min(s1, c + hf) - Math.max(s0, c - hf));
+  function build() {
+    const a = dW / 2;
+    if (geo === "1") holes = [[L / 2, W / 2, a]];
+    else if (geo === "2") holes = [[L / 2 - dW, W / 2, a], [L / 2 + dW, W / 2, a]];
+    else holes = [[L / 2, 0, a]];
+    AX.fill(1); AY.fill(1);
+    for (const [xc, yc, R] of holes) {
+      for (let i = 0; i <= NX; i++) {
+        const dx = i * h - xc; if (Math.abs(dx) >= R) continue;
+        const hf = Math.sqrt(R * R - dx * dx);
+        for (let j = 0; j < NY; j++) AX[i * NY + j] -= ov(j * h, (j + 1) * h, yc, hf) / h;
+      }
+      for (let j = 0; j <= NY; j++) {
+        const dy = j * h - yc; if (Math.abs(dy) >= R) continue;
+        const hf = Math.sqrt(R * R - dy * dy);
+        for (let i = 0; i < NX; i++) AY[i * (NY + 1) + j] -= ov(i * h, (i + 1) * h, xc, hf) / h;
+      }
+    }
+    for (let k = 0; k < AX.length; k++) AX[k] = AX[k] < 1e-9 ? 0 : Math.min(1, AX[k]);
+    for (let k = 0; k < AY.length; k++) AY[k] = AY[k] < 1e-9 ? 0 : Math.min(1, AY[k]);
+    for (let i = 0; i < NX; i++) { AY[i * (NY + 1)] = 0; AY[i * (NY + 1) + NY] = 0; }   // insulated long edges
+    B.fill(0); let bb = 0;
+    for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) {
+      const k = i * NY + j;
+      let d = (i === 0 ? 2 : 1) * AX[i * NY + j] + (i === NX - 1 ? 2 : 1) * AX[(i + 1) * NY + j]
+            + AY[i * (NY + 1) + j] + AY[i * (NY + 1) + j + 1];
+      D[k] = d > 1e-12 ? d : 0;
+      if (i === 0) { B[k] = 2 * AX[j]; bb += B[k] * B[k]; }
+      const xc = (i + 0.5) * h, yc = (j + 0.5) * h;
+      inside[k] = holes.some(([hx, hy, R]) => (xc - hx) ** 2 + (yc - hy) ** 2 < R * R) ? 1 : 0;
+      X[k] = D[k] > 0 ? 1 - xc / L : 0;              // initial guess: the solution without the hole
+    }
+    bnorm = Math.sqrt(bb);
+    matvec(X, AP); rz = 0; let rr = 0;
+    for (let k = 0; k < N; k++) { Rr[k] = B[k] - AP[k]; Z[k] = D[k] > 0 ? Rr[k] / D[k] : 0; P[k] = Z[k]; rz += Rr[k] * Z[k]; rr += Rr[k] * Rr[k]; }
+    it = 0; res = Math.sqrt(rr) / bnorm; done = res < 1e-10;
+  }
+  function matvec(v, o) {
+    for (let i = 0; i < NX; i++) {
+      const base = i * NY, by = i * (NY + 1);
+      for (let j = 0; j < NY; j++) {
+        const k = base + j;
+        if (D[k] === 0) { o[k] = 0; continue; }
+        let s = D[k] * v[k];
+        if (i > 0) s -= AX[base + j] * v[k - NY];
+        if (i < NX - 1) s -= AX[base + NY + j] * v[k + NY];
+        if (j > 0) s -= AY[by + j] * v[k - 1];
+        if (j < NY - 1) s -= AY[by + j + 1] * v[k + 1];
+        o[k] = s;
+      }
+    }
+  }
+  function pcgStep() {
+    matvec(P, AP);
+    let pAp = 0; for (let k = 0; k < N; k++) pAp += P[k] * AP[k];
+    if (!(pAp > 0)) { done = true; return; }
+    const al = rz / pAp; let rzn = 0, rr = 0;
+    for (let k = 0; k < N; k++) {
+      X[k] += al * P[k]; Rr[k] -= al * AP[k];
+      Z[k] = D[k] > 0 ? Rr[k] / D[k] : 0; rzn += Rr[k] * Z[k]; rr += Rr[k] * Rr[k];
+    }
+    const be = rzn / rz; rz = rzn;
+    for (let k = 0; k < N; k++) P[k] = Z[k] + be * P[k];
+    it++; res = Math.sqrt(rr) / bnorm;
+    if (!isFinite(res)) { build(); return; }           // safety: restart on any numerical failure
+    if (res < 1e-10 || it >= 3000) done = true;
+  }
+  function current() {              // current per unit thickness entering at x = 0 (sigma = 1, V = 1)
+    let I = 0; for (let j = 0; j < NY; j++) I += 2 * AX[j] * (1 - X[j]);
+    return I;
+  }
+  function bil(px, py) {
+    const gx = px / h - 0.5, gy = py / h - 0.5;
+    const i = Math.min(Math.max(Math.floor(gx), 0), NX - 2), j = Math.min(Math.max(Math.floor(gy), 0), NY - 2);
+    const fx = gx - i, fy = gy - j, k = i * NY + j;
+    return (1 - fx) * (1 - fy) * X[k] + fx * (1 - fy) * X[k + NY] + (1 - fx) * fy * X[k + 1] + fx * fy * X[k + NY + 1];
+  }
+  // potential on the hole boundary: samples at r = a + 1.5h and a + 2.5h, quadratic extrapolation (dphi/dn = 0 on the edge)
+  function phiB(xc, yc, R, t) {
+    const c = Math.cos(t), s = Math.sin(t), r1 = R + 1.5 * h, r2 = R + 2.5 * h;
+    const y1 = yc + r1 * s, y2 = yc + r2 * s;
+    if (y1 < 0.5 * h || y2 < 0.5 * h || y1 > W - 0.5 * h || y2 > W - 0.5 * h) return NaN;
+    return (6.25 * bil(xc + r1 * c, y1) - 2.25 * bil(xc + r2 * c, y2)) / 4;
+  }
+  function edgeK(I) {               // max |j| on the hole boundary from the tangential derivative of phi
+    let best = 0;
+    for (const [xc, yc, R] of holes) {
+      const dt = 0.5 * h / R;
+      for (let m = 0; m < 180; m++) {
+        const t = (m + 0.5) * Math.PI / 90;
+        const a = phiB(xc, yc, R, t + dt), b = phiB(xc, yc, R, t - dt);
+        if (isNaN(a) || isNaN(b)) continue;
+        const v = Math.abs(a - b) / (2 * dt * R);
+        if (v > best) best = v;
+      }
+    }
+    return best / (I / W);
+  }
+  function fields(I) {
+    for (let i = 0; i <= NX; i++) {
+      const pb = i * (NY + 1); let s = 0; PSI[pb] = 0;
+      for (let j = 0; j < NY; j++) {
+        const a = AX[i * NY + j]; let f;
+        if (i === 0) f = 2 * a * (1 - X[j]);
+        else if (i === NX) f = 2 * a * X[(NX - 1) * NY + j];
+        else f = a * (X[(i - 1) * NY + j] - X[i * NY + j]);
+        s += f; PSI[pb + j + 1] = s;
+      }
+    }
+    const j0 = I / W;
+    for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) {
+      const k = i * NY + j;
+      if (D[k] === 0 || inside[k]) { Q[k] = -1; continue; }
+      let sx = 0, nx = 0, sy = 0, ny = 0;
+      if (AX[i * NY + j] > 0) { sx += i === 0 ? (1 - X[k]) / (h / 2) : (X[k - NY] - X[k]) / h; nx++; }
+      if (AX[(i + 1) * NY + j] > 0) { sx += i === NX - 1 ? X[k] / (h / 2) : (X[k] - X[k + NY]) / h; nx++; }
+      if (AY[i * (NY + 1) + j] > 0) { sy += (X[k - 1] - X[k]) / h; ny++; }
+      if (AY[i * (NY + 1) + j + 1] > 0) { sy += (X[k] - X[k + 1]) / h; ny++; }
+      const jx = nx ? sx / nx : 0, jy = ny ? sy / ny : 0;
+      Q[k] = (jx * jx + jy * jy) / (j0 * j0);
+    }
+  }
+  // marching squares on a grid; levels l0*step ... ; pts(i,j) -> canvas coords
+  function contour(val, ni, nj, valid, step, nmax, px, py) {
+    ctx.beginPath();
+    for (let i = 0; i < ni - 1; i++) for (let j = 0; j < nj - 1; j++) {
+      if (valid && !(valid(i, j) && valid(i + 1, j) && valid(i, j + 1) && valid(i + 1, j + 1))) continue;
+      const a = val(i, j), b = val(i + 1, j), c = val(i + 1, j + 1), d = val(i, j + 1);
+      const lo = Math.min(a, b, c, d), hi = Math.max(a, b, c, d);
+      const m0 = Math.max(1, Math.ceil(lo / step)), m1 = Math.min(nmax, Math.floor(hi / step));
+      for (let m = m0; m <= m1; m++) {
+        const lv = m * step, pts = [];
+        const edge = (v1, v2, x1, y1, x2, y2) => {
+          if ((v1 - lv) * (v2 - lv) < 0) { const f = (lv - v1) / (v2 - v1); pts.push([x1 + f * (x2 - x1), y1 + f * (y2 - y1)]); }
+        };
+        edge(a, b, i, j, i + 1, j); edge(b, c, i + 1, j, i + 1, j + 1); edge(c, d, i + 1, j + 1, i, j + 1); edge(d, a, i, j + 1, i, j);
+        for (let q = 0; q + 1 < pts.length; q += 2) {
+          ctx.moveTo(px(pts[q][0]), py(pts[q][1])); ctx.lineTo(px(pts[q + 1][0]), py(pts[q + 1][1]));
+        }
+      }
+    }
+    ctx.stroke();
+  }
+  const cx = x => X0 + x * S, cy = y => Y0 + PH - y * S;
+  function draw() {
+    const I = current(); fields(I);
+    const dat = img.data;
+    for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) {
+      const k = i * NY + j, p = 4 * ((NY - 1 - j) * NX + i);
+      if (Q[k] < 0) { dat[p] = 15; dat[p + 1] = 19; dat[p + 2] = 32; }
+      else { const c = Site.colormap(Q[k] / QMAX); dat[p] = c[0]; dat[p + 1] = c[1]; dat[p + 2] = c[2]; }
+      dat[p + 3] = 255;
+    }
+    octx.putImageData(img, 0, 0);
+    ctx.clearRect(0, 0, CW, CH);
+    ctx.save(); ctx.beginPath(); ctx.rect(X0, Y0, PW, PH); ctx.clip();
+    ctx.imageSmoothingEnabled = true; ctx.drawImage(off, X0, Y0, PW, PH);
+    ctx.lineWidth = 1;
+    if (eqBox.checked) {
+      ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.setLineDash([4, 3]);
+      contour((i, j) => X[i * NY + j], NX, NY, (i, j) => D[i * NY + j] > 0 && !inside[i * NY + j], 1 / 16, 15,
+        u => cx((u + 0.5) * h), v => cy((v + 0.5) * h));
+      ctx.setLineDash([]);
+    }
+    if (slBox.checked && I > 0) {
+      ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.lineWidth = 1.3;
+      contour((i, j) => PSI[i * (NY + 1) + j], NX + 1, NY + 1, null, I / 12, 11, u => cx(u * h), v => cy(v * h));
+    }
+    ctx.fillStyle = "#0f1320"; ctx.strokeStyle = "#d9d4c4"; ctx.lineWidth = 1.5;
+    for (const [xc, yc, R] of holes) { ctx.beginPath(); ctx.arc(cx(xc), cy(yc), R * S, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
+    ctx.restore();
+    ctx.strokeStyle = "#d9d4c4"; ctx.lineWidth = 1; ctx.strokeRect(X0, Y0, PW, PH);
+    ctx.fillStyle = "#c4532f"; ctx.fillRect(X0 - 7, Y0, 7, PH);
+    ctx.fillStyle = "#2f5bd3"; ctx.fillRect(X0 + PW, Y0, 7, PH);
+    ctx.font = "13px system-ui, sans-serif"; ctx.fillStyle = "#e6e9f0"; ctx.textAlign = "left";
+    ctx.fillText("φ = 1  (current in)", X0, Y0 - 12);
+    ctx.textAlign = "right"; ctx.fillText("φ = 0  (current out)", X0 + PW, Y0 - 12);
+    ctx.textAlign = "center"; ctx.fillStyle = "#aab2c5";
+    ctx.fillText("insulated edges · strip length 3W · width W", X0 + PW / 2, Y0 + PH + 20);
+    // colour bar
+    const bx = X0 + PW + 30, bw = 14;
+    for (let y = 0; y < PH; y++) { const c = Site.colormap(1 - y / PH); ctx.fillStyle = `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`; ctx.fillRect(bx, Y0 + y, bw, 1.2); }
+    ctx.fillStyle = "#e6e9f0"; ctx.textAlign = "left"; ctx.font = "12px system-ui, sans-serif";
+    for (let v = 0; v <= QMAX; v++) ctx.fillText(v === QMAX ? "≥" + v : String(v), bx + bw + 5, Y0 + PH - v / QMAX * PH + 4);
+    ctx.fillText("q/q₀", bx - 6, Y0 - 12);
+  }
+  const f3 = v => v.toFixed(3), pct = v => (100 * v).toFixed(1) + " %";
+  function report() {
+    const I = current(), K = edgeK(I), R = W / I;    // R in units of 1/(sigma t), strip of length L
+    const dL = (R - L / W) * W;                       // extra resistance as an equivalent strip length
+    const net = geo === "n" ? 1 - dW / 2 : 1 - dW;
+    let ref = "";
+    if (geo === "1") ref = ` · exact (infinite strip) <b>${f3(tab(KTAB, dW))}</b> · infinite plate 2`;
+    if (geo === "n") ref = ` · exact (= hole in a strip 2W wide) <b>${f3(tab(KTAB, dW / 2))}</b>`;
+    let dref = "";
+    if (geo === "1") dref = ` · exact ${f3(tab(DLTAB, dW))} · small-hole (π/2)(d/W)² = ${f3(Math.PI / 2 * dW * dW)}`;
+    if (geo === "2") dref = ` · 2 × single hole = ${f3(2 * tab(DLTAB, dW))} (the holes interact)`;
+    if (geo === "n") dref = ` · exact ${f3(2 * tab(DLTAB, dW / 2))}`;
+    const q0 = (2e6) ** 2 / 5.96e7, pv = done ? "" : " <i>(provisional until converged)</i>";
+    out.innerHTML =
+      `PCG iteration ${it}, relative residual ${res.toExponential(1)} ${done ? "— <b>converged</b>" : "— converging…"}<br>` +
+      `Crowding factor K = j<sub>max</sub>/j<sub>0</sub> = <b>${f3(K)}</b>${ref}${pv}<br>` +
+      `on the net section: K·(1 − ${geo === "n" ? "a" : "d"}/W) = ${f3(K * net)} · peak Joule heating q<sub>max</sub>/q<sub>0</sub> = K² = <b>${(K * K).toFixed(2)}</b><br>` +
+      `Extra resistance = strip length ΔL = <b>${f3(dL)}</b> W${dref} → ${dL < 0 ? "" : "+"}${pct(dL / (L / W))} for the strip shown${pv}<br>` +
+      `Copper busbar at j<sub>0</sub> = 2 A/mm²: q<sub>0</sub> = ${(q0 / 1e4).toFixed(1)}×10⁴ W/m³, at the edge ${(K * K * q0 / 1e5).toFixed(1)}×10⁵ W/m³`;
+  }
+  function frame() {
+    raf = 0;
+    if (!active) return;
+    for (let s = 0; s < 6 && !done; s++) pcgStep();
+    draw(); report();
+    if (!done) raf = requestAnimationFrame(frame);
+  }
+  function start() { if (active && !raf && !done) raf = requestAnimationFrame(frame); }
+  function restart() { build(); draw(); report(); start(); }
+  Site.bindRange(document.getElementById("cur-d"), document.getElementById("cur-d-out"), v => v.toFixed(2), v => { dW = v; restart(); });
+  geoSel.addEventListener("change", () => { geo = geoSel.value; restart(); });
+  eqBox.addEventListener("change", draw); slBox.addEventListener("change", draw);
+  Site.whenVisible(canvas, () => { active = true; start(); },
+    () => { active = false; if (raf) cancelAnimationFrame(raf); raf = 0; });
+})();
+</script>
+</body>
+</html>
