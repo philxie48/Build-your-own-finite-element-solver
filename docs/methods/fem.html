@@ -553,7 +553,7 @@ flowchart TD
     out.innerHTML = "";
     const p = document.createElement("p");
     p.className = "meta";
-    p.textContent = "Could not load mermaid from the CDN (offline?). Flowchart source:";
+    p.textContent = "Could not load the mermaid library. Flowchart source:";
     const pre = document.createElement("pre");
     pre.textContent = src.textContent.trim();
     out.appendChild(p); out.appendChild(pre);
@@ -572,7 +572,7 @@ flowchart TD
     if (window.mermaid) { render(); return; }
     out.textContent = "Loading diagram…";
     const s = document.createElement("script");
-    s.src = "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js";
+    s.src = "../assets/vendor/mermaid-10.9.8/mermaid.min.js";
     s.onload = render;
     s.onerror = fail;
     document.head.appendChild(s);

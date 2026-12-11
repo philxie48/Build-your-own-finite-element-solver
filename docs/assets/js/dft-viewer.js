@@ -1,8 +1,8 @@
 /* Electron-density viewer for levels/electronic.html ("See the electrons").
    - Molecules: Kohn–Sham DFT volumes written by solvers/dft_densities.py (manifest.json + <key>.bin).
    - Hydrogen atom: exact orbitals ψ_nlm evaluated here on a grid.
-   - 3D: three.js (ES module from the CDN, via the page's import map) + our own marching cubes
-     (case tables from three's examples/jsm/objects/MarchingCubes.js). If WebGL or the CDN is
+   - 3D: three.js (local ES-module copy in assets/vendor, via the page's import map) + our own marching cubes
+     (case tables from three's examples/jsm/objects/MarchingCubes.js). If WebGL or the library is
      unavailable the 3D panel shows a message; the 2D slice panel still works.
    - Nothing is downloaded until the widget is near the viewport.                                    */
 (function () {
@@ -739,7 +739,7 @@
       ui.view.classList.add("dftv-off");
       msg(err.message === "nowebgl"
         ? "3D view unavailable: WebGL is switched off or not supported in this browser. The slice panel still shows the same data."
-        : "3D view unavailable: the three.js library could not be loaded from the CDN (offline?). The slice panel still shows the same data.");
+        : "3D view unavailable: the three.js library could not be loaded. The slice panel still shows the same data.");
     } else {
       ui.spin.checked = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       st.three.controls.autoRotate = ui.spin.checked;

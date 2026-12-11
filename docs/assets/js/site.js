@@ -101,10 +101,10 @@
     </div>`;
   }
 
-  // ---- KaTeX (loaded from CDN) ----
+  // ---- KaTeX (local copy in assets/vendor) ----
   function loadCSS(href) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = href; document.head.appendChild(l); }
   function loadJS(src) { return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
-  const K = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/";
+  const K = root + "assets/vendor/katex-0.16.11/";   // local copy (MIT), no CDN needed
   window.SiteMath = {
     ready: (async () => {
       loadCSS(K + "katex.min.css");
