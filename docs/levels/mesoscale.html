@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mesoscale: phase-field and microstructure — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -36,6 +37,7 @@
     <li><a href="#software">Software</a></li>
     <li><a href="#limits">Limitations</a></li>
     <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References and further reading</a></li>
   </ol></div>
 
   <!-- ===================================================================== -->
@@ -72,19 +74,19 @@
     it is conserved:</p>
   <div class="grid grid-2">
     <div class="card"><span class="band" style="background:var(--c-meso)"></span>
-      <h3>Allen–Cahn (non-conserved)</h3>
+      <h3>Allen–Cahn (non-conserved) <a class="cite" href="#ref-3">[3]</a></h3>
       $$\frac{\partial\phi}{\partial t} = -L\,\frac{\delta F}{\delta\phi} = -L\big(f'(\phi) - \kappa\nabla^2\phi\big)$$
       <p>The field can change locally: solidification, grain growth, ordering, damage. Interfaces move with velocity
         proportional to curvature, so small grains shrink and disappear.</p>
     </div>
     <div class="card"><span class="band" style="background:var(--c-meso)"></span>
-      <h3>Cahn–Hilliard (conserved)</h3>
+      <h3>Cahn–Hilliard (conserved) <a class="cite" href="#ref-2">[2]</a></h3>
       $$\frac{\partial c}{\partial t} = \nabla\cdot\Big(M\,\nabla\frac{\delta F}{\delta c}\Big) = \nabla\cdot\big(M\nabla\mu\big),\quad \mu = f'(c) - \kappa\nabla^2 c$$
       <p>Concentration can only move by diffusion — the total amount of each species is fixed. Fourth order in space.
         Describes phase separation in alloys, polymers, batteries.</p>
     </div>
   </div>
-  <p>Both are <b>gradient flows</b>: one can prove $dF/dt \le 0$. That property is also the best sanity check for a code.</p>
+  <p>Both are <b>gradient flows</b>: for $L, M \ge 0$ and periodic or no-flux boundaries one can prove $dF/dt \le 0$. That property is also the best sanity check for a code.</p>
   <ol class="steps">
     <li><strong>Choose fields and free energy</strong>order parameters, $f(\phi)$ (from thermodynamic databases, CALPHAD, or DFT), $\kappa$ from the interface energy, elastic or electric energy terms if needed.</li>
     <li><strong>Pick the dynamics</strong>Allen–Cahn for non-conserved fields, Cahn–Hilliard for conserved ones; mobilities $L$, $M$ from atomistic data.</li>
@@ -97,12 +99,13 @@
   <h2 id="ch-demo">3. Live: spinodal decomposition (Cahn–Hilliard)</h2>
   <p>A homogeneous alloy quenched into the <b>spinodal</b> region ($f''(c) &lt; 0$, here $|c| &lt; 1/\sqrt3 \approx 0.58$) is unstable to
     tiny fluctuations: they grow spontaneously and the alloy un-mixes into A-rich and B-rich regions that then coarsen
-    (Lifshitz–Slyozov: length scale $\propto t^{1/3}$).</p>
+    (Lifshitz–Slyozov<a class="cite" href="#ref-4">[4]</a>: length scale $\propto t^{1/3}$).</p>
   <div class="widget" id="ch">
     <p class="widget-title">Cahn–Hilliard on a 128 × 128 periodic grid (explicit finite differences)</p>
     <p class="widget-sub">Average composition c̄ = 0 gives an interconnected (bicontinuous) pattern; |c̄| ≈ 0.4 gives droplets of
       the minority phase. Beyond |c̄| ≈ 0.58 the mixture is metastable: small noise decays and nothing happens (it would need
-      nucleation). Watch the readout: the mean composition stays fixed while the free energy falls.</p>
+      nucleation); just inside the spinodal (|c̄| ≈ 0.5–0.58) the instability grows very slowly. Watch the readout: the mean
+      composition stays fixed while the free energy falls.</p>
     <div class="pf-row">
       <canvas id="ch-canvas"></canvas>
       <canvas id="ch-plot" class="light"></canvas>
@@ -125,9 +128,11 @@
   <h2 id="grains">4. Live: grain growth in a polycrystal</h2>
   <p>A polycrystal is a space-filling mosaic of grains with different crystal orientations. Grain boundaries carry energy
     $\gamma_{gb}$, so the structure coarsens: boundaries migrate toward their centre of curvature, small grains vanish, and the
-    mean grain area grows linearly in time (“parabolic” grain growth, $\bar R^2 - \bar R_0^2 \propto t$). Phase-field models do this
-    with many order parameters $\eta_1\dots\eta_Q$ (Fan–Chen model); the demo uses the equivalent and cheaper <b>Q-state Potts
-    Monte Carlo</b> model:</p>
+    mean grain area grows linearly in time in the ideal, curvature-driven limit (“parabolic” grain growth,
+    $\bar R^2 - \bar R_0^2 \propto t$; simulations and experiments often find a somewhat smaller exponent<a class="cite" href="#ref-7">[7]</a>).
+    Phase-field models do this with many order parameters $\eta_1\dots\eta_Q$ (Fan–Chen model<a class="cite" href="#ref-6">[6]</a>); the
+    demo uses the cheaper <b>Q-state Potts Monte Carlo</b> model<a class="cite" href="#ref-7">[7]</a>, a different model that
+    captures the same curvature-driven coarsening:</p>
   <ol class="steps">
     <li><strong>Lattice of orientations</strong>Each site carries a grain label $q \in \{1,\dots,Q\}$; energy $E = \sum_{\langle ij\rangle}(1-\delta_{q_iq_j})$ counts unlike neighbour pairs (8 neighbours).</li>
     <li><strong>Propose</strong>Pick a random site and give it the label of a random neighbour.</li>
@@ -154,15 +159,17 @@
   <h2 id="fracture">5. Example: phase-field fracture</h2>
   <p>The same diffuse-interface idea works for cracks. A <b>damage field</b> $d(\mathbf x) \in [0,1]$ marks intact material
     ($d=0$) and fully broken material ($d=1$); the crack is smeared over a length scale $\ell_0$. In the widely used <b>AT2</b>
-    model the total energy of a body with displacement $\mathbf u$ is</p>
+    model<a class="cite" href="#ref-8">[8]</a><a class="cite" href="#ref-9">[9]</a> the total energy of a body with displacement $\mathbf u$ is</p>
   $$\Pi(\mathbf u, d) = \int_\Omega (1-d)^2\,\psi_e\big(\boldsymbol\varepsilon(\mathbf u)\big)\,dV
      \;+\; G_c\int_\Omega\Big(\frac{d^2}{2\ell_0} + \frac{\ell_0}{2}\,|\nabla d|^2\Big)\,dV .$$
   <ul>
     <li>The <b>degradation function</b> $(1-d)^2$ removes stiffness where the material is broken.</li>
-    <li>The second integral is a regularised crack surface: as $\ell_0 \to 0$ it tends to $G_c \times$ crack length (Griffith's
-      fracture energy). In 1D the optimal profile is $d(x) = e^{-|x|/\ell_0}$.</li>
+    <li>The second integral is a regularised crack surface: as $\ell_0 \to 0$ it tends to $G_c \times$ crack length in 2D (crack
+      area in 3D) — Griffith's fracture energy. In 1D the optimal profile is $d(x) = e^{-|x|/\ell_0}$.</li>
     <li>Irreversibility (cracks do not heal) is enforced with a <b>history field</b> $\mathcal H = \max_{\tau\le t}\psi_e^+$, the largest
-      tensile elastic energy seen so far.</li>
+      tensile elastic energy seen so far. Only the tensile part $\psi_e^+$ drives the crack (compression does not open
+      cracks). Codes either degrade only $\psi_e^+$ in the energy above, or — the cheaper <em>hybrid</em> formulation — keep
+      $(1-d)^2\psi_e$ for the stress and use $\psi_e^+$ only in the history field; both are common.</li>
   </ul>
   <p>It is solved with the <a href="../methods/fem.html">finite element method</a> in a <b>staggered</b> scheme: for each load step,
     (1) solve mechanical equilibrium $\nabla\cdot\big[(1-d)^2\boldsymbol\sigma_0(\mathbf u)\big] = \mathbf 0$ with $d$ frozen;
@@ -183,13 +190,13 @@
   <h2 id="numerics">6. Numerical methods used at this level</h2>
   <div class="grid grid-3">
     <div class="card"><span class="band" style="background:var(--c-fdm)"></span><h3>Finite differences</h3>
-      <p>Regular grids, explicit time stepping — what the demos on this page use. Simple and easy to parallelise, but the
+      <p>Regular grids, explicit time stepping — what the Cahn–Hilliard demo on this page uses. Simple and easy to parallelise, but the
         stability limit forces tiny time steps for fourth-order equations.</p>
       <p><a href="../methods/fdm.html">FDM solver page →</a></p></div>
     <div class="card"><span class="band" style="background:var(--c-cont)"></span><h3>Spectral (FFT) semi-implicit</h3>
       <p>On periodic boxes, treat the stiff linear term implicitly in Fourier space:
         $\hat c^{\,n+1}_{\mathbf k} = \dfrac{\hat c^{\,n}_{\mathbf k} - \Delta t\,M k^2\,\widehat{f'(c^n)}_{\mathbf k}}{1 + \Delta t\,M\kappa k^4}$.
-        Allows 100–1000× larger steps; the standard for alloy microstructures.</p></div>
+        Allows 100–1000× larger steps; the standard for alloy microstructures<a class="cite" href="#ref-5">[5]</a>.</p></div>
     <div class="card"><span class="band" style="background:var(--c-fem)"></span><h3>Finite elements</h3>
       <p>Complex geometry, adaptive mesh refinement at interfaces, coupling to mechanics (fracture, elasticity) and
         implicit Newton solvers.</p>
@@ -204,7 +211,8 @@
   $$\langle\boldsymbol\sigma\rangle = \mathbf C^{\text{eff}} : \langle\boldsymbol\varepsilon\rangle, \qquad
     \langle\mathbf q\rangle = -\mathbf k^{\text{eff}}\,\langle\nabla T\rangle, \qquad
     \Big(\textstyle\sum_i \frac{f_i}{k_i}\Big)^{-1} \le k^{\text{eff}} \le \sum_i f_i\,k_i .$$
-  <p>The bounds (Reuss/Wiener, harmonic and arithmetic mean over volume fractions $f_i$) bracket the answer; the actual value
+  <p>These Wiener bounds (harmonic and arithmetic mean over volume fractions $f_i$ — the conductivity analogue of the
+    Reuss and Voigt bounds for stiffness) bracket the answer; the actual value
     depends on the morphology — a bicontinuous structure from the Cahn–Hilliard demo conducts very differently from isolated
     droplets with the same volume fraction.</p>
   <div class="flow">
@@ -224,7 +232,7 @@
   <h2 id="limits">9. Limitations</h2>
   <ul>
     <li><b>Artificial interface width:</b> real interfaces are ~1 nm, model interfaces must span 3–5 grid cells, so $\ell$ is often
-      inflated; “thin-interface” corrections are needed to keep kinetics quantitative.</li>
+      inflated; “thin-interface” corrections<a class="cite" href="#ref-10">[10]</a> are needed to keep kinetics quantitative.</li>
     <li><b>Parameters come from below:</b> $f(\phi)$, $\kappa$, mobilities and $G_c$ must be fitted to CALPHAD, atomistic
       simulations or experiments; the results are only as good as these inputs.</li>
     <li><b>Cost in 3D:</b> fine grids × many order parameters × stiff equations; large 3D runs need HPC.</li>
@@ -252,6 +260,40 @@
       <p>It sets the width of the smeared crack and, through the model, the critical stress for crack nucleation
         ($\sigma_c \propto \sqrt{E G_c/\ell_0}$). The mesh must be finer than $\ell_0$ along the crack path.</p></details>
   </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Provatas, N. &amp; Elder, K. (2010). <i>Phase-Field Methods in Materials Science and Engineering</i>. Wiley-VCH.
+      <a href="https://doi.org/10.1002/9783527631520">doi:10.1002/9783527631520</a>
+      <span class="why">Textbook on free-energy functionals, Allen–Cahn/Cahn–Hilliard dynamics and their numerical solution.</span></li>
+    <li id="ref-2">Cahn, J. W. &amp; Hilliard, J. E. (1958). Free energy of a nonuniform system. I. Interfacial free energy. <i>Journal of Chemical Physics</i> 28, 258–267.
+      <a href="https://doi.org/10.1063/1.1744102">doi:10.1063/1.1744102</a>
+      <span class="why">The gradient-energy functional and the diffuse-interface energy.</span></li>
+    <li id="ref-3">Allen, S. M. &amp; Cahn, J. W. (1979). A microscopic theory for antiphase boundary motion and its application to antiphase domain coarsening. <i>Acta Metallurgica</i> 27, 1085–1095.
+      <a href="https://doi.org/10.1016/0001-6160(79)90196-2">doi:10.1016/0001-6160(79)90196-2</a>
+      <span class="why">The non-conserved (Allen–Cahn) equation and curvature-driven boundary motion.</span></li>
+    <li id="ref-4">Lifshitz, I. M. &amp; Slyozov, V. V. (1961). The kinetics of precipitation from supersaturated solid solutions. <i>Journal of Physics and Chemistry of Solids</i> 19, 35–50.
+      <a href="https://doi.org/10.1016/0022-3697(61)90054-3">doi:10.1016/0022-3697(61)90054-3</a>
+      <span class="why">The $t^{1/3}$ coarsening law.</span></li>
+    <li id="ref-5">Chen, L.-Q. &amp; Shen, J. (1998). Applications of semi-implicit Fourier-spectral method to phase field equations. <i>Computer Physics Communications</i> 108, 147–158.
+      <a href="https://doi.org/10.1016/S0010-4655(97)00115-X">doi:10.1016/S0010-4655(97)00115-X</a>
+      <span class="why">The semi-implicit spectral scheme of section 6.</span></li>
+    <li id="ref-6">Fan, D. &amp; Chen, L.-Q. (1997). Computer simulation of grain growth using a continuum field model. <i>Acta Materialia</i> 45, 611–622.
+      <a href="https://doi.org/10.1016/S1359-6454(96)00200-5">doi:10.1016/S1359-6454(96)00200-5</a>
+      <span class="why">Multi-order-parameter phase-field model of grain growth.</span></li>
+    <li id="ref-7">Anderson, M. P., Srolovitz, D. J., Grest, G. S. &amp; Sahni, P. S. (1984). Computer simulation of grain growth — I. Kinetics. <i>Acta Metallurgica</i> 32, 783–791.
+      <a href="https://doi.org/10.1016/0001-6160(84)90151-2">doi:10.1016/0001-6160(84)90151-2</a>
+      <span class="why">The Q-state Potts Monte Carlo model of grain growth used in the demo.</span></li>
+    <li id="ref-8">Bourdin, B., Francfort, G. A. &amp; Marigo, J.-J. (2000). Numerical experiments in revisited brittle fracture. <i>Journal of the Mechanics and Physics of Solids</i> 48, 797–826.
+      <a href="https://doi.org/10.1016/S0022-5096(99)00028-9">doi:10.1016/S0022-5096(99)00028-9</a>
+      <span class="why">The regularised (phase-field) variational fracture functional.</span></li>
+    <li id="ref-9">Miehe, C., Hofacker, M. &amp; Welschinger, F. (2010). A phase field model for rate-independent crack propagation: Robust algorithmic implementation based on operator splits. <i>Computer Methods in Applied Mechanics and Engineering</i> 199, 2765–2778.
+      <a href="https://doi.org/10.1016/j.cma.2010.04.011">doi:10.1016/j.cma.2010.04.011</a>
+      <span class="why">The history field and the staggered (operator-split) solution scheme.</span></li>
+    <li id="ref-10">Karma, A. &amp; Rappel, W.-J. (1998). Quantitative phase-field modeling of dendritic growth in two and three dimensions. <i>Physical Review E</i> 57, 4323–4349.
+      <a href="https://doi.org/10.1103/PhysRevE.57.4323">doi:10.1103/PhysRevE.57.4323</a>
+      <span class="why">Thin-interface analysis that keeps kinetics quantitative with an inflated interface width.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Finite Element Method — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -48,6 +49,7 @@
     <li><a href="#geometry">Geometry flexibility</a></li>
     <li><a href="#checklist">Recipe: checklist &amp; flowchart</a></li>
     <li><a href="#multiphysics">Nonlinear &amp; multiphysics</a></li>
+    <li><a href="#references">References</a></li>
   </ol></div>
 
   <h2 id="idea">1. The idea</h2>
@@ -127,7 +129,7 @@
     $\Pi(u)=\int\tfrac12k|\nabla u|^2-fu\,d\Omega$ (Ritz), which is why $K$ is symmetric positive definite.</div>
 
   <h2 id="shape">4. Shape functions in 1-D: hat functions</h2>
-  <p>On $[0,1]$ with nodes $x_0<x_1<\dots<x_n$, the hat function $N_i$ is 1 at $x_i$, 0 at every other node, and linear
+  <p>On $[0,1]$ with nodes $x_0\lt x_1\lt\dots\lt x_n$, the hat function $N_i$ is 1 at $x_i$, 0 at every other node, and linear
     on each element. Any continuous piecewise-linear function is a weighted sum of hats, and the weights are just the
     nodal values: $u_h(x)=\sum_i N_i(x)\,u_i$. Two hats overlap only if their nodes share an element — this is why $K$
     is sparse (tridiagonal in 1-D).</p>
@@ -213,7 +215,8 @@
   <h2 id="gauss">7. Gauss quadrature</h2>
   <p>Integrals are evaluated on the reference element as weighted sums of the integrand at special points:
     $\int_{\Omega_e}g\,d\Omega=\int_{\hat T}g(\mathbf x(\boldsymbol\xi))\det J\,d\boldsymbol\xi\approx\sum_q w_q\,g(\mathbf x(\boldsymbol\xi_q))\det J(\boldsymbol\xi_q)$.
-    An $n$-point Gauss–Legendre rule in 1-D integrates polynomials of degree $2n-1$ exactly.</p>
+    An $n$-point Gauss–Legendre rule in 1-D integrates polynomials of degree $2n-1$ exactly
+    <a class="cite" href="#ref-1">[1]</a>, <a class="cite" href="#ref-2">[2]</a>.</p>
   <div class="twocol">
     <table>
       <tr><th colspan="3">1-D, interval $[-1,1]$</th></tr>
@@ -267,15 +270,15 @@
         $h^{-2}$.</p></div>
     <div class="card"><h3>Post-process</h3>
       <p>Gradients are constant per linear triangle and jump between elements. Flux $\mathbf q=-k\nabla u_h$,
-        stresses $\boldsymbol\sigma=DB\mathbf u_e$. Smooth nodal values via averaging or superconvergent patch recovery
+        stresses $\boldsymbol\sigma=DB\mathbf u_e$. Smooth nodal values via averaging or superconvergent patch recovery <a class="cite" href="#ref-4">[4]</a>
         (which also gives an error estimator for adaptive refinement).</p></div>
   </div>
   <div class="callout ok"><b>Verification ladder.</b>
-    (1) <b>Patch test</b>: impose a linear field on the boundary of an irregular patch — interior nodes and all element
+    (1) <b>Patch test</b> <a class="cite" href="#ref-2">[2]</a>: impose a linear field on the boundary of an irregular patch — interior nodes and all element
     gradients must be exact to round-off. It catches $J^{-1}$ vs $J^{-T}$, wrong signs, missing $\det J$.
     (2) $K$ symmetric, rows sum to 0 before BCs, positive eigenvalues after.
     (3) <b>Convergence</b> against the exact solution: slope 2 in $L^2$, slope 1 in the energy ($H^1$) norm for linear
-    elements. (4) Method of manufactured solutions for anything without a known answer.</div>
+    elements <a class="cite" href="#ref-3">[3]</a>. (4) Method of manufactured solutions for anything without a known answer.</div>
   <p>Reference implementation: <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/fem.py"><code>solvers/fem.py</code></a>
     (mesh, $K_e$, assembly, Dirichlet elimination, error norms), tested in
     <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/tests/test_solvers.py"><code>tests/test_solvers.py</code></a>
@@ -501,6 +504,20 @@ flowchart TD
     derivatives; (3) assemble them into the block matrix; (4) apply coupled boundary conditions; (5) solve the coupled system.</p>
   <p>All 27 nonlinear methods (Newton variants, arc-length, line search, trust region, …), coupling strategies and
     convergence criteria are on the <a href="solving-methods.html">Nonlinear solvers &amp; multiphysics coupling</a> page.</p>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Hughes, T. J. R. (2000). <i>The Finite Element Method: Linear Static and Dynamic Finite Element Analysis</i>. Dover (reprint of the 1987 Prentice-Hall edition).
+      <span class="why">Weak forms, isoparametric elements and the Jacobian, Gauss quadrature, assembly, BCs — the notation used on this page.</span></li>
+    <li id="ref-2">Zienkiewicz, O. C., Taylor, R. L. &amp; Zhu, J. Z. (2013). <i>The Finite Element Method: Its Basis and Fundamentals</i> (7th ed.). Butterworth-Heinemann.
+      <a href="https://doi.org/10.1016/C2009-0-24909-9">doi:10.1016/C2009-0-24909-9</a>
+      <span class="why">Shape functions, triangle quadrature rules, the patch test, plane elasticity (CST).</span></li>
+    <li id="ref-3">Strang, G. &amp; Fix, G. J. (1973). <i>An Analysis of the Finite Element Method</i>. Prentice-Hall (2nd ed. Wellesley-Cambridge Press, 2008).
+      <span class="why">Error estimates: $O(h^2)$ in $L^2$ and $O(h)$ in energy for linear elements; interpolation error.</span></li>
+    <li id="ref-4">Zienkiewicz, O. C. &amp; Zhu, J. Z. (1992). The superconvergent patch recovery and a posteriori error estimates. Part 1: The recovery technique. <i>International Journal for Numerical Methods in Engineering</i> 33, 1331–1364.
+      <a href="https://doi.org/10.1002/nme.1620330702">doi:10.1002/nme.1620330702</a>
+      <span class="why">Superconvergent patch recovery of stresses/fluxes and error estimation.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>

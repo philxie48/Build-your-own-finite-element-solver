@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Boundary conditions, parameters and data — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -58,6 +59,7 @@
     <li><a href="#surrogate">A surrogate model for the bracket's life</a></li>
     <li><a href="#live">Live: tornado chart and Monte Carlo</a></li>
     <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References and further reading</a></li>
   </ol></div>
 
   <!-- ===================================================================== -->
@@ -89,16 +91,16 @@
         <text x="337" y="203" text-anchor="middle" font-size="12" fill="#4b5468">load enters through the hole edge</text>
         <text x="337" y="221" text-anchor="middle" font-size="11.5" fill="#4b5468">bearing raises the local K<tspan baseline-shift="sub" font-size="8">t</tspan></text>
         <!-- c: bolt with clearance and friction -->
-        <text x="565" y="24" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1d2330">(c) bolt: preload, friction, clearance</text>
+        <text x="565" y="24" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1d2330">(c) fitted bolt: preload, friction, clearance</text>
         <rect x="475" y="90" width="160" height="40" fill="#e9c3a3" stroke="#4b5468"/>
-        <circle cx="600" cy="110" r="15" fill="#fff" stroke="#1d2330" stroke-width="1.5"/>
-        <circle cx="606" cy="110" r="10" fill="#6b7385" stroke="#1d2330"/>
-        <rect x="586" y="76" width="34" height="12" rx="2" fill="#8a92a3" stroke="#1d2330"/>
+        <circle cx="600" cy="110" r="12" fill="#fff" stroke="#1d2330" stroke-width="1.5"/>
+        <circle cx="598" cy="110" r="10" fill="#6b7385" stroke="#1d2330"/>
+        <rect x="581" y="76" width="34" height="12" rx="2" fill="#8a92a3" stroke="#1d2330"/>
         <rect x="635" y="60" width="24" height="100" fill="url(#pd-h)" stroke="#4b5468"/>
         <text x="545" y="80" font-size="11" fill="#c4532f" text-anchor="middle">μ, preload</text>
         <line x1="520" y1="146" x2="570" y2="146" stroke="#c4532f" stroke-width="2" marker-end="url(#pd-a)"/>
         <text x="565" y="185" text-anchor="middle" font-size="12" fill="#4b5468">sticks until friction ≈ 2 kN is exceeded,</text>
-        <text x="565" y="203" text-anchor="middle" font-size="12" fill="#4b5468">then slips up to 0.2 mm, then bears</text>
+        <text x="565" y="203" text-anchor="middle" font-size="12" fill="#4b5468">slips ≈ 0.02 mm (gap exaggerated), then bears</text>
         <text x="565" y="221" text-anchor="middle" font-size="11.5" fill="#c4532f" font-weight="600">nonlinear contact — realistic, uncertain</text>
         <!-- d: spring -->
         <text x="790" y="24" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1d2330">(d) equivalent spring</text>
@@ -117,8 +119,10 @@
     <tr><th>Boundary</th><th>Idealisation</th><th>Reality</th><th>Size of the difference</th></tr>
     <tr><td>Frame end, mechanical</td><td>fixed, $\mathbf u = \mathbf 0$</td><td>bolted to a frame that itself deforms</td>
       <td>a frame deflection of only 0.05 mm releases 0.05/0.23 ≈ 20 % of the constrained expansion</td></tr>
-    <tr><td>Hole A, mechanical</td><td>rigid clamp</td><td>bolt with preload ≈ 10 kN, friction μ ≈ 0.1–0.4, clearance ≈ 0.2 mm</td>
-      <td>friction carries ≈ 2 kN; full constraint needs ≈ 24 kN (Step 1) → slip, then bearing on the hole edge</td></tr>
+    <tr><td>Hole A, mechanical</td><td>rigid clamp</td><td>fitted (reamed-hole) bolt: preload ≈ 10 kN, friction μ ≈ 0.1–0.4, clearance ≈ 0.02 mm</td>
+      <td>friction carries ≈ 2 kN of the ≈ 24 kN needed for full constraint (Step 1), so the strap slips. It slips only
+        through the 0.02 mm clearance (≈ 9 % of the 0.23 mm free expansion) and then bears on the bolt. That slip, plus the
+        elastic give of the bolt, the hole edge and the frame, sets the restraint factor $f\approx 0.8$</td></tr>
     <tr><td>Hole A, thermal</td><td>$T = T_\text{comp}$ (perfect contact)</td><td>contact conductance $h_c\approx 10^3$–$10^4$ W/(m²K) over the clamped area ≈ 150 mm²</td>
       <td>$h_c = 3000$: joint resistance $1/(h_cA) \approx 2.2$ K/W vs strap $L/(kA) = 0.1/(150\times1.5\times10^{-4})\approx 4.4$ K/W — a third of the temperature drop happens in the joint</td></tr>
     <tr><td>Faces, thermal</td><td>insulated, or a fixed $h$</td><td>natural convection, $h$ varies with orientation and $\Delta T$</td>
@@ -127,7 +131,15 @@
   </table>
   <p><b>Typical convection coefficients</b> (order of magnitude, W/(m²·K)): free convection in gases 2–25; free convection in
     liquids 50–1000; forced convection in gases 25–250; forced convection in liquids 100–20&nbsp;000; boiling and
-    condensation 2500–100&nbsp;000. A correlation for your geometry narrows this to ±20–30 %; a measurement to ±10 %.</p>
+    condensation 2500–100&nbsp;000 <a class="cite" href="#ref-8">[8]</a>. A correlation for your geometry narrows this to ±20–30 %; a measurement to ±10 %.</p>
+  <div class="callout idea"><p><b>One boundary condition, two failure modes.</b> Suppose hole A held an ordinary bolt in a
+    standard clearance hole, about 0.2 mm larger than the bolt. Friction (≈ 2 kN) is less than a tenth of the ≈ 24 kN
+    needed to hold the strap. On every heating the strap would therefore slip through almost the whole 0.23 mm free
+    expansion: $f$ would fall to about 0.1 and the peak stress at the hole to a few tens of MPa. The hole would very
+    likely <em>not</em> crack by thermal fatigue. Instead the clamped faces would slide under load every cycle, so the joint
+    would fret and gradually lose preload until the bolt works loose. That is a different failure mode, in a different
+    place, and one boundary-condition number decides between them. The bracket therefore uses a fitted bolt (clearance
+    ≈ 0.02 mm), and the restraint factor $f$ is the input to measure.</p></div>
   <div class="callout warn"><p><b>Idealised BCs are not “neutral”.</b> “Fixed” at the frame end and “perfect contact” at the
     hole both push the bracket's stress <em>up</em>; the real joint is softer and cooler. That is fine for a first,
     conservative pass, but stacking several conservative choices can overstate the stress by tens of percent — and with
@@ -168,15 +180,15 @@
     <tr><td>$h$ (faces)</td><td>≈ 8–10 W/(m²K)</td><td>correlation</td><td>±30 %</td></tr>
     <tr><td>$h_c$ (joints)</td><td>$10^3$–$10^4$ W/(m²K)</td><td>experiment on the actual joint</td><td>factor 3</td></tr>
     <tr><td>friction μ, preload</td><td>0.1–0.4; ≈ 10 kN</td><td>handbook ranges; torque–tension tests</td><td>factor 2; ±25 % for torque-controlled tightening</td></tr>
-    <tr><td>$K_t$ (open hole)</td><td>≈ 3</td><td>elasticity solution / FE sub-model</td><td>±5–10 % (finite width, bolt bearing raises it)</td></tr>
-    <tr><td>$\sigma_y$</td><td>275 MPa (6061-T6)</td><td>handbook minimum; cyclic value from tests</td><td>±5–10 %</td></tr>
+    <tr><td>$K_t$ (open hole)</td><td>≈ 3.3 (gross section, $d/W = 8/30$; 3 for an infinite plate)</td><td>Kirsch + Heywood finite-width formula <a class="cite" href="#ref-10">[10]</a> / FE sub-model</td><td>±8 %; bolt bearing and the short edge distance raise it</td></tr>
+    <tr><td>$\sigma_y$</td><td>275 MPa (6061-T6)</td><td>handbook typical value (the specified minimum is lower, ≈ 240 MPa); cyclic value from tests</td><td>±5–10 %</td></tr>
     <tr><td>fatigue constants</td><td>$\sigma_f'$, $b$, $\varepsilon_f'$, $c$</td><td>strain-controlled coupon tests</td><td>life scatter factor 2–10 at a given strain</td></tr>
   </table>
 
   <!-- ===================================================================== -->
   <h2 id="tdep">4. Temperature dependence</h2>
   <p>Between 20 and 120 °C, for an age-hardened aluminium alloy: $E$ falls by a few percent; $\alpha$ rises slightly
-    (≈ 23 → 24.5 × 10⁻⁶ 1/K); $k$, $\rho$, $c$ change by a few percent; the <b>yield strength falls by roughly 10 %</b>. Only
+    (≈ 23 → 24.5 × 10⁻⁶ 1/K); $k$, $\rho$, $c$ change by a few percent; the <b>yield strength falls by roughly 10 %</b> <a class="cite" href="#ref-9">[9]</a>. Only
     the last one matters for the bracket, because the hole yields at the hot end of the cycle — exactly where the strength is
     lowest. Rule: include $p(T)$ when its change over the temperature range, multiplied by the sensitivity of the QoI to
     $p$, exceeds your accuracy target. The sensitivity is what the rest of this page is about.</p>
@@ -196,8 +208,8 @@
       much of the expansion the bolted joint really prevents, the contact conductance of <em>this</em> joint. It can be
       reduced by a measurement — which is exactly why it is worth finding out which one matters.</li>
   </ul>
-  <div class="callout idea"><p><b>The decision needs a probability, not a number.</b> A design life of 22&nbsp;000 cycles with a
-    median prediction of 40&nbsp;000 is not “safe by a factor of 2” if the scatter band spans a factor of 100. Fatigue design
+  <div class="callout idea"><p><b>The decision needs a probability, not a number.</b> A median predicted life twice the design life
+    is not “safe by a factor of 2” if the scatter band spans a factor of 100. Fatigue design
     codes deal with this by designing to a lower-bound curve (for example mean minus two or three standard deviations) or by
     demanding a life factor of 3–10.</p></div>
 
@@ -217,7 +229,7 @@
   </ul>
   <p>Local methods assume the response is smooth and that inputs do not interact. When they do (and fatigue near the yield
     point does), use <b>global</b> methods — variance-based (Sobol) indices from Monte Carlo samples — which measure each
-    input's share of the output variance over the whole uncertainty range.</p>
+    input's share of the output variance over the whole uncertainty range <a class="cite" href="#ref-7">[7]</a>.</p>
   <h3>Propagating uncertainty: Monte Carlo</h3>
   <p>The most robust way to push input uncertainty through a model: draw $n$ random input sets from their distributions,
     run the model for each, and look at the distribution of outputs. It works for any nonlinear model and any number of
@@ -235,34 +247,38 @@
     <ol class="steps">
       <li><strong>Nominal thermal stress</strong>$\sigma_\text{nom} = f\,E\,\alpha\,\Delta T$. The <b>restraint factor $f$</b>
         is the fraction of the fully-constrained stress that actually develops in the hole region. $f = 1$ is the rigid-clamp
-        upper bound of Step 1. The temperature drop along the strap and in the joints, joint slip and frame compliance lower
-        it; the component's own thermal growth can raise it. Best guess $f = 0.8 \pm 12\,\%$ — the least known input.</li>
+        upper bound of Step 1. The temperature drop along the strap and in the joints, slip through the fitted bolt's
+        0.02 mm clearance (≈ 9 % of the free expansion) and the compliance of bolt, joint and frame lower it; the component's own thermal growth can raise it. Best guess $f = 0.8 \pm 12\,\%$ — the least known input.</li>
       <li><strong>Elastic range at the hole</strong>$\Delta\sigma_e = K_t\,\sigma_\text{nom}$ (compressive peak at the top and bottom of
-        the hole when hot), with the open-hole estimate $K_t \approx 3$. Nominal: $3\times0.8\times161 \approx 386$ MPa — above
-        the yield strength, so the hole yields in compression on the first heating and goes into tension on cooling.</li>
-      <li><strong>Neuber's rule for the local strain range</strong> — the product of local stress and strain range equals its
+        the hole when hot). For $K_t$ we take the finite-width value $K_t \approx 3.3$: Heywood's formula for a hole with
+        $d/W = 8/30$, referred to the gross section <a class="cite" href="#ref-10">[10]</a>. This is still an open-hole proxy;
+        bolt bearing and the short edge distance to the end of the strap raise the real value further. Nominal:
+        $3.3\times0.8\times161 \approx 425$ MPa. That is above the yield strength, so the hole yields in compression on the
+        first heating and goes into tension on cooling.</li>
+      <li><strong>Neuber's rule for the local strain range</strong> <a class="cite" href="#ref-1">[1]</a><a class="cite" href="#ref-2">[2]</a> — the product of local stress and strain range equals its
         elastic value, combined with the cyclic stress–strain curve (Ramberg–Osgood, cyclic yield $\sigma_y'$ at 0.2 % plastic
         strain, $n' = 0.07$, Masing doubling):
         $$\Delta\sigma\,\Delta\varepsilon = \frac{\Delta\sigma_e^2}{E},\qquad
           \Delta\varepsilon = \frac{\Delta\sigma}{E} + 2\times0.002\left(\frac{\Delta\sigma}{2\sigma_y'}\right)^{1/n'}.$$</li>
-      <li><strong>Strain–life (Coffin–Manson–Basquin)</strong> with illustrative constants $\sigma_f' = 450$ MPa, $b = -0.08$,
+      <li><strong>Strain–life (Coffin–Manson–Basquin)</strong> <a class="cite" href="#ref-3">[3]</a><a class="cite" href="#ref-4">[4]</a><a class="cite" href="#ref-5">[5]</a><a class="cite" href="#ref-6">[6]</a> with illustrative constants $\sigma_f' = 450$ MPa, $b = -0.08$,
         $\varepsilon_f' = 0.35$, $c = -0.70$:
         $$\frac{\Delta\varepsilon}{2} = \frac{\sigma_f'}{E}\,(2N_i)^{b} + \varepsilon_f'\,(2N_i)^{c}.$$
         No mean-stress correction: the stabilised mean stress at the hole is compressive here ($\Delta\sigma_e/2 - \sigma_y' &lt; 0$),
         so ignoring it is conservative.</li>
-      <li><strong>Material scatter</strong>: multiply $N_i$ by $10^{s z}$, $z$ standard normal, $s = 0.25$ (a ±1σ band of a
-        factor 1.8; ±2σ ≈ 10 from end to end).</li>
+      <li><strong>Material scatter</strong>: multiply $N_i$ by $10^{s z}$, $z$ standard normal, $s = 0.25$ (a factor 1.8 each
+        way at ±1σ; the ±2σ band spans a factor 10 from end to end).</li>
     </ol>
   </div>
   <p><b>What to expect from the formulas.</b> In the elastic, high-cycle limit the Basquin term dominates and
     $2N_i = \big(\Delta\sigma/2\sigma_f'\big)^{1/b}$ with $\Delta\sigma = K_t f E\alpha\Delta T$. So $K_t$, $f$, $E$, $\alpha$ and
     $\Delta T$ all have the same elasticity $1/b = -12.5$, and $\sigma_f'$ has $+12.5$: a 10 % stress error is a factor
-    $1.1^{12.5}\approx 3$ in life. In the surrogate the plastic term and Neuber's correction soften this to about −9, still
-    enormous. Since the elasticities are nearly equal, the tornado ranking is set by the <b>uncertainties</b>.</p>
-  <p><b>The result</b> (nominal inputs, default uncertainties): deterministic life ≈ <b>3.6 × 10⁴ cycles</b>; Monte Carlo
-    <b>median ≈ 4 × 10⁴ cycles</b>, 90 % band roughly $3\times10^3$ to $1.3\times10^6$, and a <b>probability of about 35–40 % that
+    $1.1^{12.5}\approx 3$ in life. In the surrogate, the plastic (Coffin–Manson) term of the strain–life law softens this to
+    about −8, still enormous. At the nominal point Neuber's correction hardly matters, because the stabilised range
+    $\Delta\sigma\approx 422$ MPa is below $2\sigma_y'$. Since the elasticities are nearly equal, the tornado ranking is set by the <b>uncertainties</b>.</p>
+  <p><b>The result</b> (nominal inputs, default uncertainties): deterministic life ≈ <b>1.6 × 10⁴ cycles</b>; Monte Carlo
+    <b>median ≈ 1.7 × 10⁴ cycles</b>, 90 % band roughly $1.8\times10^3$ to $4.4\times10^5$, and a <b>probability of about 57 % that
     the life is below the required 22&nbsp;000 cycles</b>. With the rigid-clamp upper bound $f = 1$ the deterministic life
-    drops to ≈ 6 × 10³ cycles. Neither is a comfortable answer — and the widget shows what to do about it.</p>
+    drops to ≈ 3 × 10³ cycles. The median is already below the requirement — and the widget shows what to do about it.</p>
 
   <!-- ===================================================================== -->
   <h2 id="live">8. Live: tornado chart and Monte Carlo</h2>
@@ -291,9 +307,9 @@
   </div>
   <p>Things to try: (1) note that $f$ dominates although its elasticity is the same as that of $\alpha$ — because we know
     $\alpha$ to 3 % and $f$ only to 12 %; (2) press “After a strain-gauge test” — measuring the actual strain near the hole
-    pins down $f$ and the 90 % band shrinks from about a factor 400 to a factor 90, yet the failure probability barely
-    moves (≈ 37 % → ≈ 34 %): the median is less than twice the requirement, so the remaining scatter of $K_t$, $\sigma_f'$
-    and the material still straddles 22&nbsp;000. Better knowledge sharpens the answer; only a redesign changes it; (3) set the material
+    pins down $f$, and the 90 % band shrinks from about a factor 250 to a factor 65. Yet the failure probability does not
+    fall; it even rises slightly (≈ 57 % → ≈ 59 %). The median is below the requirement, so a sharper prediction only makes
+    it more certain that many brackets crack early. Better knowledge sharpens the answer; only a redesign changes it; (3) set the material
     scatter to zero and see how much of the spread is variability that no measurement on <em>this</em> bracket can remove;
     (4) move the nominal $f$ to 1.0 (rigid clamp) and see the median fall to a few thousand cycles.</p>
 
@@ -304,12 +320,14 @@
       <p>Any real support (a slipping bolt, a deflecting frame) lets the strap expand a little, which can only reduce the
         constrained thermal strain and hence the stress. The clamp prevents all of it.</p></details>
     <details><summary>$\alpha$ and $f$ have the same elasticity in the surrogate. Why does $f$ dominate the tornado chart?</summary>
-      <p>Importance = elasticity × relative uncertainty. Both have $|S|\approx 9$, but $\alpha$ is known to ±3 % (bar ≈ a factor
-        $e^{0.27}\approx1.3$ each way) and $f$ to ±12 % (≈ a factor 3 each way).</p></details>
-    <details><summary>Your Monte Carlo with 500 samples gives $P_f = 0.36$. How precise is that?</summary>
-      <p>Standard error $\sqrt{0.36\times0.64/500}\approx 0.021$: the 95 % interval is roughly 0.32–0.40. To resolve a
-        $P_f$ of $10^{-3}$ to ±30 % you would need about $10^4$ failures-worth of samples — on the order of $10^7$ runs —
-        which is why rare-event methods (importance sampling, FORM/SORM) exist.</p></details>
+      <p>Importance = elasticity × relative uncertainty. Both have $|S|\approx 8$, but $\alpha$ is known to ±3 % (bar ≈ a factor
+        $e^{0.25}\approx1.3$ each way) and $f$ to ±12 % (≈ a factor 3 each way).</p></details>
+    <details><summary>Your Monte Carlo with 500 samples gives $P_f = 0.57$. How precise is that?</summary>
+      <p>Standard error $\sqrt{0.57\times0.43/500}\approx 0.022$: the 95 % interval is roughly 0.53–0.61. The relative error
+        of a small $P_f$ is about $1/\sqrt{nP_f}$, i.e. one over the square root of the number of failures observed. To resolve a
+        $P_f$ of $10^{-3}$ to ±30 % (95 % confidence) you need about 40 failures, which means $n\approx 4\times10^4$ runs.
+        That is weeks for a minutes-per-run FE model, and $P_f = 10^{-6}$ would need $4\times10^7$ runs. This is why rare-event
+        methods (importance sampling, FORM/SORM) exist.</p></details>
     <details><summary>Is the 0.25-decade fatigue scatter epistemic or aleatory? And the restraint factor $f$?</summary>
       <p>Fatigue scatter is mainly aleatory (microstructure varies from part to part); more tests characterise it but do not
         shrink it. $f$ is epistemic: this joint has one restraint factor, and a strain-gauge test on it can measure it.</p></details>
@@ -323,6 +341,42 @@
   <p>Inputs and their uncertainties are on the table. One question from Step 3 is still open: which physics feed back on
     which — and is any coupling term large enough to deserve a two-way solve? <a href="coupling.html">Step 6: Coupling
     decisions →</a></p>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Neuber, H. (1961). Theory of stress concentration for shear-strained prismatical bodies with arbitrary
+      nonlinear stress–strain law. <i>Journal of Applied Mechanics</i> 28, 544–551.
+      <a href="https://doi.org/10.1115/1.3641780">doi:10.1115/1.3641780</a>
+      <span class="why">Neuber's rule: local stress × strain equals its elastic value at a notch.</span></li>
+    <li id="ref-2">Ramberg, W. &amp; Osgood, W. R. (1943). <i>Description of stress–strain curves by three parameters</i>. NACA
+      Technical Note 902. <a href="https://ntrs.nasa.gov/citations/19930081614">NTRS 19930081614</a>
+      <span class="why">The power-law stress–strain curve used (in cyclic form) in step 3 of the surrogate.</span></li>
+    <li id="ref-3">Basquin, O. H. (1910). The exponential law of endurance tests. <i>Proceedings of the American Society for
+      Testing Materials</i> 10, 625–630.
+      <span class="why">The elastic (stress–life) term of the strain–life law.</span></li>
+    <li id="ref-4">Coffin, L. F. (1954). A study of the effects of cyclic thermal stresses on a ductile metal.
+      <i>Transactions of the ASME</i> 76, 931–950.
+      <span class="why">The plastic-strain term of the strain–life law, found from thermal-cycling tests like the bracket's.</span></li>
+    <li id="ref-5">Manson, S. S. (1953). <i>Behavior of materials under conditions of thermal stress</i>. NACA Technical Note 2933.
+      <a href="https://ntrs.nasa.gov/citations/19930092197">NTRS 19930092197</a>
+      <span class="why">The plastic-strain–life relation, found independently of Coffin.</span></li>
+    <li id="ref-6">Dowling, N. E. (2013). <i>Mechanical Behavior of Materials: Engineering Methods for Deformation, Fracture, and
+      Fatigue</i>, 4th ed. Pearson.
+      <span class="why">Textbook treatment of the whole notch strain–life chain (Ramberg–Osgood, Masing, Neuber, Coffin–Manson–Basquin, mean stress, scatter).</span></li>
+    <li id="ref-7">Saltelli, A., Ratto, M., Andres, T., Campolongo, F., Cariboni, J., Gatelli, D., Saisana, M. &amp; Tarantola, S.
+      (2008). <i>Global Sensitivity Analysis: The Primer</i>. Wiley.
+      <a href="https://doi.org/10.1002/9780470725184">doi:10.1002/9780470725184</a>
+      <span class="why">One-at-a-time vs global (variance-based, Sobol) sensitivity analysis and Monte Carlo sampling.</span></li>
+    <li id="ref-8">Bergman, T. L., Lavine, A. S., Incropera, F. P. &amp; DeWitt, D. P. (2011). <i>Fundamentals of Heat and Mass
+      Transfer</i>, 7th ed. Wiley.
+      <span class="why">The typical ranges of convection coefficients quoted in Section 1.</span></li>
+    <li id="ref-9">Kaufman, J. G. (ed.) (1999). <i>Properties of Aluminum Alloys: Tensile, Creep, and Fatigue Data at High and Low
+      Temperatures</i>. ASM International / The Aluminum Association.
+      <span class="why">Typical elevated-temperature strength of 6061-T6 and similar alloys, including after long exposure.</span></li>
+    <li id="ref-10">Pilkey, W. D. &amp; Pilkey, D. F. (2008). <i>Peterson's Stress Concentration Factors</i>, 3rd ed. Wiley.
+      <a href="https://doi.org/10.1002/9780470211106">doi:10.1002/9780470211106</a>
+      <span class="why">Stress concentration at a hole in a finite-width strip (Kirsch, Heywood): the nominal $K_t\approx 3.3$.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>
@@ -338,7 +392,7 @@
   const NP = 0.07, B = -0.08, EF = 0.35, C = -0.70;     // illustrative cyclic / strain-life constants
   const PAR = [
     { id: "f", name: "restraint factor f", nom: 0.8, u: 12, umax: 30, show: v => v.toFixed(2), nomMin: 0.5, nomMax: 1.0 },
-    { id: "Kt", name: "K_t (open hole)", nom: 3.0, u: 8, umax: 20, show: v => v.toFixed(2) },
+    { id: "Kt", name: "K_t (open hole)", nom: 3.3, u: 8, umax: 20, show: v => v.toFixed(2) },   // finite-width (Heywood) gross value, d/W = 8/30
     { id: "sf", name: "fatigue strength σ_f′", nom: 450, u: 8, umax: 20, show: v => v.toFixed(0) + " MPa" },
     { id: "dT", name: "temperature swing ΔT", nom: 100, u: 5, umax: 20, show: v => v.toFixed(0) + " K" },
     { id: "E", name: "Young's modulus E", nom: 70000, u: 3, umax: 15, show: v => (v / 1000).toFixed(0) + " GPa" },

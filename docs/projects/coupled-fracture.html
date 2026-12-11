@@ -47,6 +47,7 @@
     <li><a href="#bracket">Back to the bracket</a></li>
     <li><a href="#run">Run the code</a></li>
     <li><a href="#exercises">Exercises</a></li>
+    <li><a href="#references">References</a></li>
   </ol></div>
 
   <h2 id="problem">1. The problem</h2>
@@ -73,7 +74,8 @@
     \;+\;G_c\int_\Omega\Big(\frac{d^2}{2\ell}+\frac{\ell}{2}|\nabla d|^2\Big)dA,\qquad g(d)=(1-d)^2+k .$$</div>
   <ul>
     <li>$\psi^\pm$: tensile and compressive parts of the elastic energy density (next sections). $g(d)$ degrades only $\psi^+$.</li>
-    <li>The second integral is the <b>AT2</b> crack-surface functional: for a fully developed crack it tends to $G_c\times$(crack
+    <li>The second integral is the <b>AT2</b> crack-surface functional (Ambrosio–Tortorelli <a class="cite" href="#ref-4">[4]</a>,
+      used for Francfort–Marigo variational fracture <a class="cite" href="#ref-1">[1]</a><a class="cite" href="#ref-2">[2]</a>): for a fully developed crack it tends to $G_c\times$(crack
       length) as $\ell\to0$, with the 1D profile $d=e^{-|x|/\ell}$.</li>
     <li>$k=10^{-6}$ is a residual stiffness that keeps the stiffness matrix of a fully broken region invertible.</li>
   </ul>
@@ -91,7 +93,7 @@
 
   <h2 id="split">5. Tension–compression split</h2>
   <p>Without a split, a compressed region would also be "damaged", and a closed crack could interpenetrate. The
-    <b>spectral split</b> (Miehe et al., 2010) uses the principal strains $\varepsilon_1,\varepsilon_2$ (plane strain:
+    <b>spectral split</b> (Miehe et al., 2010 <a class="cite" href="#ref-5">[5]</a>) uses the principal strains $\varepsilon_1,\varepsilon_2$ (plane strain:
     $\varepsilon_3=0$) and $\langle x\rangle_\pm=(x\pm|x|)/2$:</p>
   <div class="eqbox">$$\psi^\pm=\frac{\lambda}{2}\langle\operatorname{tr}\boldsymbol\varepsilon\rangle_\pm^2+\mu\sum_{i}\langle\varepsilon_i\rangle_\pm^2,
     \qquad \psi^++\psi^-=\frac{\lambda}{2}(\operatorname{tr}\boldsymbol\varepsilon)^2+\mu\,\boldsymbol\varepsilon:\boldsymbol\varepsilon=\psi .$$</div>
@@ -103,7 +105,7 @@
     \tfrac12\,\mathbf S\otimes\mathbf S\Big],\quad \mathbf M_i=\mathbf n_i\otimes\mathbf n_i,\ \mathbf S=\mathbf n_1\otimes\mathbf n_2+\mathbf n_2\otimes\mathbf n_1 .$$</div>
   <p>The last term comes from the rotation of the principal directions; leaving it out gives a tangent that is wrong whenever the
     principal axes turn (the test checks $\mathbb D^+$ against finite differences: error $2.5\times10^{-10}$). The
-    volumetric–deviatoric (Amor) split is a simpler alternative, but in plane strain even an equibiaxial in-plane
+    volumetric–deviatoric (Amor) split <a class="cite" href="#ref-7">[7]</a> is a simpler alternative, but in plane strain even an equibiaxial in-plane
     compression has a deviatoric part (because $\varepsilon_{33}=0$), so it never gives $\psi^+=0$ there.</p>
   <pre><code># solvers/fracture.py (excerpt of spectral_split, vectorised over elements)
 c = 0.5 * tr
@@ -116,7 +118,7 @@ sig_p = lam * pos(tr)[:, None] * VOIGT_I + 2 * mu * (pos(e1)[:, None] * M1 + pos
 
   <h2 id="history">6. History field: cracks do not heal</h2>
   <p>Unload a cracked body and $\psi^+\to0$; with $\psi^+$ on the right-hand side the damage equation would return $d\to0$ — the
-    crack would heal. The fix (Miehe, Hofacker &amp; Welschinger, 2010) is to drive damage by the largest tensile energy seen so far:</p>
+    crack would heal. The fix (Miehe, Hofacker &amp; Welschinger, 2010 <a class="cite" href="#ref-6">[6]</a>) is to drive damage by the largest tensile energy seen so far:</p>
   <div class="eqbox">$$\mathcal H(\mathbf x,t)=\max_{\tau\le t}\psi^+\big(\boldsymbol\varepsilon(\mathbf x,\tau)\big),\qquad
     \Big(\frac{G_c}{\ell}+2\mathcal H\Big)d-G_c\,\ell\,\nabla^2d=2\mathcal H .$$</div>
   <p>Two gifts at once: $\mathcal H$ never decreases, so (with the M-matrix discretisation) $d$ never decreases; and for fixed
@@ -156,8 +158,12 @@ sig_p = lam * pos(tr)[:, None] * VOIGT_I + 2 * mu * (pos(e1)[:, None] * M1 + pos
 
   <h2 id="mesh">8. Mesh requirement h ≲ ℓ/2</h2>
   <p>The damage profile $e^{-|x|/\ell}$ has to be resolved: with P1 elements the computed crack energy is too large by roughly
-    a factor $1+h/(2\ell)$ for AT2 (Bourdin, Francfort &amp; Marigo's estimate of the effective toughness), and peak loads are
-    overestimated. The mesh is a
+    a factor $1+h/(2\ell)$ for AT2 (Bourdin, Francfort &amp; Marigo's estimate of the effective toughness
+    <a class="cite" href="#ref-3">[3]</a><a class="cite" href="#ref-9">[9]</a>), and peak loads are
+    overestimated. Most of this excess is not the poorly resolved exponential tail (in 1D, with $d=1$ at a single node, P1 with
+    lumped quadrature overestimates by only 3 % at $h=\ell/2$) but the fully broken band: a P1 element can only lose its
+    stiffness when $d\approx1$ at all its nodes, so the crack is a strip about one element wide with $d\approx1$, which adds
+    $G_c\,h/(2\ell)$ per unit crack length. The mesh is a
     tensor-product grid, uniform with $h=0.5/64=0.0078\approx\ell/2$ for $x\ge0.47$ inside the band $|y-0.5|\le0.0625$, and
     graded (factor 1.2 per cell) to $h=0.04$ elsewhere: 7728 triangles instead of the ~33 000 a uniform $h=\ell/2$ mesh would need.
     The notch is a <b>slit of duplicated nodes</b>: the nodes on $y=0.5,\ x&lt;0.5$ are copied and the triangles above the slit use
@@ -215,7 +221,7 @@ for e in np.flatnonzero(upper):
     <thead><tr><th>Test</th><th>What it checks</th><th>Result</th></tr></thead>
     <tbody>
       <tr><td>1 · AT2 strength</td><td>homogeneous bar ($\nu=0$, 20×2×2 mesh, $E=1$, $G_c=1.5\times10^{-4}$, $\ell=0.05$) pulled at the
-        ends; peak stress vs the exact homogeneous AT2 solution $d=\psi/(\psi+G_c/2\ell)$:
+        ends; peak stress vs the exact homogeneous AT2 solution $d=\psi/(\psi+G_c/2\ell)$ <a class="cite" href="#ref-8">[8]</a>:
         $$\sigma_c=\frac{9}{16}\sqrt{\frac{EG_c}{3\ell}}\ \text{ at }\ \varepsilon_c=\sqrt{\frac{G_c}{3E\ell}}\ (k=0)$$
         (with $k=10^{-6}$ the exact maximum of $g(d)E\varepsilon$ differs by $O(k)$, i.e. not at all at 6 digits)</td>
         <td>FE 0.017788 at $\varepsilon=0.03151$ vs exact 0.017788 at 0.03162: rel. error 1.0e-5 (load-step sampling); $d=0.2486$
@@ -236,7 +242,7 @@ for e in np.flatnonzero(upper):
   <p>Each of these produces plausible-looking cracks, which is exactly why they survive. The checks above catch them.</p>
   <ol class="mistakes">
     <li><b>Using $J^{-1}$ instead of $J^{-T}$ for the shape-function gradients.</b> $\nabla_xN=J^{-T}\nabla_\xi N$; with $J^{-1}$ the
-      result is right only where $J$ is symmetric (undistorted elements), so a structured test mesh hides the bug and a graded or
+      result is right only where $J$ happens to be symmetric, and on a structured test mesh the bug can still pass unnoticed and a graded or
       unstructured crack mesh exposes it as wrong strains and a crack in the wrong place. Run a patch test on a distorted mesh
       (<a href="../methods/fem.html#why-transpose">why the transpose</a>).</li>
     <li><b>Enforcing irreversibility by clamping</b>, i.e. solving with the current $\psi^+$ and then setting
@@ -290,7 +296,8 @@ python -m tests.test_fracture                # ~5 s: the four checks</code></pre
     <li><b>Shear test.</b> Pull the top edge sideways instead ($u_x=\delta$). The crack should kink downwards at about 70°. Compare
       with and without the split.</li>
     <li><b>Amor split.</b> Implement the volumetric–deviatoric split and repeat the shear test. Where do the two splits disagree?</li>
-    <li><b>AT1.</b> Replace $d^2/2\ell$ by $3d/8\ell$: the model gets an elastic threshold but $d\ge0$ is no longer automatic.
+    <li><b>AT1.</b> Replace the crack term $\frac{d^2}{2\ell}+\frac{\ell}{2}|\nabla d|^2$ by $\frac38\big(\frac{d}{\ell}+\ell|\nabla d|^2\big)$
+      (both coefficients change, so that a straight crack still costs $G_c$ per unit length): the model gets an elastic threshold but $d\ge0$ is no longer automatic.
       Implement it with a bound-constrained solve (e.g. projected Gauss–Seidel) and redo test 1 (new formula for $\sigma_c$).</li>
     <li><b>Monolithic Newton.</b> Assemble the full $(\mathbf u,d)$ Jacobian including the coupling blocks and solve both fields at
       once. Count iterations in the propagation step; add a line search when it fails
@@ -306,6 +313,37 @@ python -m tests.test_fracture                # ~5 s: the four checks</code></pre
     <a href="../methods/multiscale-coupling.html#staggered">Staggered (partitioned) coupling</a> ·
     <a href="../methods/solving-methods.html">Nonlinear solvers &amp; coupling</a> ·
     previous: <a href="nonlinear-fem.html">Project 4, nonlinear FEM</a>.</div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Francfort, G. A. &amp; Marigo, J.-J. (1998). Revisiting brittle fracture as an energy minimization problem. <i>J. Mech. Phys. Solids</i> 46, 1319–1342.
+      <a href="https://doi.org/10.1016/S0022-5096(98)00034-9">doi:10.1016/S0022-5096(98)00034-9</a>
+      <span class="why">Variational (energy-minimisation) formulation of brittle fracture.</span></li>
+    <li id="ref-2">Bourdin, B., Francfort, G. A. &amp; Marigo, J.-J. (2000). Numerical experiments in revisited brittle fracture. <i>J. Mech. Phys. Solids</i> 48, 797–826.
+      <a href="https://doi.org/10.1016/S0022-5096(99)00028-9">doi:10.1016/S0022-5096(99)00028-9</a>
+      <span class="why">The regularised (phase-field) energy and alternate minimisation.</span></li>
+    <li id="ref-3">Bourdin, B., Francfort, G. A. &amp; Marigo, J.-J. (2008). The variational approach to fracture. <i>J. Elasticity</i> 91, 5–148.
+      <a href="https://doi.org/10.1007/s10659-007-9107-3">doi:10.1007/s10659-007-9107-3</a>
+      <span class="why">Review; effective toughness on a mesh of size $h$.</span></li>
+    <li id="ref-4">Ambrosio, L. &amp; Tortorelli, V. M. (1990). Approximation of functionals depending on jumps by elliptic functionals via Γ-convergence. <i>Comm. Pure Appl. Math.</i> 43, 999–1036.
+      <a href="https://doi.org/10.1002/cpa.3160430805">doi:10.1002/cpa.3160430805</a>
+      <span class="why">The AT regularisation and its Γ-convergence as $\ell\to0$.</span></li>
+    <li id="ref-5">Miehe, C., Welschinger, F. &amp; Hofacker, M. (2010). Thermodynamically consistent phase-field models of fracture: variational principles and multi-field FE implementations. <i>Int. J. Numer. Meth. Engng</i> 83, 1273–1311.
+      <a href="https://doi.org/10.1002/nme.2861">doi:10.1002/nme.2861</a>
+      <span class="why">The spectral tension–compression split.</span></li>
+    <li id="ref-6">Miehe, C., Hofacker, M. &amp; Welschinger, F. (2010). A phase field model for rate-independent crack propagation: robust algorithmic implementation based on operator splits. <i>Comput. Methods Appl. Mech. Engrg.</i> 199, 2765–2778.
+      <a href="https://doi.org/10.1016/j.cma.2010.04.011">doi:10.1016/j.cma.2010.04.011</a>
+      <span class="why">The history field $\mathcal H$ and the staggered scheme; SEN tension benchmark values.</span></li>
+    <li id="ref-7">Amor, H., Marigo, J.-J. &amp; Maurini, C. (2009). Regularized formulation of the variational brittle fracture with unilateral contact: numerical experiments. <i>J. Mech. Phys. Solids</i> 57, 1209–1229.
+      <a href="https://doi.org/10.1016/j.jmps.2009.04.011">doi:10.1016/j.jmps.2009.04.011</a>
+      <span class="why">The volumetric–deviatoric split.</span></li>
+    <li id="ref-8">Pham, K., Amor, H., Marigo, J.-J. &amp; Maurini, C. (2011). Gradient damage models and their use to approximate brittle fracture. <i>Int. J. Damage Mech.</i> 20(4), 618–652.
+      <a href="https://doi.org/10.1177/1056789510386852">doi:10.1177/1056789510386852</a>
+      <span class="why">Homogeneous solutions and the critical stress of AT1/AT2 models (test 1).</span></li>
+    <li id="ref-9">Tanné, E., Li, T., Bourdin, B., Marigo, J.-J. &amp; Maurini, C. (2018). Crack nucleation in variational phase-field models of brittle fracture. <i>J. Mech. Phys. Solids</i> 110, 80–99.
+      <a href="https://doi.org/10.1016/j.jmps.2017.09.006">doi:10.1016/j.jmps.2017.09.006</a>
+      <span class="why">$G_{\text{eff}}=G_c\,(1+h/(4c_w\ell))$, i.e. $1+h/2\ell$ for AT2; the role of $\ell$ as a material length.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>

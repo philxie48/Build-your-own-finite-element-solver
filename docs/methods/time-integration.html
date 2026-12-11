@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Time integration — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -49,6 +50,7 @@
     <li><a href="#stability">Stability regions &amp; the CFL condition</a></li>
     <li><a href="#compare">Comparison table</a></li>
     <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References</a></li>
   </ol></div>
 
   <!-- ===================================================================== -->
@@ -151,7 +153,7 @@
   <ol class="steps">
     <li><strong>Stages</strong>For $i=1..s$: $\ \mathbf k_i=\mathbf f\big(t_n+c_i\Delta t,\ \mathbf y_n+\Delta t\sum_{j\lt i}a_{ij}\mathbf k_j\big)$.</li>
     <li><strong>Combine</strong>$\mathbf y_{n+1}=\mathbf y_n+\Delta t\sum_{i=1}^{s}b_i\mathbf k_i$. The coefficients $(a_{ij},b_i,c_i)$
-      form the <b>Butcher tableau</b>.</li>
+      form the <b>Butcher tableau</b> <a class="cite" href="#ref-3">[3]</a>.</li>
     <li><strong>Error estimate (embedded pair)</strong>A second set of weights $\hat b_i$ gives a lower-order solution
       $\hat{\mathbf y}_{n+1}$ from the <em>same</em> stages; $\mathrm{err}=\|\mathbf y_{n+1}-\hat{\mathbf y}_{n+1}\|$ estimates the local error for free.</li>
     <li><strong>Accept or reject</strong>If $\mathrm{err}\le\mathrm{tol}$ accept the step, otherwise repeat it with a smaller $\Delta t$.</li>
@@ -164,7 +166,7 @@
       $$\text{RK4 tableau: }\ \begin{array}{c|cccc} 0 & & & & \\ \tfrac12 & \tfrac12 & & & \\ \tfrac12 & 0 & \tfrac12 & & \\ 1 & 0 & 0 & 1 & \\ \hline & \tfrac16 & \tfrac13 & \tfrac13 & \tfrac16 \end{array}$$
       <p>Stability functions are the Taylor polynomials of $e^z$:
         $R_{2}=1+z+\tfrac{z^2}{2}$, $R_{4}=1+z+\tfrac{z^2}{2}+\tfrac{z^3}{6}+\tfrac{z^4}{24}$. RK4 is stable on the real axis to
-        $z\approx-2.79$ and on the imaginary axis to $|z|\approx2.83$.</p></div>
+        $z\approx-2.79$ and on the imaginary axis to $|z|=2\sqrt2\approx2.83$ <a class="cite" href="#ref-1">[1]</a>.</p></div>
     <div class="card"><h3>Adaptive stepping in action</h3>
       <figure style="margin:.2em 0">
         <img src="../assets/img/methods/time_rk_adaptive.png" alt="Adaptive RK45 steps on an eccentric Kepler orbit" style="width:100%">
@@ -200,7 +202,7 @@
   <div class="eqbox">$$\mathbf y_{n+1}=\mathbf y_n+\Delta t\big[(1-\theta)\,\mathbf f(t_n,\mathbf y_n)+\theta\,\mathbf f(t_{n+1},\mathbf y_{n+1})\big],
     \qquad R(z)=\frac{1+(1-\theta)z}{1-\theta z}.$$</div>
   <p>$\theta=0$ is explicit Euler, $\theta=1$ implicit Euler, and $\theta=\tfrac12$ — the trapezoidal rule, called
-    <b>Crank–Nicolson</b> (CN) for PDEs — is the only member that is second order. It is A-stable for every $\theta\ge\tfrac12$.</p>
+    <b>Crank–Nicolson</b> (CN) for PDEs <a class="cite" href="#ref-4">[4]</a> — is the only member that is second order. It is A-stable for every $\theta\ge\tfrac12$.</p>
   <ol class="steps">
     <li><strong>Assemble</strong>For a linear semi-discrete PDE $M\dot{\mathbf u}=-K\mathbf u+\mathbf F$:
       $\ (M+\theta\Delta t K)\,\mathbf u_{n+1}=(M-(1-\theta)\Delta t K)\,\mathbf u_n+\Delta t\,[\theta\mathbf F_{n+1}+(1-\theta)\mathbf F_n].$</li>
@@ -216,7 +218,7 @@
       for stiff modes. Implicit Euler follows it (L-stable); Crank–Nicolson tends to $-1$: stiff modes neither grow nor decay but
       <b>flip sign every step</b>. $\theta$ slightly above ½ adds damping at the cost of first-order accuracy.</figcaption>
   </figure>
-  <p>The limit $R(-\infty)=-(1-\theta)/\theta$ is what matters for stiff problems. CN is <em>A-stable but not L-stable</em>. Try
+  <p>The limit $R(-\infty)=-(1-\theta)/\theta$ is what matters for stiff problems. CN is <em>A-stable but not L-stable</em> <a class="cite" href="#ref-2">[2]</a>. Try
     it in the <a href="#stiff">stiff widget</a> above with a large step: the CN solution oscillates around $\cos t$ with an
     envelope that barely decays. Remedies with second order <em>and</em> L-stability: BDF2, TR-BDF2, SDIRK2, or Radau IIA.</p>
   <p class="usedat"><b>Used at:</b> <span class="tag cont">Continuum</span><span class="tag meso">Mesoscale</span><span class="tag elec">Electronic (Crank–Nicolson TDDFT, unitary)</span></p>
@@ -240,7 +242,7 @@
   <!-- ===================================================================== -->
   <h2 id="newmark">4. Newmark &amp; generalised-α (structural dynamics)</h2>
   <p><b>The idea.</b> Finite-element structural dynamics is second order in time, $M\ddot{\mathbf u}+C\dot{\mathbf u}+K\mathbf u=\mathbf F(t)$.
-    Instead of rewriting it as a first-order system, Newmark's family (1959) updates displacement and velocity from Taylor-like
+    Instead of rewriting it as a first-order system, Newmark's family (1959) <a class="cite" href="#ref-5">[5]</a> updates displacement and velocity from Taylor-like
     formulas that blend the old and new accelerations with two parameters $\beta$ and $\gamma$:</p>
   <div class="eqbox">$$\mathbf u_{n+1}=\mathbf u_n+\Delta t\,\mathbf v_n+\Delta t^2\Big[\big(\tfrac12-\beta\big)\mathbf a_n+\beta\,\mathbf a_{n+1}\Big],\qquad
     \mathbf v_{n+1}=\mathbf v_n+\Delta t\Big[(1-\gamma)\,\mathbf a_n+\gamma\,\mathbf a_{n+1}\Big],$$
@@ -262,8 +264,8 @@
     <tr><td>Damped Newmark</td><td>$\gamma>\tfrac12$, $\beta=\tfrac14(\gamma+\tfrac12)^2$</td><td>damps high frequencies but drops to <b>1st order</b></td></tr>
   </table>
   <p>Unconditional stability requires $2\beta\ge\gamma\ge\tfrac12$. The problem: FE meshes produce spurious high-frequency
-    modes that should be damped, but $\gamma>\tfrac12$ costs accuracy everywhere. <b>HHT-α</b> (Hilber–Hughes–Taylor) and the
-    <b>generalised-α</b> method (Chung–Hulbert 1993) fix this by evaluating the inertia and the internal forces at shifted
+    modes that should be damped, but $\gamma>\tfrac12$ costs accuracy everywhere. <b>HHT-α</b> (Hilber–Hughes–Taylor) <a class="cite" href="#ref-6">[6]</a> and the
+    <b>generalised-α</b> method (Chung–Hulbert 1993) <a class="cite" href="#ref-7">[7]</a> fix this by evaluating the inertia and the internal forces at shifted
     intermediate times:</p>
   <div class="eqbox">$$M\mathbf a_{n+1-\alpha_m}+C\mathbf v_{n+1-\alpha_f}+K\mathbf u_{n+1-\alpha_f}=\mathbf F_{n+1-\alpha_f},\qquad x_{n+1-\alpha}=(1-\alpha)x_{n+1}+\alpha x_n,$$
     $$\alpha_m=\frac{2\rho_\infty-1}{\rho_\infty+1},\quad \alpha_f=\frac{\rho_\infty}{\rho_\infty+1},\quad \gamma=\tfrac12-\alpha_m+\alpha_f,\quad \beta=\tfrac14\big(1-\alpha_m+\alpha_f\big)^2 .$$</div>
@@ -301,8 +303,10 @@
   <p><b>The idea.</b> For a conservative (Hamiltonian) system $\dot q=\partial H/\partial p$, $\dot p=-\partial H/\partial q$ —
     planets, molecules, an undamped structure — the exact flow preserves phase-space area (Liouville) and the energy $H$. A
     <b>symplectic</b> integrator preserves the area exactly. It cannot also preserve $H$ exactly, but it does something almost as
-    good: it is the <em>exact</em> solution of a slightly modified “shadow” Hamiltonian $\tilde H=H+O(\Delta t^p)$, so the energy
-    error <b>oscillates but never drifts</b>, even over $10^9$ steps.</p>
+    good: up to exponentially small terms it is the exact solution of a slightly modified “shadow” Hamiltonian
+    $\tilde H=H+O(\Delta t^p)$, so the energy error <b>oscillates but does not drift</b> over exponentially long times —
+    provided the forces are smooth and $\Delta t$ is well inside the stability limit <a class="cite" href="#ref-8">[8]</a>.
+    (In floating point, round-off still adds a slow random walk.)</p>
   <ol class="steps">
     <li><strong>Half kick</strong>$p_{n+1/2}=p_n-\tfrac{\Delta t}{2}\,\nabla U(q_n)$</li>
     <li><strong>Drift</strong>$q_{n+1}=q_n+\Delta t\,M^{-1}p_{n+1/2}$</li>
@@ -390,7 +394,7 @@
       stages, with embedded error estimates; IMEX-BDF/SBDF2 is the multistep analogue.</li>
   </ol>
   <p>The splitting error comes from the commutator: $e^{\Delta tB}e^{\Delta tA}=e^{\Delta t(A+B)+\frac{\Delta t^2}{2}[B,A]+\dots}$.
-    If the operators commute ($[A,B]=0$) any splitting is exact; Strang's symmetric arrangement cancels the $\Delta t^2$ term.</p>
+    If the operators commute ($[A,B]=0$) any splitting is exact; Strang's symmetric arrangement cancels the $\Delta t^2$ term <a class="cite" href="#ref-9">[9]</a>.</p>
   <figure>
     <img src="../assets/img/methods/time_split_order.png" alt="Lie vs Strang splitting error" style="max-width:640px;width:100%">
     <figcaption>Splitting $\mathbf y'=(A+B)\mathbf y$ with two non-commuting $2\times2$ matrices, each sub-step solved exactly:
@@ -462,7 +466,7 @@
     <div class="readout pre" id="sr-readout"></div>
   </div>
 
-  <p>The <b>CFL condition</b> (Courant–Friedrichs–Lewy, 1928) has a physical reading: in one explicit step information moves one
+  <p>The <b>CFL condition</b> (Courant–Friedrichs–Lewy, 1928) <a class="cite" href="#ref-10">[10]</a> has a physical reading: in one explicit step information moves one
     cell, so the numerical domain of dependence must contain the physical one — a wave travelling at speed $a$ must not cross more
     than one cell per step, $C=a\Delta t/h\le C_{\max}$. It is <em>necessary</em> for any explicit scheme; the stability analysis
     above gives the exact constant.</p>
@@ -473,7 +477,7 @@
     <tr><td>Advection, central space + RK4</td><td>$|a|\Delta t/h\le2\sqrt2\approx2.83$</td><td>$\Delta t\propto h$</td></tr>
     <tr><td>Waves, leapfrog / central difference</td><td>$c\Delta t/h\le1$ (1D), $\le1/\sqrt d$ on a square grid</td><td>$\Delta t\propto h$</td></tr>
     <tr><td>Explicit structural dynamics</td><td>$\Delta t\le 2/\omega_{\max}\approx h_{\min}/c_{\text{wave}}$</td><td>smallest element rules</td></tr>
-    <tr><td>Molecular dynamics</td><td>$\Delta t\approx T_{\min}/20$ (≈1 fs with H atoms)</td><td>fastest bond vibration rules</td></tr>
+    <tr><td>Molecular dynamics</td><td>$\Delta t\approx T_{\min}/10$–$T_{\min}/20$ (≈0.5–1 fs with H atoms)</td><td>fastest bond vibration rules</td></tr>
   </table></div>
   <p class="usedat"><b>Used at:</b> <span class="tag cont">Continuum</span><span class="tag meso">Mesoscale</span><span class="tag atom">Atomistic</span><span class="tag elec">Electronic</span> — every time-dependent simulation</p>
   <div class="grid grid-2 sw">
@@ -531,6 +535,40 @@
       <p>When the two operators commute, $[A,B]=0$. Otherwise its error per unit time is $O(\Delta t^2)$, from the nested
         commutators of $A$ and $B$.</p></details>
   </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Hairer, E., Nørsett, S. P. &amp; Wanner, G. (1993). <i>Solving Ordinary Differential Equations I: Nonstiff Problems</i>, 2nd ed. Springer.
+      <a href="https://doi.org/10.1007/978-3-540-78862-1">doi:10.1007/978-3-540-78862-1</a>
+      <span class="why">Runge–Kutta theory, order conditions, embedded pairs, step-size control, stability regions.</span></li>
+    <li id="ref-2">Hairer, E. &amp; Wanner, G. (1996). <i>Solving Ordinary Differential Equations II: Stiff and Differential-Algebraic Problems</i>, 2nd ed. Springer.
+      <a href="https://doi.org/10.1007/978-3-642-05221-7">doi:10.1007/978-3-642-05221-7</a>
+      <span class="why">Stiffness, A- and L-stability, θ-methods, BDF and Radau IIA.</span></li>
+    <li id="ref-3">Butcher, J. C. (2016). <i>Numerical Methods for Ordinary Differential Equations</i>, 3rd ed. Wiley.
+      <a href="https://doi.org/10.1002/9781119121534">doi:10.1002/9781119121534</a>
+      <span class="why">Butcher tableaux and Runge–Kutta methods from their originator.</span></li>
+    <li id="ref-4">Crank, J. &amp; Nicolson, P. (1947). A practical method for numerical evaluation of solutions of partial differential equations of the heat-conduction type. <i>Proc. Cambridge Philos. Soc.</i> 43, 50–67.
+      <a href="https://doi.org/10.1017/S0305004100023197">doi:10.1017/S0305004100023197</a>
+      <span class="why">The original Crank–Nicolson scheme.</span></li>
+    <li id="ref-5">Newmark, N. M. (1959). A method of computation for structural dynamics. <i>J. Eng. Mech. Div. (ASCE)</i> 85(EM3), 67–94.
+      <a href="https://doi.org/10.1061/JMCEA3.0000098">doi:10.1061/JMCEA3.0000098</a>
+      <span class="why">The β–γ family and its stability conditions.</span></li>
+    <li id="ref-6">Hilber, H. M., Hughes, T. J. R. &amp; Taylor, R. L. (1977). Improved numerical dissipation for time integration algorithms in structural dynamics. <i>Earthquake Eng. Struct. Dyn.</i> 5, 283–292.
+      <a href="https://doi.org/10.1002/eqe.4290050306">doi:10.1002/eqe.4290050306</a>
+      <span class="why">The HHT-α method.</span></li>
+    <li id="ref-7">Chung, J. &amp; Hulbert, G. M. (1993). A time integration algorithm for structural dynamics with improved numerical dissipation: the generalized-α method. <i>J. Appl. Mech.</i> 60, 371–375.
+      <a href="https://doi.org/10.1115/1.2900803">doi:10.1115/1.2900803</a>
+      <span class="why">Generalised-α and the α<sub>m</sub>, α<sub>f</sub>, β, γ formulas in terms of ρ<sub>∞</sub>.</span></li>
+    <li id="ref-8">Hairer, E., Lubich, C. &amp; Wanner, G. (2006). <i>Geometric Numerical Integration</i>, 2nd ed. Springer.
+      <a href="https://doi.org/10.1007/3-540-30666-8">doi:10.1007/3-540-30666-8</a>
+      <span class="why">Symplectic integrators, backward error analysis and the shadow Hamiltonian; splitting and composition methods.</span></li>
+    <li id="ref-9">Strang, G. (1968). On the construction and comparison of difference schemes. <i>SIAM J. Numer. Anal.</i> 5, 506–517.
+      <a href="https://doi.org/10.1137/0705041">doi:10.1137/0705041</a>
+      <span class="why">Second-order symmetric (Strang) splitting.</span></li>
+    <li id="ref-10">Courant, R., Friedrichs, K. &amp; Lewy, H. (1928). Über die partiellen Differenzengleichungen der mathematischen Physik. <i>Math. Ann.</i> 100, 32–74.
+      <a href="https://doi.org/10.1007/BF01448839">doi:10.1007/BF01448839</a>
+      <span class="why">The CFL condition.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>

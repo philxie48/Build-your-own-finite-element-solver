@@ -156,8 +156,9 @@ def element_geometry(xy):
         dN/dxi_j = sum_i (dN/dx_i)(dx_i/dxi_j) = sum_i J_ij dN/dx_i,
     i.e.  grad_xi N = J^T grad_x N.  Inverting:  grad_x N = J^{-T} grad_xi N.
     Using J^{-1} instead of J^{-T} is a classic bug: it only gives the right
-    answer when J is symmetric (e.g. the undistorted reference triangle), so a
-    patch test on a distorted mesh is what exposes it.
+    answer where J happens to be symmetric. On a structured mesh the error can
+    still go unnoticed (a linear-field patch test may pass), so a patch test on
+    a distorted mesh is what exposes it.
     """
     J = xy.T @ DN_REF                         # 2 x 2
     detJ = np.linalg.det(J)

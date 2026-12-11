@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Levels × methods map — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="assets/css/site.css">
@@ -46,12 +47,24 @@
     <li><b>Continuum and mesoscale share most field methods</b> (FDM, FVM, FEM, spectral). Their equations are PDEs, so the same
       discretisations apply; what differs is the physics.</li>
     <li><b>The atomistic level uses almost no PDE machinery.</b> Its unknowns are particle positions, so it needs time integrators
-      and sampling methods instead of meshes.</li>
+      and sampling methods instead of meshes (the main exception: FFT/grid Poisson solvers such as PPPM for long-range
+      electrostatics).</li>
     <li><b>The electronic level is an eigenvalue problem.</b> Basis sets and eigensolvers dominate; FDM and FEM appear only in
       real-space codes.</li>
     <li><b>Coupling and verification run across every level</b> — they are about how models connect and how we trust them, not
       about one kind of equation.</li>
   </ul>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Yip, S. (ed.) (2005). <i>Handbook of Materials Modeling</i>. Springer, Dordrecht.
+      <a href="https://doi.org/10.1007/978-1-4020-3286-8">doi:10.1007/978-1-4020-3286-8</a>
+      <span class="why">Method-by-method survey organised by level: electronic structure, atomistics, mesoscale, continuum.</span></li>
+    <li id="ref-2">Phillips, R. (2001). <i>Crystals, Defects and Microstructures: Modeling Across Scales</i>. Cambridge University Press.
+      <span class="why">How the methods of each level fit together across length scales.</span></li>
+    <li id="ref-3">Fish, J. (2013). <i>Practical Multiscaling</i>. Wiley.
+      <span class="why">Coupling and homogenisation methods that connect the columns of the map.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>

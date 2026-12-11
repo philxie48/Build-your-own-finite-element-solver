@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nonlinear solvers &amp; multiphysics coupling — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -34,6 +35,7 @@
     <li><a href="#newton">Newton–Raphson in one picture</a></li>
     <li><a href="#coupling">Staggered vs monolithic coupling</a></li>
     <li><a href="#reference">Full reference: linear &amp; nonlinear solvers, coupling, convergence</a></li>
+    <li><a href="#references">References</a></li>
   </ol></div>
 
   <h2 id="newton">1. Newton–Raphson in one picture</h2>
@@ -42,8 +44,9 @@
     \ \Rightarrow\ K_T\,\Delta\mathbf u=\mathbf R(\mathbf u_k),\qquad\mathbf u_{k+1}=\mathbf u_k+\Delta\mathbf u,$$</div>
   <p>with $\mathbf R=\mathbf F_{\text{ext}}-\mathbf F_{\text{int}}(\mathbf u)$ and tangent $K_T=\partial\mathbf F_{\text{int}}/\partial\mathbf u$.
     In one dimension this is "follow the tangent line down to zero". Near the root the error is squared every step,
-    $|e_{k+1}|\approx C|e_k|^2$ with $C=\left|f''/(2f')\right|$ — the number of correct digits doubles. Far from the root,
-    there is no guarantee at all.</p>
+    $|e_{k+1}|\approx C|e_k|^2$ with $C=\left|f''/(2f')\right|$ — the number of correct digits doubles. This needs a simple
+    root ($f'\neq0$ there; a double root gives only linear convergence) and an exact tangent
+    <a class="cite" href="#ref-1">[1]</a>. Far from the root, there is no guarantee at all.</p>
 
   <div class="widget" id="nr">
     <p class="widget-title">Newton–Raphson, step by step</p>
@@ -70,8 +73,9 @@
   </div>
   <div class="callout warn"><b>When Newton fails</b> — the softening spring shows the typical case: near a limit point the
     tangent is almost flat, so the step is huge and overshoots. Remedies in the reference below: <b>load stepping</b>
-    (apply the load in increments), <b>line search</b> (shorten the step until the residual drops), <b>trust region</b>,
-    and the <b>arc-length method</b> to pass limit points.</div>
+    (apply the load in increments), <b>line search</b> (shorten the step until the residual drops; Armijo
+    <a class="cite" href="#ref-6">[6]</a>), <b>trust region</b> <a class="cite" href="#ref-2">[2]</a>,
+    and the <b>arc-length method</b> <a class="cite" href="#ref-4">[4]</a>, <a class="cite" href="#ref-5">[5]</a> to pass limit points.</div>
 
   <h2 id="coupling">2. Staggered vs monolithic coupling</h2>
   <p>Two fields, e.g. temperature $T$ and displacement $\mathbf u$ in thermo-mechanics, with residuals $R_T(T,\mathbf u)$
@@ -123,9 +127,9 @@
         <text x="320" y="102" font-size="11" fill="#d9822b">coupling</text>
         <text x="320" y="116" font-size="11" fill="#d9822b">blocks</text>
         <text x="190" y="196" text-anchor="middle" font-size="12" fill="#4b5468">K_Tu = −∂R_T/∂u,  K_uT = −∂R_u/∂T</text>
-        <text x="190" y="214" text-anchor="middle" font-size="12" fill="#4b5468">quadratic convergence of the coupled system</text>
+        <text x="190" y="214" text-anchor="middle" font-size="12" fill="#4b5468">quadratic convergence near the solution</text>
       </svg>
-      <p>Sees all interactions at once, so Newton converges quadratically even for tight coupling. Costs: deriving the
+      <p>Sees all interactions at once, so Newton converges quadratically near the solution even for tight coupling. Costs: deriving the
         coupling derivatives, a larger (often non-symmetric) system, more memory. For non-convex energies (e.g. phase-field
         fracture) it needs line search or other safeguards.</p>
     </div>
@@ -138,6 +142,38 @@
 
   <div class="md-body" id="md"><p class="meta">Loading solving_methods.md…</p></div>
 
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Kelley, C. T. (1995). <i>Iterative Methods for Linear and Nonlinear Equations</i>. SIAM.
+      <a href="https://doi.org/10.1137/1.9781611970944">doi:10.1137/1.9781611970944</a>
+      <span class="why">Local convergence of Newton, chord (modified Newton), inexact Newton and Broyden; Armijo line search.</span></li>
+    <li id="ref-2">Nocedal, J. &amp; Wright, S. J. (2006). <i>Numerical Optimization</i> (2nd ed.). Springer.
+      <a href="https://doi.org/10.1007/978-0-387-40065-5">doi:10.1007/978-0-387-40065-5</a>
+      <span class="why">Line search (Wolfe conditions), trust region and dog-leg, nonlinear CG, BFGS, SQP, interior point, augmented Lagrangian.</span></li>
+    <li id="ref-3">Crisfield, M. A. (1991). <i>Non-linear Finite Element Analysis of Solids and Structures, Vol. 1: Essentials</i>. Wiley.
+      <span class="why">Newton, modified Newton, load/displacement control, arc-length and convergence criteria in structural FEM.</span></li>
+    <li id="ref-4">Riks, E. (1979). An incremental approach to the solution of snapping and buckling problems. <i>International Journal of Solids and Structures</i> 15, 529–551.
+      <a href="https://doi.org/10.1016/0020-7683(79)90081-7">doi:10.1016/0020-7683(79)90081-7</a>
+      <span class="why">Riks' arc-length (normal-plane) method.</span></li>
+    <li id="ref-5">Crisfield, M. A. (1981). A fast incremental/iterative solution procedure that handles "snap-through". <i>Computers &amp; Structures</i> 13, 55–62.
+      <a href="https://doi.org/10.1016/0045-7949(81)90108-5">doi:10.1016/0045-7949(81)90108-5</a>
+      <span class="why">Crisfield's spherical/cylindrical arc-length constraint.</span></li>
+    <li id="ref-6">Armijo, L. (1966). Minimization of functions having Lipschitz continuous first partial derivatives. <i>Pacific Journal of Mathematics</i> 16, 1–3.
+      <a href="https://doi.org/10.2140/pjm.1966.16.1">doi:10.2140/pjm.1966.16.1</a>
+      <span class="why">The sufficient-decrease (Armijo) condition for backtracking line search.</span></li>
+    <li id="ref-7">Broyden, C. G. (1965). A class of methods for solving nonlinear simultaneous equations. <i>Mathematics of Computation</i> 19, 577–593.
+      <a href="https://doi.org/10.1090/S0025-5718-1965-0198670-6">doi:10.1090/S0025-5718-1965-0198670-6</a>
+      <span class="why">Broyden's rank-one secant update.</span></li>
+    <li id="ref-8">Walker, H. F. &amp; Ni, P. (2011). Anderson acceleration for fixed-point iterations. <i>SIAM Journal on Numerical Analysis</i> 49, 1715–1735.
+      <a href="https://doi.org/10.1137/10078356X">doi:10.1137/10078356X</a>
+      <span class="why">The form of Anderson acceleration used in the reference.</span></li>
+    <li id="ref-9">Kelley, C. T. &amp; Keyes, D. E. (1998). Convergence analysis of pseudo-transient continuation. <i>SIAM Journal on Numerical Analysis</i> 35, 508–523.
+      <a href="https://doi.org/10.1137/S0036142996304796">doi:10.1137/S0036142996304796</a>
+      <span class="why">Pseudo-transient continuation and the switched-evolution-relaxation time step.</span></li>
+    <li id="ref-10">Dembo, R. S., Eisenstat, S. C. &amp; Steihaug, T. (1982). Inexact Newton methods. <i>SIAM Journal on Numerical Analysis</i> 19, 400–408.
+      <a href="https://doi.org/10.1137/0719025">doi:10.1137/0719025</a>
+      <span class="why">Forcing terms and local convergence of inexact Newton.</span></li>
+  </ol>
   <div id="site-pager"></div>
 </main>
 <div id="site-footer"></div>

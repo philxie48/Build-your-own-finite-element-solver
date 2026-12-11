@@ -45,6 +45,7 @@
     <li><a href="#tests">Tests</a></li>
     <li><a href="#run">Run the code</a></li>
     <li><a href="#exercises">Exercises</a></li>
+    <li><a href="#references">References</a></li>
   </ol></div>
 
   <h2 id="problem">1. The problems</h2>
@@ -87,7 +88,7 @@ def deformation_gradient(self, u):
 
   <h2 id="energy">4. Energy and stress</h2>
   <p>The compressible neo-Hookean energy (Lamé constants $\mu,\lambda$; $\mathbf C=\mathbf F^T\mathbf F$) and its first
-    derivative, the first Piola–Kirchhoff stress (force per <em>reference</em> area):</p>
+    derivative, the first Piola–Kirchhoff stress (force per <em>reference</em> area) <a class="cite" href="#ref-1">[1]</a><a class="cite" href="#ref-2">[2]</a>:</p>
   <div class="eqbox">$$W(\mathbf F)=\frac{\mu}{2}\big(\operatorname{tr}\mathbf C-2\big)-\mu\ln J+\frac{\lambda}{2}(\ln J)^2,
     \qquad \mathbf P=\frac{\partial W}{\partial\mathbf F}=\mu\big(\mathbf F-\mathbf F^{-T}\big)+\lambda\ln J\,\mathbf F^{-T}.$$</div>
   <p>Why this $W$: it depends on $\mathbf F$ only through $\mathbf C$ and $J$, so a rigid rotation $\mathbf F\to\mathbf Q\mathbf F$
@@ -190,7 +191,7 @@ def tangent(self, u):
       previous converged state. The cantilever uses 32 steps of $\Delta\alpha=0.25$ with 4–6 iterations each.</li>
     <li><b>Backtracking line search.</b> Try $\eta=1,\tfrac12,\tfrac14,\dots$ and accept the first step that is admissible
       ($\det\mathbf F>0$ in every element) and decreases a merit function. For hyperelasticity with dead loads the natural merit
-      is the potential energy, with the Armijo condition</li>
+      is the potential energy, with the Armijo condition <a class="cite" href="#ref-7">[7]</a></li>
   </ul>
   <div class="eqbox">$$\Pi(\mathbf u_k+\eta\Delta\mathbf u)\le\Pi(\mathbf u_k)-c\,\eta\,\Delta\mathbf u\cdot\mathbf R_k,\qquad c=10^{-4},$$</div>
   <p>(valid when $\Delta\mathbf u\cdot\mathbf R_k&gt;0$, i.e. $\Delta\mathbf u$ is a descent direction; otherwise the code falls back to
@@ -198,7 +199,7 @@ def tangent(self, u):
   <ul>
     <li><b>Displacement control.</b> Prescribe the deflection of a point and read the load as a reaction. Passes load
       maxima (limit points) but not snap-<em>back</em>, where the controlled displacement itself reverses.</li>
-    <li><b>Arc-length (Riks/Crisfield).</b> Treat the load factor $\lambda$ as an unknown and add one constraint that fixes
+    <li><b>Arc-length (Riks/Crisfield <a class="cite" href="#ref-5">[5]</a><a class="cite" href="#ref-4">[4]</a>).</b> Treat the load factor $\lambda$ as an unknown and add one constraint that fixes
       the length of each step in displacement space. Implemented here in Crisfield's cylindrical form:</li>
   </ul>
   <div class="eqbox">$$\mathbf f_{\text{int}}(\mathbf u)=\lambda\hat{\mathbf f},\qquad \|\Delta\mathbf u\|^2=\Delta s^2 .$$
@@ -249,7 +250,8 @@ Dlam += dl</code></pre>
       <tr><td>8</td><td>0.7939</td><td>0.7850</td><td>2.5853</td><td>0.5002</td><td>0.5048</td></tr>
     </tbody>
   </table>
-  <p>The FEM deflections agree with the elastica to within 2.5 % (the shortening, a small number at $\alpha=1$, to within
+  <p>The elastica columns reproduce the classical large-deflection solution <a class="cite" href="#ref-6">[6]</a> (checked
+    independently by shooting). The FEM deflections agree with the elastica to within 2.5 % (the shortening, a small number at $\alpha=1$, to within
     6 %). The remaining differences have known causes: linear triangles are slightly too
     stiff in bending (the linear FEM gives $0.323$ instead of beam theory's $1/3$ at $\alpha=1$), and at $\alpha=8$ the root
     strains reach ±15 %, so the strip is no longer the inextensible beam the elastica assumes. The linear prediction is
@@ -277,8 +279,9 @@ Dlam += dl</code></pre>
   <figure>
     <img src="../assets/img/projects/nlfem_newton.png" alt="Residual vs iteration for full and modified Newton, and for a hard step with and without line search" style="width:100%">
     <figcaption>(b) Quadratic vs linear convergence for the same increment. (c) The whole load $\alpha=8$ applied in one step
-      from the undeformed state: plain Newton's first correction (the linear solution, tip deflection $2.6L$) turns elements
-      inside out ($\det\mathbf F\le0$) and the iteration dies at once. With backtracking line search
+      from the undeformed state: plain Newton's first correction is the linear solution (tip deflection $2.6L$), still
+      admissible but with a residual about 900× larger than the load; the second correction turns elements inside out
+      ($\det\mathbf F\le0$) and the iteration dies. With backtracking line search
       ($\eta=\tfrac1{16},1,\tfrac12,1,\tfrac14,\dots$) Newton converges in 17 iterations to the same tip deflection as 32 load
       steps ($w/L=0.79392$ both ways — a hyperelastic solution does not depend on the loading path).</figcaption>
   </figure>
@@ -344,6 +347,30 @@ python -m tests.test_nlfem      # ~0.5 s: the five checks</code></pre>
     line search, arc-length theory) · <a href="../methods/fem.html">Finite element method</a> (shape functions, $J^{-T}$,
     assembly) · <a href="../modelling/choosing-equations.html">Choosing the equations</a> (when small strain stops being
     good enough) · next: <a href="coupled-fracture.html">Project 5, coupled phase-field fracture</a>.</div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Bonet, J. &amp; Wood, R. D. (2008). <i>Nonlinear Continuum Mechanics for Finite Element Analysis</i>, 2nd ed. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9780511755446">doi:10.1017/CBO9780511755446</a>
+      <span class="why">Compressible neo-Hookean $W$, $\mathbf P$ and its linearisation; total Lagrangian FE implementation.</span></li>
+    <li id="ref-2">Holzapfel, G. A. (2000). <i>Nonlinear Solid Mechanics: A Continuum Approach for Engineering</i>. Wiley.
+      <span class="why">Kinematics, frame indifference, hyperelastic stresses and elasticity tensors.</span></li>
+    <li id="ref-3">Wriggers, P. (2008). <i>Nonlinear Finite Element Methods</i>. Springer.
+      <a href="https://doi.org/10.1007/978-3-540-71001-1">doi:10.1007/978-3-540-71001-1</a>
+      <span class="why">Newton–Raphson, load stepping, line search and path-following methods for nonlinear FE.</span></li>
+    <li id="ref-4">Crisfield, M. A. (1981). A fast incremental/iterative solution procedure that handles "snap-through". <i>Comput. Struct.</i> 13, 55–62.
+      <a href="https://doi.org/10.1016/0045-7949(81)90108-5">doi:10.1016/0045-7949(81)90108-5</a>
+      <span class="why">The cylindrical arc-length constraint and its quadratic for $\delta\lambda$.</span></li>
+    <li id="ref-5">Riks, E. (1979). An incremental approach to the solution of snapping and buckling problems. <i>Int. J. Solids Struct.</i> 15, 529–551.
+      <a href="https://doi.org/10.1016/0020-7683(79)90081-7">doi:10.1016/0020-7683(79)90081-7</a>
+      <span class="why">The original arc-length idea: treat the load factor as an unknown.</span></li>
+    <li id="ref-6">Bisshopp, K. E. &amp; Drucker, D. C. (1945). Large deflection of cantilever beams. <i>Q. Appl. Math.</i> 3, 272–275.
+      <a href="https://doi.org/10.1090/qam/13360">doi:10.1090/qam/13360</a>
+      <span class="why">The elastica of a cantilever under a dead end load, the reference for the deflection table.</span></li>
+    <li id="ref-7">Nocedal, J. &amp; Wright, S. J. (2006). <i>Numerical Optimization</i>, 2nd ed. Springer.
+      <a href="https://doi.org/10.1007/978-0-387-40065-5">doi:10.1007/978-0-387-40065-5</a>
+      <span class="why">Backtracking line search and the Armijo (sufficient decrease) condition.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>

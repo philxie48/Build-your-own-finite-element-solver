@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Particles &amp; sampling — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -49,6 +50,7 @@
     <li><a href="#potts">Potts &amp; cellular automata</a></li>
     <li><a href="#compare">Comparison table</a></li>
     <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References</a></li>
   </ol></div>
 
   <div class="callout">The atomistic level page has the live <a href="../levels/atomistic.html#md-demo">Lennard-Jones MD</a> and
@@ -65,7 +67,7 @@
   <div class="eqbox">$$\mathbf r(t+\Delta t)=2\mathbf r(t)-\mathbf r(t-\Delta t)+\frac{\mathbf F(t)}{m}\Delta t^2+O(\Delta t^4)\qquad\text{(Störmer–Verlet)},$$
     $$\mathbf v(t)=\frac{\mathbf r(t+\Delta t)-\mathbf r(t-\Delta t)}{2\Delta t}+O(\Delta t^2).$$</div>
   <p>The local error is $O(\Delta t^4)$, the global error $O(\Delta t^2)$. The same trajectory written in a self-starting form that
-    keeps $\mathbf r$ and $\mathbf v$ at the same time is <b>velocity-Verlet</b>:</p>
+    keeps $\mathbf r$ and $\mathbf v$ at the same time is <b>velocity-Verlet</b> <a class="cite" href="#ref-3">[3]</a>:</p>
   <ol class="steps">
     <li><strong>Half kick</strong>$\mathbf v_{n+1/2}=\mathbf v_n+\dfrac{\Delta t}{2m}\mathbf F(\mathbf r_n)$</li>
     <li><strong>Drift</strong>$\mathbf r_{n+1}=\mathbf r_n+\Delta t\,\mathbf v_{n+1/2}$ (then wrap into the periodic box)</li>
@@ -75,8 +77,8 @@
   </ol>
   <p><b>Time reversibility:</b> replace $\Delta t$ by $-\Delta t$ in the Störmer form and you get the same formula — run the
     trajectory backwards with flipped velocities and you retrace it (up to round-off). Together with
-    <a href="time-integration.html#symplectic">symplecticity</a> this means velocity-Verlet exactly conserves a shadow Hamiltonian
-    $\tilde H=H+O(\Delta t^2)$: the energy fluctuates but does not drift. In Liouville-operator language (Tuckerman) the step is
+    <a href="time-integration.html#symplectic">symplecticity</a> this means velocity-Verlet conserves a shadow Hamiltonian
+    $\tilde H=H+O(\Delta t^2)$ (up to exponentially small terms, for smooth forces): the energy fluctuates but does not drift. In Liouville-operator language (Tuckerman) the step is
     the symmetric Trotter splitting $e^{iL\Delta t}\approx e^{iL_v\Delta t/2}\,e^{iL_r\Delta t}\,e^{iL_v\Delta t/2}$ — the same
     template generates multiple-time-step RESPA (fast bonded forces in an inner loop) and thermostatted integrators.</p>
   <figure>
@@ -96,8 +98,8 @@
       <li>Fixed step: adaptive stepping breaks symplecticity.</li>
       <li>Chaotic dynamics: individual trajectories diverge exponentially — only statistics are meaningful.</li></ul></div>
   </div>
-  <div class="callout warn"><b>Pitfalls.</b> (1) Rule of thumb $\Delta t\approx T_{\min}/20$; constrain X–H bonds (SHAKE/LINCS) to go to
-    2 fs. (2) A truncated, unshifted potential gives impulsive forces and energy drift — that is a potential problem, not an
+  <div class="callout warn"><b>Pitfalls.</b> (1) Rule of thumb $\Delta t\approx T_{\min}/10$–$T_{\min}/20$ (a C–H stretch has $T\approx11$ fs, hence
+    0.5–1 fs); constrain X–H bonds (SHAKE/LINCS) to go to 2 fs. (2) A truncated, unshifted potential gives impulsive forces and energy drift — that is a potential problem, not an
     integrator problem. (3) Mixing up velocity-Verlet's half steps (e.g. computing kinetic energy from $\mathbf v_{n+1/2}$) gives a
     temperature that is systematically off by $O(\Delta t^2)$. (4) Always check the NVE energy drift once before production.</div>
   <p class="sw"><b>Typical software:</b> LAMMPS, GROMACS (leapfrog by default), NAMD, AMBER, OpenMM, HOOMD-blue, DL_POLY, CP2K, ASE.<br>
@@ -116,10 +118,10 @@
   <div class="tbl-wrap"><table>
     <tr><th>Thermostat</th><th>How it works</th><th>Canonical?</th><th>Dynamics</th></tr>
     <tr><td>Velocity rescaling</td><td>multiply all $\mathbf v$ by $\sqrt{T_0/T}$ every step</td><td>no — $K$ frozen</td><td>OK-ish; equilibration only</td></tr>
-    <tr><td>Berendsen</td><td>$\lambda^2=1+\frac{\Delta t}{\tau}\big(\frac{T_0}{T}-1\big)$: exponential relaxation of $T$</td><td><b>no</b> — fluctuations too small</td><td>robust; “flying ice cube” artefact</td></tr>
-    <tr><td>Nosé–Hoover (chains)</td><td>extra dynamical friction variable $\xi$: $\dot{\mathbf p}=\mathbf F-\xi\mathbf p$, $\dot\xi=(2K-N_fk_BT_0)/Q$</td><td>yes, if ergodic (use chains)</td><td>deterministic, smooth</td></tr>
+    <tr><td>Berendsen <a class="cite" href="#ref-4">[4]</a></td><td>$\lambda^2=1+\frac{\Delta t}{\tau}\big(\frac{T_0}{T}-1\big)$: exponential relaxation of $T$</td><td><b>no</b> — fluctuations too small</td><td>robust; “flying ice cube” artefact</td></tr>
+    <tr><td>Nosé–Hoover (chains) <a class="cite" href="#ref-5">[5]</a></td><td>extra dynamical friction variable $\xi$: $\dot{\mathbf p}=\mathbf F-\xi\mathbf p$, $\dot\xi=(2K-N_fk_BT_0)/Q$</td><td>yes, if ergodic (use chains)</td><td>deterministic, smooth</td></tr>
     <tr><td>Langevin</td><td>friction $-\gamma m\mathbf v$ + random force on every particle</td><td>yes</td><td>perturbs dynamics (slower diffusion for large $\gamma$)</td></tr>
-    <tr><td>Bussi (CSVR)</td><td>rescale $K$ to a value drawn stochastically so that $P(K)$ is exactly canonical</td><td>yes</td><td>global, gentle; recommended default</td></tr>
+    <tr><td>Bussi (CSVR) <a class="cite" href="#ref-6">[6]</a></td><td>rescale $K$ to a value drawn stochastically so that $P(K)$ is exactly canonical</td><td>yes</td><td>global, gentle; recommended default</td></tr>
     <tr><td>Andersen</td><td>randomly redraw velocities from Maxwell–Boltzmann</td><td>yes</td><td>destroys dynamics; sampling only</td></tr>
   </table></div>
   <ol class="steps">
@@ -178,7 +180,7 @@
   <!-- ===================================================================== -->
   <h2 id="metropolis">3. Metropolis Monte Carlo</h2>
   <p><b>The idea.</b> To compute equilibrium averages we do not need real trajectories, only configurations $x$ visited with the
-    Boltzmann probability $\pi(x)\propto e^{-U(x)/k_BT}$. Metropolis et al. (1953) build a random walk (a Markov chain) whose
+    Boltzmann probability $\pi(x)\propto e^{-U(x)/k_BT}$. Metropolis et al. (1953) <a class="cite" href="#ref-7">[7]</a> build a random walk (a Markov chain) whose
     long-run visiting frequency is exactly $\pi$. The key is <b>detailed balance</b>: in equilibrium the flow from $x$ to $x'$
     equals the flow back,</p>
   <div class="eqbox">$$\pi(x)\,g(x\to x')\,A(x\to x')=\pi(x')\,g(x'\to x)\,A(x'\to x)\quad\Rightarrow\quad A=\min\!\Big(1,\ e^{-\Delta U/k_BT}\Big)\ \text{ for symmetric proposals } g.$$</div>
@@ -237,7 +239,7 @@
     Each rate comes from harmonic transition-state theory,</p>
   <div class="eqbox">$$k_i=\nu_0\,\exp\!\Big(-\frac{E_{a,i}}{k_BT}\Big),\qquad \nu_0\sim10^{12}\text{–}10^{13}\,\mathrm{s^{-1}},$$</div>
   <p>and because escapes are independent Poisson processes, the waiting time until the <em>next</em> event is exponentially
-    distributed with the total rate $R=\sum_ik_i$. This is the residence-time (Bortz–Kalos–Lebowitz, “n-fold way”) algorithm:</p>
+    distributed with the total rate $R=\sum_ik_i$. This is the residence-time (Bortz–Kalos–Lebowitz, “n-fold way”) algorithm <a class="cite" href="#ref-8">[8]</a><a class="cite" href="#ref-9">[9]</a>:</p>
   <ol class="steps">
     <li><strong>Rate catalogue</strong>enumerate all possible events $i$ from the current state and their rates $k_i$ (barriers from DFT nudged-elastic-band or a bond-counting model).</li>
     <li><strong>Total rate</strong>$R=\sum_ik_i$ (keep running sums per event class so this is $O(1)$–$O(\log N)$, not $O(N)$).</li>
@@ -330,7 +332,7 @@
   </div>
   <div class="card"><h3>Dissipative particle dynamics (DPD)</h3>
     <p>Langevin friction acts on each particle's absolute velocity, so momentum is not conserved and hydrodynamic flow is
-      destroyed. DPD (Hoogerbrugge–Koelman 1992, Español–Warren 1995) applies friction and noise <em>pairwise</em>, along the line between
+      destroyed. DPD (Hoogerbrugge–Koelman 1992, Español–Warren 1995 <a class="cite" href="#ref-10">[10]</a>) applies friction and noise <em>pairwise</em>, along the line between
       neighbours $i,j$ within a cut-off $r_c$:</p>
     $$\mathbf F_{ij}=\underbrace{a_{ij}\big(1-\tfrac{r}{r_c}\big)\hat{\mathbf r}}_{\text{soft conservative}}
       \;\underbrace{-\,\gamma\,w_D(r)\,(\hat{\mathbf r}\cdot\mathbf v_{ij})\,\hat{\mathbf r}}_{\text{dissipative}}
@@ -386,7 +388,7 @@
     <p class="widget-title">Cellular-automaton recrystallisation and the Avrami exponent</p>
     <p class="widget-sub">Grey = deformed matrix, colours = new grains. Right: $X(t)$ and the Avrami plot
       $\ln(-\ln(1-X))$ vs $\ln t$, whose slope is the JMAK exponent $n$. Theory for 2D: $n\approx2$ when all nuclei exist at the
-      start (site saturation), $n\approx3$ for a constant nucleation rate.</p>
+      start (site saturation), $n\approx3$ for a constant nucleation rate. On a finite lattice the fitted $n$ comes out somewhat lower (lattice-direction growth and impingement with the box size), and in constant-rate mode the matrix may be used up before all target nuclei have formed — the readout shows how many did.</p>
     <div class="widget-row">
       <canvas id="ca-canvas"></canvas>
       <canvas id="ca-plot" class="light"></canvas>
@@ -397,7 +399,7 @@
           <option value="sat">site saturation (all at t = 0)</option>
           <option value="rate">constant rate</option>
         </select></label>
-      <label>nuclei (total) <input type="range" id="ca-n" min="5" max="200" step="5" value="40"><output id="ca-n-out"></output></label>
+      <label>nuclei (target) <input type="range" id="ca-n" min="5" max="200" step="5" value="40"><output id="ca-n-out"></output></label>
       <button class="btn primary" id="ca-run">Pause</button>
       <button class="btn" id="ca-reset">Reset</button>
     </div>
@@ -456,6 +458,40 @@
       <p>Grain area grows as $(vt)^2$ and the number of grains is fixed, so the extended transformed area $\propto t^2$ ⇒ $n=2$.
         With a constant nucleation rate one extra power of $t$ appears: $n=3$.</p></details>
   </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Frenkel, D. &amp; Smit, B. (2002). <i>Understanding Molecular Simulation: From Algorithms to Applications</i>, 2nd ed. Academic Press (3rd ed. 2023).
+      <span class="why">MD integrators, thermostats, Metropolis MC, detailed balance and error analysis.</span></li>
+    <li id="ref-2">Allen, M. P. &amp; Tildesley, D. J. (2017). <i>Computer Simulation of Liquids</i>, 2nd ed. Oxford University Press.
+      <a href="https://doi.org/10.1093/oso/9780198803195.001.0001">doi:10.1093/oso/9780198803195.001.0001</a>
+      <span class="why">The standard reference for MD/MC practice, Langevin/Brownian dynamics and DPD.</span></li>
+    <li id="ref-3">Swope, W. C., Andersen, H. C., Berens, P. H. &amp; Wilson, K. R. (1982). A computer simulation method for the calculation of equilibrium constants for the formation of physical clusters of molecules: application to small water clusters. <i>J. Chem. Phys.</i> 76, 637–649.
+      <a href="https://doi.org/10.1063/1.442716">doi:10.1063/1.442716</a>
+      <span class="why">The velocity-Verlet form of Verlet's algorithm.</span></li>
+    <li id="ref-4">Berendsen, H. J. C., Postma, J. P. M., van Gunsteren, W. F., DiNola, A. &amp; Haak, J. R. (1984). Molecular dynamics with coupling to an external bath. <i>J. Chem. Phys.</i> 81, 3684–3690.
+      <a href="https://doi.org/10.1063/1.448118">doi:10.1063/1.448118</a>
+      <span class="why">The Berendsen thermostat and barostat.</span></li>
+    <li id="ref-5">Nosé, S. (1984). A unified formulation of the constant temperature molecular dynamics methods. <i>J. Chem. Phys.</i> 81, 511–519.
+      <a href="https://doi.org/10.1063/1.447334">doi:10.1063/1.447334</a>; Hoover, W. G. (1985). Canonical dynamics: equilibrium phase-space distributions. <i>Phys. Rev. A</i> 31, 1695–1697.
+      <a href="https://doi.org/10.1103/PhysRevA.31.1695">doi:10.1103/PhysRevA.31.1695</a>
+      <span class="why">The Nosé–Hoover thermostat (Hoover also shows its non-ergodicity for a harmonic oscillator).</span></li>
+    <li id="ref-6">Bussi, G., Donadio, D. &amp; Parrinello, M. (2007). Canonical sampling through velocity rescaling. <i>J. Chem. Phys.</i> 126, 014101.
+      <a href="https://doi.org/10.1063/1.2408420">doi:10.1063/1.2408420</a>
+      <span class="why">The stochastic velocity-rescaling (CSVR, GROMACS v-rescale) thermostat used in the widget.</span></li>
+    <li id="ref-7">Metropolis, N., Rosenbluth, A. W., Rosenbluth, M. N., Teller, A. H. &amp; Teller, E. (1953). Equation of state calculations by fast computing machines. <i>J. Chem. Phys.</i> 21, 1087–1092.
+      <a href="https://doi.org/10.1063/1.1699114">doi:10.1063/1.1699114</a>
+      <span class="why">The Metropolis acceptance rule.</span></li>
+    <li id="ref-8">Bortz, A. B., Kalos, M. H. &amp; Lebowitz, J. L. (1975). A new algorithm for Monte Carlo simulation of Ising spin systems. <i>J. Comput. Phys.</i> 17, 10–18.
+      <a href="https://doi.org/10.1016/0021-9991(75)90060-1">doi:10.1016/0021-9991(75)90060-1</a>
+      <span class="why">The rejection-free residence-time (“n-fold way”) algorithm.</span></li>
+    <li id="ref-9">Voter, A. F. (2007). Introduction to the kinetic Monte Carlo method. In K. E. Sickafus, E. A. Kotomin &amp; B. P. Uberuaga (eds), <i>Radiation Effects in Solids</i>, NATO Science Series, pp. 1–23. Springer.
+      <a href="https://doi.org/10.1007/978-1-4020-5295-8_1">doi:10.1007/978-1-4020-5295-8_1</a>
+      <span class="why">KMC from transition-state theory: rates, prefactors, $\Delta t=-\ln u/R$.</span></li>
+    <li id="ref-10">Español, P. &amp; Warren, P. (1995). Statistical mechanics of dissipative particle dynamics. <i>Europhys. Lett.</i> 30, 191–196.
+      <a href="https://doi.org/10.1209/0295-5075/30/4/001">doi:10.1209/0295-5075/30/4/001</a>
+      <span class="why">The fluctuation–dissipation conditions $w_D=w_R^2$, $\sigma^2=2\gamma k_BT$ for DPD.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Continuum mechanics and field problems — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -48,11 +49,12 @@
     <li><a href="#software">Software</a></li>
     <li><a href="#limits">Limitations</a></li>
     <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References and further reading</a></li>
   </ol></div>
 
   <!-- ===================================================================== -->
   <h2 id="hypothesis">1. The continuum hypothesis</h2>
-  <p>A cubic millimetre of steel holds ~10²⁰ atoms. If we average over a small volume that still contains very many atoms (and
+  <p>A cubic millimetre of steel holds ~10²⁰ atoms (iron: 8.5 × 10²² atoms per cm³<a class="cite" href="#ref-6">[6]</a>). If we average over a small volume that still contains very many atoms (and
     grains) — a <b>representative volume element</b> — quantities such as density, temperature and stress become smooth functions
     of position $\mathbf x$ and time $t$. Derivatives make sense, and the laws of physics become PDEs.</p>
   <div class="callout"><p><b>When it holds:</b> when the length scale you care about (a fillet radius, a boundary layer, a
@@ -97,8 +99,8 @@
       <h3>Waves (elastodynamics, acoustics)</h3>
       $$\begin{gathered}\rho\,\frac{\partial^2\mathbf u}{\partial t^2} = \nabla\cdot\boldsymbol\sigma,\\
         \text{in 1D:}\quad \frac{\partial^2 u}{\partial t^2} = c^2\,\frac{\partial^2 u}{\partial x^2}\end{gathered}$$
-      <p><b>In words:</b> elasticity with inertia. Disturbances travel at a finite speed $c = \sqrt{E/\rho}$ and are reflected at
-        boundaries. Impact, vibration, ultrasound.</p></div>
+      <p><b>In words:</b> elasticity with inertia. Disturbances travel at a finite speed ($c = \sqrt{E/\rho}$ for longitudinal waves
+        in a thin bar; bulk solids carry faster P-waves and slower S-waves) and are reflected at boundaries. Impact, vibration, ultrasound.</p></div>
   </div>
 
   <!-- ===================================================================== -->
@@ -110,9 +112,9 @@
     <tr><td><b>Elliptic</b><br>$B^2-AC&lt;0$</td><td>$\nabla^2 u = f$</td><td>equilibrium: static stress, steady heat, electrostatics</td>
       <td>everywhere at once: every point depends on all boundaries</td><td>one large sparse linear system $\mathbf K\mathbf u = \mathbf f$ (direct or CG/multigrid); no time stepping</td></tr>
     <tr><td><b>Parabolic</b><br>$B^2-AC=0$</td><td>$u_t = \alpha\nabla^2 u$</td><td>evolution toward equilibrium: transient heat, diffusion</td>
-      <td>instantly but damped; sharp features smooth out; irreversible</td><td>time stepping; explicit needs $\Delta t \le h^2/(2d\,\alpha)$, so implicit (backward Euler, Crank–Nicolson) is common</td></tr>
+      <td>instantly but damped; sharp features smooth out; irreversible</td><td>time stepping; explicit needs $\Delta t \le h^2/(2d\,\alpha)$, so implicit (backward Euler, Crank–Nicolson<a class="cite" href="#ref-5">[5]</a>) is common</td></tr>
     <tr><td><b>Hyperbolic</b><br>$B^2-AC&gt;0$</td><td>$u_{tt} = c^2\nabla^2 u$</td><td>waves, impact, convection-dominated transport</td>
-      <td>at finite speed along characteristics; fronts stay sharp; reversible</td><td>explicit time stepping with the CFL limit $\Delta t \le h/c$; upwinding / flux limiters for convection</td></tr>
+      <td>at finite speed along characteristics; fronts stay sharp; reversible</td><td>explicit time stepping with the CFL limit<a class="cite" href="#ref-4">[4]</a> $\Delta t \le h/c$ in 1D ($h/(c\sqrt d)$ on a $d$-dimensional grid); upwinding / flux limiters for convection</td></tr>
   </table>
 
   <!-- ===================================================================== -->
@@ -136,7 +138,7 @@
       <g stroke="#c4532f" stroke-width="2" marker-end="url(#bc-arr)">
         <line x1="240" y1="40" x2="240" y2="76"/><line x1="290" y1="40" x2="290" y2="76"/><line x1="340" y1="40" x2="340" y2="76"/><line x1="390" y1="40" x2="390" y2="76"/><line x1="440" y1="40" x2="440" y2="76"/>
       </g>
-      <text x="340" y="18" text-anchor="middle" font-size="14" font-weight="700" fill="#c4532f">Neumann: −k ∂T/∂n = q₀ (flux fixed)</text>
+      <text x="340" y="18" text-anchor="middle" font-size="14" font-weight="700" fill="#c4532f">Neumann: k ∂T/∂n = q₀ (heat flux in, fixed)</text>
       <text x="340" y="34" text-anchor="middle" font-size="11" fill="#4b5468">e.g. a laser or a chip dissipating known power</text>
       <!-- right: Robin -->
       <g fill="none" stroke="#2f5bd3" stroke-width="1.8">
@@ -152,7 +154,8 @@
       <text x="340" y="283" text-anchor="middle" font-size="11" fill="#4b5468">no heat crosses; isotherms meet the edge at right angles (also a symmetry plane)</text>
       <text x="340" y="160" text-anchor="middle" font-size="13" fill="#fff" font-weight="600">k ∇²T = 0 inside</text>
     </svg></div>
-    <figcaption>The three classic boundary conditions on one plate. In elasticity the same roles are played by prescribed
+    <figcaption>The three classic boundary conditions on one plate ($\mathbf n$ is the outward normal, so $-k\,\partial T/\partial n$
+      is the heat flux leaving the plate). In elasticity the same roles are played by prescribed
       displacement (Dirichlet), prescribed traction (Neumann) and elastic supports (Robin).</figcaption>
   </figure>
   <div class="callout warn"><p><b>Common mistake:</b> an elasticity problem with only traction (Neumann) conditions has no unique
@@ -168,7 +171,7 @@
     <p class="widget-title">Paint heaters, coolers and insulating holes; choose the edge conditions</p>
     <p class="widget-sub">Click and drag on the plate with the selected tool. Click an edge button to cycle it through
       cold (T = 0) → insulated → hot (T = 1). Try “plate with hole”: heat flows around the insulating hole and the isotherms crowd
-      at its sides — the thermal analogue of a stress concentration.</p>
+      just above and below it, where the flux is squeezed past the hole — the thermal analogue of a stress concentration.</p>
     <canvas id="heat-canvas"></canvas>
     <div class="controls">
       <span class="seg" id="heat-tools">
@@ -211,7 +214,7 @@
     <div class="controls">
       <button class="btn primary" id="wave-run">Pause</button>
       <button class="btn" id="wave-reset">Reset</button>
-      <label>bump width <input type="range" id="wave-w" min="0.01" max="0.12" step="0.005" value="0.04"><output id="wave-w-out"></output></label>
+      <label>bump width <input type="range" id="wave-w" min="0.02" max="0.12" step="0.005" value="0.04"><output id="wave-w-out"></output></label>
     </div>
     <div class="readout" id="wave-readout"></div>
   </div>
@@ -221,7 +224,7 @@
   <table>
     <tr><th>Method</th><th>Best at</th><th>Why</th><th>Typical use</th></tr>
     <tr><td><span class="tag fem">FEM</span> <a href="../methods/fem.html">finite element</a></td><td>solids, complex geometry, coupled physics</td>
-      <td>weak form on unstructured meshes; natural Neumann BCs; easy higher order; symmetric stiffness matrices</td><td>structural mechanics, heat in parts, electro-thermal-mechanical coupling, fracture</td></tr>
+      <td>weak form on unstructured meshes; natural Neumann BCs; easy higher order; symmetric stiffness matrices for self-adjoint problems (elasticity, conduction)</td><td>structural mechanics, heat in parts, electro-thermal-mechanical coupling, fracture</td></tr>
     <tr><td><span class="tag fvm">FVM</span> <a href="../methods/fvm.html">finite volume</a></td><td>fluids, conservation laws</td>
       <td>balances fluxes cell by cell, so mass/momentum/energy are conserved exactly; robust upwinding for convection</td><td>CFD (OpenFOAM, Fluent), heat transfer with flow, combustion</td></tr>
     <tr><td><span class="tag fdm">FDM</span> <a href="../methods/fdm.html">finite difference</a></td><td>regular grids, simple geometry</td>
@@ -300,6 +303,24 @@
       <p>The fixed end enforces $u = 0$: it acts like an inverted image pulse arriving from outside the domain, cancelling the
         incoming one at the wall. A free end ($\partial u/\partial x = 0$) reflects without inversion.</p></details>
   </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Gurtin, M. E. (1981). <i>An Introduction to Continuum Mechanics</i>. Academic Press.
+      <span class="why">Balance laws, stress, linear elasticity and the Navier–Stokes equations.</span></li>
+    <li id="ref-2">Bergman, T. L., Lavine, A. S., Incropera, F. P. &amp; DeWitt, D. P. (2011). <i>Fundamentals of Heat and Mass Transfer</i>, 7th ed. Wiley.
+      <span class="why">Heat conduction, Fourier's law, Dirichlet/Neumann/Robin (convection) boundary conditions, Fick diffusion.</span></li>
+    <li id="ref-3">LeVeque, R. J. (2007). <i>Finite Difference Methods for Ordinary and Partial Differential Equations: Steady-State and Time-Dependent Problems</i>. SIAM.
+      <span class="why">Elliptic/parabolic/hyperbolic problems and the stability limits of the explicit schemes used in the demos.</span></li>
+    <li id="ref-4">Courant, R., Friedrichs, K. &amp; Lewy, H. (1928). Über die partiellen Differenzengleichungen der mathematischen Physik. <i>Mathematische Annalen</i> 100, 32–74.
+      <a href="https://doi.org/10.1007/BF01448839">doi:10.1007/BF01448839</a>
+      <span class="why">The CFL condition for explicit wave-equation schemes.</span></li>
+    <li id="ref-5">Crank, J. &amp; Nicolson, P. (1947). A practical method for numerical evaluation of solutions of partial differential equations of the heat-conduction type. <i>Proceedings of the Cambridge Philosophical Society</i> 43, 50–67.
+      <a href="https://doi.org/10.1017/S0305004100023197">doi:10.1017/S0305004100023197</a>
+      <span class="why">The Crank–Nicolson scheme for parabolic problems.</span></li>
+    <li id="ref-6">Kittel, C. (2005). <i>Introduction to Solid State Physics</i>, 8th ed. Wiley.
+      <span class="why">Densities and atomic concentrations of the elements (iron ≈ 8.5 × 10²² cm⁻³).</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>

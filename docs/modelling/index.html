@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Modelling — how to build the physics — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -96,7 +97,7 @@
     <a class="card stepcard" href="parameters-and-data.html"><span class="stepnum">5</span><div>
       <h3>Boundary conditions, parameters and data</h3>
       <p>Where each parameter comes from (a lower level, experiments, literature), how uncertain it is, how to choose realistic boundary conditions, and how the uncertainty reaches the answer.</p>
-      <p class="meta">Bracket: median life ≈ 4×10⁴ cycles, but a 35–40 % chance of cracking before the required 22 000 — and how firmly the bolt holds the strap dominates that uncertainty.</p></div></a>
+      <p class="meta">Bracket: median life ≈ 1.7×10⁴ cycles — below the required 22 000 — and a ≈ 57 % chance of cracking before it; how firmly the bolt holds the strap dominates that uncertainty.</p></div></a>
     <a class="card stepcard" href="coupling.html"><span class="stepnum">6</span><div>
       <h3>Coupling decisions</h3>
       <p>One-way or two-way? Estimate each coupling term before adding it — including a real example of an electric "coupling" that was 17 orders of magnitude too small.</p>
@@ -117,6 +118,23 @@
 
   <p>After the model is chosen, the <a href="../levels/electronic.html">Levels</a> section explains what each scale simulates and
     the <a href="../methods/index.html">Methods</a> catalogue explains how to turn the equations into numbers.</p>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Box, G. E. P. (1979). Robustness in the strategy of scientific model building. In R. L. Launer &amp; G. N. Wilkinson (eds.),
+      <i>Robustness in Statistics</i>, pp. 201–236. Academic Press.
+      <span class="why">“All models are wrong, but some are useful”: the attitude behind this whole section.</span></li>
+    <li id="ref-2">Gurtin, M. E., Fried, E. &amp; Anand, L. (2010). <i>The Mechanics and Thermodynamics of Continua</i>. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9780511762956">doi:10.1017/CBO9780511762956</a>
+      <span class="why">Balance laws and constitutive theory (Step 3).</span></li>
+    <li id="ref-3">Tadmor, E. B. &amp; Miller, R. E. (2011). <i>Modeling Materials: Continuum, Atomistic and Multiscale Techniques</i>. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9781139003582">doi:10.1017/CBO9781139003582</a>
+      <span class="why">Simulation levels and multiscale strategies (Step 2).</span></li>
+    <li id="ref-4">Dowling, N. E. (2013). <i>Mechanical Behavior of Materials: Engineering Methods for Deformation, Fracture, and Fatigue</i>, 4th ed. Pearson.
+      <span class="why">Stress concentrations, notch plasticity and fatigue life — the bracket's physics.</span></li>
+    <li id="ref-5">Oberkampf, W. L. &amp; Roy, C. J. (2010). <i>Verification and Validation in Scientific Computing</i>. Cambridge University Press.
+      <span class="why">Verification, validation and uncertainty (Steps 5 and 7).</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>

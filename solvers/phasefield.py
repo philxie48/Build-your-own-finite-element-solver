@@ -15,7 +15,10 @@ Main process
      linear k^4 term is implicit, the non-linear f'(c) is explicit, and a stabilising
      term S k^2 (c^{n+1} - c^n) is added (implicit minus explicit):
        c_k^{n+1} = [ (1 + dt M S k^2) c_k^n - dt M k^2 f'(c^n)_k ] / [ 1 + dt M (S k^2 + kappa k^4) ].
-     With S >= max|f''|/2 the discrete free energy decreases for ANY dt (energy stable).
+     With S >= L/2, L = max f'' over the values c takes, the discrete free energy decreases
+     for ANY dt (energy stable). The quartic f has no global bound on f'', so the proof
+     strictly needs f truncated to quadratic growth outside [-1, 1] (L = 2); with S = 2 it
+     holds whenever |c| <= sqrt(5/3) ~ 1.29 (in practice |c| stays below ~1.04).
      The k = 0 mode (total mass) is never changed: mass is conserved to round-off.
   5. Reference: explicit finite differences (5-point Laplacian twice), stable only for
        dt <= h^4 / (4 M (8 kappa + h^2 max f''))   ~ h^4 / (32 M kappa).

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Coupling decisions — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -66,6 +67,7 @@
     <li><a href="#live">Live: coupling strength estimator</a></li>
     <li><a href="#practice">Staggered vs monolithic in practice</a></li>
     <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References and further reading</a></li>
   </ol></div>
 
   <!-- ===================================================================== -->
@@ -179,14 +181,15 @@
         $r_{T\to u}\approx 1$: <b>this coupling is the load</b>. Keep.</p></div>
     <div class="card"><span class="band" style="background:var(--c-model)"></span><h3>Stress → temperature (thermoelastic heating)</h3>
       $$\Delta T_\text{te} = \frac{\alpha T_0\,\Delta\sigma}{\rho c} = \frac{23\times10^{-6}\times343\times160\times10^6}{2.43\times10^6}\approx 0.5\ \text{K}$$
-      <p>vs the 100 K swing: $r_{u\to T}\approx 0.005$ — the coupling number $\delta$ of Step 4. <b>Drop.</b></p></div>
+      <p>vs the 100 K swing: $r_{u\to T}\approx 0.005$ — the coupling number $\delta$ of Step 4 <a class="cite" href="#ref-1">[1]</a>. <b>Drop.</b></p></div>
     <div class="card"><span class="band" style="background:var(--c-fvm)"></span><h3>Plastic work → temperature</h3>
-      <p>On the first heating the hole edge yields by about $(386 - 275)/70\,000\approx 1.6\times10^{-3}$. With 90 % of plastic
-        work turned into heat: $0.9\times275\ \text{MPa}\times1.6\times10^{-3}/2.43\times10^6\ \text{J/(m}^3\text{K)}\approx 0.16$ K, in a
+      <p>On the first heating the hole edge yields by about $(425 - 275)/70\,000\approx 2.1\times10^{-3}$. With 90 % of plastic
+        work turned into heat <a class="cite" href="#ref-2">[2]</a>: $0.9\times275\ \text{MPa}\times2.1\times10^{-3}/2.43\times10^6\ \text{J/(m}^3\text{K)}\approx 0.2$ K, in a
         millimetre-sized zone that conducts it away in well under a second. <b>Drop.</b></p></div>
     <div class="card"><span class="band" style="background:var(--c-atom)"></span><h3>Contact and friction at the bolt</h3>
-      <p>Not a coupling between fields but a strong nonlinearity inside mechanics: stick, slip through the 0.2 mm clearance,
-        then bearing. It decides the restraint factor $f$ — the top bar of Step 5's tornado. Contact conductance also
+      <p>Not a coupling between fields but a strong nonlinearity inside mechanics: stick, slip through the fitted bolt's
+        0.02 mm clearance, then bearing. It decides the restraint factor $f$, the top bar of Step 5's tornado. (With a
+        standard 0.2 mm clearance hole the strap would slip almost the whole free expansion, and $f$ would drop to about 0.1.) Contact conductance also
         depends on contact pressure ($u\to T$ at the joint), but the pressure is set by the 10 kN preload, which the thermal
         load barely changes. <b>Check later</b>, with a contact model.</p></div>
   </div>
@@ -205,7 +208,8 @@
       The term had been added without an estimate.</p>
     <h3>The estimate</h3>
     <p>Current density $j = 10^8$ A/m² (high, but typical of fine interconnects), conductivity $\sigma_e = 8.7\times10^6$ S/m,
-      fracture energy $G_c = 4000$ J/m², phase-field length $\ell = 12.5$ µm:</p>
+      fracture energy $G_c = 4000$ J/m², phase-field length $\ell = 12.5$ µm. In a phase-field model the elastic energy
+      density must reach the order of $G_c/(2\ell)$ to drive damage <a class="cite" href="#ref-3">[3]</a>:</p>
     $$E = \frac{j}{\sigma_e} = \frac{10^8}{8.7\times10^6}\approx 11.5\ \text{V/m},\qquad
       \tfrac12\varepsilon_0E^2 = \tfrac12\times8.854\times10^{-12}\times11.5^2 \approx 5.9\times10^{-10}\ \text{J/m}^3,$$
     $$\frac{G_c}{2\ell} = \frac{4000}{2\times12.5\times10^{-6}} = 1.6\times10^{8}\ \text{J/m}^3
@@ -217,7 +221,8 @@
     <h3>The second problem: it depended on the choice of zero volts</h3>
     <p>As implemented, the term was evaluated from the electric <em>potential</em> itself rather than only from its gradient.
       But the potential is defined only up to a constant (a <b>gauge</b> choice: which terminal you call 0 V). Shifting it
-      changes nothing physical — yet it changed the computed driving force. Any term that depends on an arbitrary
+      changes nothing physical — yet it changed the computed driving force. (Correctly evaluated from the field,
+      $\tfrac12\varepsilon_0|\nabla\varphi|^2$ is unaffected by such a shift. The bug was in using $\varphi$ itself.) Any term that depends on an arbitrary
       reference is not physics. Invariance tests are cheap: add a constant to the potential (or a rigid motion to the
       displacement, or an offset to the temperature scale in kelvin vs °C where only differences matter) and check that the
       answer does not move.</p>
@@ -227,7 +232,7 @@
       crowds at its tip — and nothing feeds back to the crack <em>until a real mechanism is modelled with its own
       estimate</em>. Candidates: <b>Joule heating</b>, $j^2/\sigma_e = (10^8)^2/8.7\times10^6\approx 1.1\times10^9$ W/m³, which
       heats the crowded region, causing thermal stress that does drive cracks; or <b>electromigration</b>, the electron wind
-      moving atoms and opening voids. Both are $10^{18}$ times more worth investigating than the field energy.</p>
+      moving atoms and opening voids. Both have a real mechanism and a non-negligible size, which the field energy does not.</p>
   </div>
   <div class="callout idea"><p><b>Take-aways.</b> (1) Dimensional consistency is necessary, not sufficient. (2) Every coupling
     term needs a mechanism and a magnitude. (3) Test invariances: results must not depend on gauges, reference frames or
@@ -266,14 +271,16 @@
   <ul>
     <li><b>Loop gain sets the iteration count.</b> A staggered (fixed-point) iteration reduces the coupling error by a factor
       $\approx g$ per pass, so reaching a tolerance $\epsilon$ takes $\ln\epsilon/\ln g$ passes: 7 passes for $g = 0.13$
-      and $\epsilon = 10^{-6}$, 135 passes for $g = 0.9$. Monolithic Newton converges quadratically: 3–5 iterations
-      regardless of $g$, but each one is a bigger solve.</li>
+      and $\epsilon = 10^{-6}$, about 130 passes for $g = 0.9$ <a class="cite" href="#ref-4">[4]</a>. Monolithic Newton converges
+      quadratically once it is close to the solution: typically 3–5 iterations whatever the value of $g$, but each one is a
+      bigger solve.</li>
     <li><b>Relaxation helps.</b> Under-relaxing the update ($A \leftarrow A + \omega\,\Delta A$, with $\omega$ fixed or chosen
-      adaptively by Aitken's method) or quasi-Newton acceleration can make a staggered scheme converge even when $g$ is close
+      adaptively by Aitken's method <a class="cite" href="#ref-5">[5]</a>) or quasi-Newton acceleration can make a staggered scheme converge even when $g$ is close
       to or above 1 — at the price of more passes.</li>
     <li><b>Added mass.</b> In fluid–structure interaction with a light wall and a dense, incompressible fluid, the
       fluid's inertia acts like extra wall mass of order $\rho_f R/(\rho_s h)$ times the wall's own. When this ratio is of
-      order 1 or more, simple staggered schemes are unconditionally unstable — no time step is small enough. Blood flow in
+      order 1 or more, simple staggered schemes are unconditionally unstable — no time step is small enough
+      <a class="cite" href="#ref-6">[6]</a>. Blood flow in
       arteries is the classic case; monolithic or strongly relaxed partitioned schemes are required.</li>
     <li><b>Time scales matter too.</b> If one field is much faster (electrical vs thermal), solve it quasi-statically inside
       each step of the slow one; coupling with very different time scales is a classic multirate problem.</li>
@@ -305,6 +312,32 @@
   <p>The model is complete: equations, simplifications, data and couplings. Before anyone may use its answer, we must show
     that the code solves the equations correctly and that the equations describe the real bracket:
     <a href="validation.html">Step 7: Verification and validation →</a></p>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Biot, M. A. (1956). Thermoelasticity and irreversible thermodynamics. <i>Journal of Applied Physics</i> 27,
+      240–253. <a href="https://doi.org/10.1063/1.1722351">doi:10.1063/1.1722351</a>
+      <span class="why">Coupled thermoelasticity: the thermoelastic heating term estimated in Section 4.</span></li>
+    <li id="ref-2">Taylor, G. I. &amp; Quinney, H. (1934). The latent energy remaining in a metal after cold working.
+      <i>Proceedings of the Royal Society of London A</i> 143, 307–326.
+      <a href="https://doi.org/10.1098/rspa.1934.0004">doi:10.1098/rspa.1934.0004</a>
+      <span class="why">The measurement behind “about 90 % of plastic work becomes heat”.</span></li>
+    <li id="ref-3">Miehe, C., Hofacker, M. &amp; Welschinger, F. (2010). A phase field model for rate-independent crack
+      propagation: robust algorithmic implementation based on operator splits. <i>Computer Methods in Applied Mechanics and
+      Engineering</i> 199, 2765–2778. <a href="https://doi.org/10.1016/j.cma.2010.04.011">doi:10.1016/j.cma.2010.04.011</a>
+      <span class="why">Phase-field fracture with a history field compared against $G_c/\ell$: the scale used in Section 5.</span></li>
+    <li id="ref-4">Felippa, C. A., Park, K. C. &amp; Farhat, C. (2001). Partitioned analysis of coupled mechanical systems.
+      <i>Computer Methods in Applied Mechanics and Engineering</i> 190, 3247–3270.
+      <a href="https://doi.org/10.1016/S0045-7825(00)00391-1">doi:10.1016/S0045-7825(00)00391-1</a>
+      <span class="why">Review of staggered (partitioned) versus monolithic solution of coupled problems.</span></li>
+    <li id="ref-5">Küttler, U. &amp; Wall, W. A. (2008). Fixed-point fluid–structure interaction solvers with dynamic relaxation.
+      <i>Computational Mechanics</i> 43, 61–72. <a href="https://doi.org/10.1007/s00466-008-0255-5">doi:10.1007/s00466-008-0255-5</a>
+      <span class="why">Aitken relaxation for staggered coupling iterations.</span></li>
+    <li id="ref-6">Causin, P., Gerbeau, J.-F. &amp; Nobile, F. (2005). Added-mass effect in the design of partitioned algorithms
+      for fluid–structure problems. <i>Computer Methods in Applied Mechanics and Engineering</i> 194, 4506–4527.
+      <a href="https://doi.org/10.1016/j.cma.2004.12.005">doi:10.1016/j.cma.2004.12.005</a>
+      <span class="why">Why explicit staggered FSI is unstable for light walls and dense fluids, whatever the time step.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>
@@ -358,7 +391,7 @@
         ["te", "event duration", "s", -6, 4, 1], ["lz", "plastic zone size", "m", -5, -1, 1], ["a", "diffusivity a", "m²/s", -7, -3, 1],
         ["dto", "other ΔT in the zone", "K", -2, 3, 1], ["soft", "softening dσ/σ per K", "%/K", -3, 0, 1]],
       presets: {
-        "Bracket hole, first heating": { sf: 275, ep: 1.6e-3, rc: 2.43e6, te: 600, lz: 1e-3, a: 6.2e-5, dto: 100, soft: 0.1 },
+        "Bracket hole, first heating": { sf: 275, ep: 2.1e-3, rc: 2.43e6, te: 600, lz: 1e-3, a: 6.2e-5, dto: 100, soft: 0.1 },
         "High-speed forming (steel)": { sf: 300, ep: 1, rc: 3.8e6, te: 1e-3, lz: 5e-3, a: 1.2e-5, dto: 1, soft: 0.1 },
         "Adiabatic shear (titanium impact)": { sf: 1000, ep: 2, rc: 2.35e6, te: 1e-5, lz: 1e-4, a: 7e-6, dto: 1, soft: 0.15 },
       },

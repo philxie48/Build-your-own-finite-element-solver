@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Linear &amp; eigenvalue solvers — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -48,6 +49,7 @@
     <li><a href="#multigrid">Preconditioning &amp; multigrid</a></li>
     <li><a href="#eigen">Eigenvalue solvers</a></li>
     <li><a href="#compare">Comparison &amp; check yourself</a></li>
+    <li><a href="#references">References</a></li>
   </ol></div>
 
   <p>The running example is the matrix you met on the <a href="fdm.html">FDM page</a>: the 5-point Laplacian on an
@@ -67,7 +69,7 @@
 
   <h3>The main process</h3>
   <ol class="steps">
-    <li><strong>Reorder</strong> to reduce fill: $PAP^{\mathsf T}$, with $P$ from reverse Cuthill–McKee (small bandwidth),
+    <li><strong>Reorder</strong> to reduce fill: $PAP^{\mathsf T}$, with $P$ from reverse Cuthill–McKee <a class="cite" href="#ref-3">[3]</a> (small bandwidth),
       approximate minimum degree (AMD) or nested dissection (cut the graph by separators, number the separators last).</li>
     <li><strong>Symbolic factorisation</strong>: predict the non-zero pattern of $L$ from the graph alone (the elimination
       graph: eliminating node $k$ turns its higher-numbered neighbours into a clique) and allocate memory.</li>
@@ -106,7 +108,7 @@
 
   <p><b>Cost scaling.</b> With $N$ unknowns, a banded solver (natural or RCM ordering, bandwidth $\sim\sqrt N$ in 2-D)
     costs $O(N^2)$ operations. Nested dissection cuts the grid with separators of size $\sqrt N$ and achieves
-    $O(N^{3/2})$ operations and $O(N\log N)$ memory in 2-D. In 3-D the separators are planes of size $N^{2/3}$, giving
+    $O(N^{3/2})$ operations and $O(N\log N)$ memory in 2-D <a class="cite" href="#ref-4">[4]</a>. In 3-D the separators are planes of size $N^{2/3}$, giving
     $O(N^2)$ operations and $O(N^{4/3})$ memory even with the best ordering — this is why a sparse direct solve that
     takes a second for a 2-D model with $10^6$ unknowns can exhaust memory for a 3-D model of the same size.</p>
   <table>
@@ -157,7 +159,7 @@
       $$\alpha_k=\frac{\mathbf r_k^{\mathsf T}\mathbf r_k}{\mathbf p_k^{\mathsf T}A\mathbf p_k},\qquad \mathbf x_{k+1}=\mathbf x_k+\alpha_k\mathbf p_k,\qquad \mathbf r_{k+1}=\mathbf r_k-\alpha_kA\mathbf p_k .$$</li>
     <li><strong>New direction</strong>, $A$-conjugate to all previous ones (a three-term recurrence does it):
       $$\beta_k=\frac{\mathbf r_{k+1}^{\mathsf T}\mathbf r_{k+1}}{\mathbf r_k^{\mathsf T}\mathbf r_k},\qquad \mathbf p_{k+1}=\mathbf r_{k+1}+\beta_k\mathbf p_k .$$</li>
-    <li><strong>Stop</strong> when $\|\mathbf r_k\|\le\mathrm{tol}\cdot\|\mathbf b\|$. Convergence bound:
+    <li><strong>Stop</strong> when $\|\mathbf r_k\|\le\mathrm{tol}\cdot\|\mathbf b\|$. Convergence bound <a class="cite" href="#ref-5">[5]</a>, <a class="cite" href="#ref-6">[6]</a>:
       $$\|\mathbf e_k\|_A\le2\left(\frac{\sqrt\kappa-1}{\sqrt\kappa+1}\right)^k\|\mathbf e_0\|_A\quad\Rightarrow\quad k\approx\tfrac12\sqrt\kappa\,\ln(2/\mathrm{tol}).$$
       For the Laplacian $\kappa\approx\frac{4}{\pi^2}(n+1)^2\propto h^{-2}$, so CG needs $O(n)=O(\sqrt N)$ iterations in 2-D.</li>
     <li><strong>Non-symmetric?</strong> GMRES builds an orthonormal Krylov basis with Arnoldi (Gram–Schmidt on $A\mathbf v_k$) and
@@ -236,7 +238,7 @@
     <li><strong>Post-smooth</strong> $\nu_2$ sweeps to remove the high-frequency error introduced by interpolation.</li>
     <li><strong>Repeat</strong> V-cycles. Each cycle costs a few fine-grid sweeps (the coarse grids add only
       $1+\tfrac12+\tfrac14+\dots$ in 1-D, $1+\tfrac14+\dots$ in 2-D) and reduces the error by a factor ~0.1
-      <em>independent of $h$</em>: total cost $O(N)$ — optimal. Algebraic multigrid (AMG) builds the coarse levels from
+      <em>independent of $h$</em>: total cost $O(N)$ — optimal <a class="cite" href="#ref-7">[7]</a>. Algebraic multigrid (AMG) builds the coarse levels from
       the matrix entries alone, so it works on unstructured FEM meshes.</li>
   </ol>
 
@@ -300,7 +302,7 @@
 
   <h3>The main process</h3>
   <ol class="steps">
-    <li><strong>Power iteration</strong> — the largest eigenvalue:
+    <li><strong>Power iteration</strong> — the largest eigenvalue <a class="cite" href="#ref-1">[1]</a>, <a class="cite" href="#ref-2">[2]</a>:
       $$\mathbf x_{k+1}=\frac{A\mathbf x_k}{\|A\mathbf x_k\|},\qquad\lambda\approx\frac{\mathbf x_k^{\mathsf T}A\mathbf x_k}{\mathbf x_k^{\mathsf T}\mathbf x_k}\ \ (\text{Rayleigh quotient}).$$
       Error shrinks like $|\lambda_2/\lambda_1|^k$ — very slowly when eigenvalues are close.</li>
     <li><strong>Inverse iteration and shift-invert</strong> — the eigenvalue nearest a shift $\sigma$:
@@ -311,9 +313,9 @@
       ($\mathbf x\leftarrow\mathbf x-(\boldsymbol\phi_1^{\mathsf T}\mathbf x)\boldsymbol\phi_1$) and the same iteration finds $\boldsymbol\phi_2$, and so on.</li>
     <li><strong>Lanczos / Arnoldi</strong>: instead of keeping only the last vector, keep the whole Krylov subspace and
       solve the small projected problem (Rayleigh–Ritz). For symmetric $A$ the projection is tridiagonal (Lanczos);
-      extreme eigenvalues converge in $O(\sqrt\kappa)$-like iteration counts, many at once. ARPACK's implicitly restarted
+      extreme eigenvalues converge first, at a rate set by their relative gap to the rest of the spectrum (Kaniel–Paige theory), and many converge at once. ARPACK's implicitly restarted
       Lanczos/Arnoldi is what <code>scipy.sparse.linalg.eigsh</code> calls.</li>
-    <li><strong>Davidson, LOBPCG, block methods</strong>: for the lowest few hundred eigenpairs of huge Hamiltonians
+    <li><strong>Davidson <a class="cite" href="#ref-8">[8]</a>, LOBPCG <a class="cite" href="#ref-9">[9]</a>, block methods</strong>: for the lowest few hundred eigenpairs of huge Hamiltonians
       (plane-wave DFT), expand the subspace with <em>preconditioned residuals</em>
       $\mathbf t=(D-\theta I)^{-1}(A\mathbf x-\theta\mathbf x)$ and Rayleigh–Ritz again. Each SCF step needs only approximate
       eigenvectors, so a few Davidson iterations per step suffice.</li>
@@ -345,7 +347,8 @@
     <div class="readout pre" id="eig-readout"></div>
   </div>
   <p>The L-shaped membrane is the classic test (its first mode is the MATLAB logo): the re-entrant corner makes the
-    eigenfunction singular, so the FD value $\lambda_1\approx9.68$ converges only slowly to the exact $9.6397$. For the
+    eigenfunction singular, so the FD value $\lambda_1\approx9.68$ converges only slowly to the exact $9.6397$ <a class="cite" href="#ref-10">[10]</a>
+    (with $h$ halved repeatedly: 9.6623, 9.6500, 9.6442). For the
     quantum version — the same algorithms applied to the Kohn–Sham Hamiltonian — see the
     <a href="../levels/electronic.html">electronic level</a>.</p>
 
@@ -408,6 +411,39 @@
       Shift-invert Lanczos (ARPACK/SLEPc) on $K\boldsymbol\phi=\omega^2M\boldsymbol\phi$ with σ = 0 (or slightly negative if there are rigid-body modes),
       using a sparse direct factorisation; or LOBPCG with an AMG preconditioner if the factorisation does not fit in memory.</details>
   </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Golub, G. H. &amp; Van Loan, C. F. (2013). <i>Matrix Computations</i> (4th ed.). Johns Hopkins University Press.
+      <span class="why">LU/Cholesky, banded and sparse factorisation, Krylov and Lanczos methods, power and inverse iteration.</span></li>
+    <li id="ref-2">Trefethen, L. N. &amp; Bau, D. (1997). <i>Numerical Linear Algebra</i>. SIAM.
+      <a href="https://doi.org/10.1137/1.9780898719574">doi:10.1137/1.9780898719574</a>
+      <span class="why">Readable account of Arnoldi/GMRES, CG convergence, Rayleigh quotient and inverse iteration.</span></li>
+    <li id="ref-3">Cuthill, E. &amp; McKee, J. (1969). Reducing the bandwidth of sparse symmetric matrices. <i>Proceedings of the 24th ACM National Conference</i>, 157–172.
+      <a href="https://doi.org/10.1145/800195.805928">doi:10.1145/800195.805928</a>
+      <span class="why">The Cuthill–McKee ordering (reversed in RCM).</span></li>
+    <li id="ref-4">George, A. (1973). Nested dissection of a regular finite element mesh. <i>SIAM Journal on Numerical Analysis</i> 10, 345–363.
+      <a href="https://doi.org/10.1137/0710032">doi:10.1137/0710032</a>
+      <span class="why">Nested dissection and its $O(N^{3/2})$ / $O(N\log N)$ cost on 2-D grids.</span></li>
+    <li id="ref-5">Hestenes, M. R. &amp; Stiefel, E. (1952). Methods of conjugate gradients for solving linear systems. <i>Journal of Research of the National Bureau of Standards</i> 49, 409–436.
+      <a href="https://doi.org/10.6028/jres.049.044">doi:10.6028/jres.049.044</a>
+      <span class="why">The conjugate gradient method.</span></li>
+    <li id="ref-6">Saad, Y. (2003). <i>Iterative Methods for Sparse Linear Systems</i> (2nd ed.). SIAM.
+      <a href="https://doi.org/10.1137/1.9780898718003">doi:10.1137/1.9780898718003</a>
+      <span class="why">Krylov methods (CG, GMRES, BiCGStab), convergence bounds, ILU and other preconditioners.</span></li>
+    <li id="ref-7">Briggs, W. L., Henson, V. E. &amp; McCormick, S. F. (2000). <i>A Multigrid Tutorial</i> (2nd ed.). SIAM.
+      <a href="https://doi.org/10.1137/1.9780898719505">doi:10.1137/1.9780898719505</a>
+      <span class="why">Weighted-Jacobi smoothing ($\omega=2/3$), full weighting, V-cycles, $O(N)$ cost.</span></li>
+    <li id="ref-8">Davidson, E. R. (1975). The iterative calculation of a few of the lowest eigenvalues and corresponding eigenvectors of large real-symmetric matrices. <i>Journal of Computational Physics</i> 17, 87–94.
+      <a href="https://doi.org/10.1016/0021-9991(75)90065-0">doi:10.1016/0021-9991(75)90065-0</a>
+      <span class="why">The Davidson method.</span></li>
+    <li id="ref-9">Knyazev, A. V. (2001). Toward the optimal preconditioned eigensolver: locally optimal block preconditioned conjugate gradient method. <i>SIAM Journal on Scientific Computing</i> 23, 517–541.
+      <a href="https://doi.org/10.1137/S1064827500366124">doi:10.1137/S1064827500366124</a>
+      <span class="why">LOBPCG.</span></li>
+    <li id="ref-10">Fox, L., Henrici, P. &amp; Moler, C. (1967). Approximations and bounds for eigenvalues of elliptic operators. <i>SIAM Journal on Numerical Analysis</i> 4, 89–102.
+      <a href="https://doi.org/10.1137/0704008">doi:10.1137/0704008</a>
+      <span class="why">The L-shaped membrane benchmark, $\lambda_1\approx9.6397$.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>

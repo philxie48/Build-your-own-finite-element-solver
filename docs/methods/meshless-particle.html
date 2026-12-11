@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Meshless, particle &amp; lattice Boltzmann methods — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -45,6 +46,7 @@
     <li><a href="#mpm">Material point method</a></li>
     <li><a href="#lbm">Lattice Boltzmann</a></li>
     <li><a href="#compare">Comparison &amp; check yourself</a></li>
+    <li><a href="#references">References</a></li>
   </ol></div>
 
   <p>These are <em>discretisation</em> methods for continuum fields, even though they use particles. Do not confuse
@@ -59,7 +61,7 @@
     smearing the particle values with a bell-shaped <b>kernel</b> $W$ of width $h$ (the smoothing length): a
     particle's density is a weighted count of the mass around it, and gradients come from differentiating the
     kernel — no mesh, no connectivity. Because particles go wherever the material goes, free surfaces, splashing and
-    breakup are handled automatically. SPH was invented in 1977 for astrophysics (exploding and colliding stars) and is
+    breakup are handled automatically. SPH was invented in 1977 for astrophysics <a class="cite" href="#ref-1">[1]</a> (exploding and colliding stars) and is
     now used for sloshing tanks, wave impact, high-velocity impact and casting.</p>
 
   <h3>The main process (weakly compressible SPH)</h3>
@@ -73,7 +75,7 @@
       $$\rho_i=\sum_jm_j\,W_{ij}\qquad(\text{or evolve } d\rho_i/dt \text{ with the continuity equation}).$$</li>
     <li><strong>Pressure from a stiff equation of state</strong> (weak compressibility instead of solving a Poisson equation):
       $$p_i=\frac{\rho_0c_0^2}{\gamma}\left[\left(\frac{\rho_i}{\rho_0}\right)^{\gamma}-1\right],\qquad\gamma=7,\quad c_0\gtrsim10\,v_{\max}$$
-      so density varies by only ~1 %.</li>
+      so density varies by only ~1 % <a class="cite" href="#ref-2">[2]</a>.</li>
     <li><strong>Momentum in symmetric form</strong> (conserves linear and angular momentum pairwise):
       $$\frac{d\mathbf v_i}{dt}=-\sum_jm_j\left(\frac{p_i}{\rho_i^2}+\frac{p_j}{\rho_j^2}+\Pi_{ij}\right)\nabla_iW_{ij}+\mathbf g,$$
       with $\Pi_{ij}$ a small artificial viscosity that damps particle noise.</li>
@@ -112,7 +114,7 @@
     </ul></div>
     <div class="card minus"><h4>Weaknesses</h4><ul>
       <li>Low accuracy: noisy pressure, kernel truncation at boundaries, consistency only with corrections.</li>
-      <li>Weak compressibility forces tiny time steps ($c_0\ge10v_{\max}$).</li>
+      <li>Weak compressibility forces tiny time steps ($c_0\approx10v_{\max}$; the demo uses $c_0=25$ m/s ≈ $8.5\,v_{\max}$).</li>
       <li>Wall boundary conditions are not natural and are an active research topic.</li>
       <li><b>Tensile instability</b>: under tension particles clump in pairs (bad for solids); needs artificial stress or
         kernel corrections.</li>
@@ -134,7 +136,7 @@
   <div class="usedat">Used at: <span class="tag cont some">Continuum (some codes)</span><span class="tag meso some">Mesoscale (some codes)</span></div>
   <p><b>The idea.</b> Classical continuum mechanics is built on derivatives ($\nabla\cdot\boldsymbol\sigma$), and
     derivatives do not exist across a crack — so FEM needs special crack-tip elements, remeshing or enrichment to follow a
-    crack. Peridynamics (Silling, 2000) replaces the derivative by an <b>integral</b>: every material point interacts
+    crack. Peridynamics (Silling, 2000 <a class="cite" href="#ref-3">[3]</a>) replaces the derivative by an <b>integral</b>: every material point interacts
     with all points within a finite distance $\delta$, the <b>horizon</b>, through <b>bonds</b>. A bond that is
     stretched too far breaks, permanently. Cracks are simply surfaces where all bonds have broken — they nucleate,
     grow, branch and merge on their own, with no crack-tracking algorithm.</p>
@@ -148,13 +150,16 @@
       $$s=\frac{|\boldsymbol\xi+\boldsymbol\eta|-|\boldsymbol\xi|}{|\boldsymbol\xi|}.$$</li>
     <li><strong>Pairwise force</strong> — a linear spring per bond, along the deformed bond:
       $$\mathbf f=c\,s\,\mu(\boldsymbol\xi,t)\,\frac{\boldsymbol\xi+\boldsymbol\eta}{|\boldsymbol\xi+\boldsymbol\eta|},\qquad
-        c=\frac{9E}{\pi t\,\delta^3}\ (\text{2-D plane stress}),\quad c=\frac{18K}{\pi\delta^4}\ (\text{3-D}).$$
+        c=\frac{9E}{\pi t\,\delta^3}\ (\text{2-D plane stress}),\quad c=\frac{18K}{\pi\delta^4}\ (\text{3-D})$$
+      <a class="cite" href="#ref-4">[4]</a>, <a class="cite" href="#ref-5">[5]</a>.
       $c$ is chosen so that, for smooth deformations, the model reproduces the elastic energy of the classical continuum.
-      (Bond-based models fix Poisson's ratio at 1/3 in 2-D, 1/4 in 3-D; state-based peridynamics removes this limit.)</li>
+      (Bond-based models fix Poisson's ratio at 1/3 in 2-D plane stress (1/4 in plane strain) and 1/4 in 3-D; state-based
+        peridynamics removes this limit.)</li>
     <li><strong>Bond breaking</strong>
-      $$\mu(\boldsymbol\xi,t)=\begin{cases}1 & s(t')<s_0\ \text{ for all } t'\le t\\ 0&\text{otherwise}\end{cases},\qquad
+      $$\mu(\boldsymbol\xi,t)=\begin{cases}1 & s(t')\lt s_0\ \text{ for all } t'\le t\\ 0&\text{otherwise}\end{cases},\qquad
         s_0=\sqrt{\frac{4\pi G_c}{9E\delta}}\ \ (\text{2-D}),$$
-      linking the critical stretch to the measurable fracture energy $G_c$.</li>
+      linking the critical stretch to the measurable fracture energy $G_c$ (2-D plane stress <a class="cite" href="#ref-5">[5]</a>;
+      in 3-D $s_0=\sqrt{5G_c/(9K\delta)}$ <a class="cite" href="#ref-4">[4]</a>).</li>
     <li><strong>Discretise</strong> the body into nodes with volumes $V_j$ on a grid of spacing $\Delta x$ (typically
       $\delta\approx3\Delta x$) and replace the integral by a sum over bonds:
       $\rho\ddot{\mathbf u}_i=\sum_j\mathbf f_{ij}V_j+\mathbf b_i$. Integrate explicitly (velocity Verlet), or with adaptive
@@ -212,12 +217,12 @@
   <!-- ============================================================ MPM -->
   <h2 id="mpm">3. Material point method (MPM)</h2>
   <div class="usedat">Used at: <span class="tag cont some">Continuum (some codes)</span></div>
-  <p><b>The idea.</b> Combine the best of particles and grids. <b>Particles</b> (material points) carry everything that
+  <p><b>The idea.</b> Combine the best of particles and grids <a class="cite" href="#ref-6">[6]</a>. <b>Particles</b> (material points) carry everything that
     must move with the material — mass, velocity, deformation gradient, stress, history variables. A <b>background
     grid</b>, which never deforms, is used only as a scratch pad to solve the momentum equation each step: transfer to
     the grid, solve there with ordinary FEM-like shape functions, transfer back, throw the grid away. Because the grid
     is reset every step it can never tangle, so MPM handles enormous deformation: landslides, snow avalanches
-    (Disney's <i>Frozen</i>), soil penetration, metal cutting and granular flows. Contact between bodies is automatic
+    (Disney's <i>Frozen</i> <a class="cite" href="#ref-8">[8]</a>), soil penetration, metal cutting and granular flows. Contact between bodies is automatic
     through the shared grid.</p>
 
   <div class="cycle" id="mpm-cycle">
@@ -301,7 +306,7 @@
     <li><strong>Initialise particles</strong> by filling the body with 2×2 (2-D) or 2×2×2 (3-D) points per grid cell,
       each with mass $m_p=\rho V_p$, velocity, $\mathbf F_p=\mathbf I$.</li>
     <li><strong>P2G</strong> with B-spline (or linear / GIMP) weights $w_{ip}=N_i(\mathbf x_p)$; APIC/MLS variants also
-      transfer an affine velocity matrix $\mathbf C_p$ so that angular momentum is conserved.</li>
+      transfer an affine velocity matrix $\mathbf C_p$ so that angular momentum is conserved <a class="cite" href="#ref-7">[7]</a>.</li>
     <li><strong>Grid momentum update</strong> (explicit, or implicit with a Newton solve on the grid nodes):
       $$m_i\frac{\mathbf v_i^{n+1}-\mathbf v_i^n}{\Delta t}=-\sum_pV_p\,\boldsymbol\sigma_p\nabla w_{ip}+m_i\mathbf g .$$</li>
     <li><strong>G2P</strong>: update particle velocity, velocity gradient, deformation gradient, position.</li>
@@ -355,7 +360,7 @@
     On every lattice node keep a handful of <b>particle distribution functions</b> $f_i$: how much fluid is moving
     with each of a few discrete velocities $\mathbf c_i$ (9 in 2-D: rest, 4 axis, 4 diagonal — "D2Q9"). Each time step,
     the populations <b>collide</b> (relax towards a local equilibrium) and <b>stream</b> to the neighbouring node in
-    their direction. That's all — yet the density and momentum obey the Navier–Stokes equations at low Mach number.
+    their direction. That's all — yet the density and momentum obey the Navier–Stokes equations at low Mach number <a class="cite" href="#ref-9">[9]</a>.
     Both steps are local and trivially parallel, walls are a simple "bounce-back" rule, and complicated geometry such as
     porous rock costs nothing extra.</p>
 
@@ -382,8 +387,8 @@
     <p class="widget-title">D2Q9 lattice Boltzmann: flow past a cylinder</p>
     <p class="widget-sub">200 × 80 lattice, inlet speed $u_0=0.1$, cylinder diameter $D=18$ (bounce-back), periodic top/bottom.
       Above $\mathrm{Re}\approx47$ the wake becomes unsteady and sheds a von Kármán vortex street. A probe behind the
-      cylinder measures the shedding frequency → Strouhal number $\mathrm{St}=fD/u_0$ (experiments: ≈0.16–0.2 for
-      Re = 60–200). If the run becomes unstable it is reset automatically.</p>
+      cylinder measures the shedding frequency → Strouhal number $\mathrm{St}=fD/u_0$ (experiments: ≈0.14 at Re = 60 rising to ≈0.19 at Re = 200
+      <a class="cite" href="#ref-10">[10]</a>; the 22 % blockage of this narrow periodic channel pushes the computed value up). If the run becomes unstable it is reset automatically.</p>
     <canvas id="lbm-c"></canvas>
     <div class="controls">
       <button class="btn primary" id="lbm-play">Play</button>
@@ -450,6 +455,40 @@
       $\nu=u_0D/\mathrm{Re}=0.1\cdot18/100=0.018$, so $\tau=3\nu+\tfrac12=0.554$. As Re grows $\tau\to\tfrac12$ and BGK
       loses stability; you then need a finer lattice (larger $D$) or a better collision operator.</details>
   </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Gingold, R. A. &amp; Monaghan, J. J. (1977). Smoothed particle hydrodynamics: theory and application to non-spherical stars. <i>Monthly Notices of the Royal Astronomical Society</i> 181, 375–389.
+      <a href="https://doi.org/10.1093/mnras/181.3.375">doi:10.1093/mnras/181.3.375</a>
+      <span class="why">One of the two 1977 papers that introduced SPH (the other is Lucy, Astronomical Journal 82, 1013).</span></li>
+    <li id="ref-2">Monaghan, J. J. (2005). Smoothed particle hydrodynamics. <i>Reports on Progress in Physics</i> 68, 1703–1759.
+      <a href="https://doi.org/10.1088/0034-4885/68/8/R01">doi:10.1088/0034-4885/68/8/R01</a>
+      <span class="why">Kernel interpolation, symmetric momentum equation, Tait equation of state, artificial viscosity.</span></li>
+    <li id="ref-3">Silling, S. A. (2000). Reformulation of elasticity theory for discontinuities and long-range forces. <i>Journal of the Mechanics and Physics of Solids</i> 48, 175–209.
+      <a href="https://doi.org/10.1016/S0022-5096(99)00029-0">doi:10.1016/S0022-5096(99)00029-0</a>
+      <span class="why">The original (bond-based) peridynamic theory.</span></li>
+    <li id="ref-4">Silling, S. A. &amp; Askari, E. (2005). A meshfree method based on the peridynamic model of solid mechanics. <i>Computers &amp; Structures</i> 83, 1526–1535.
+      <a href="https://doi.org/10.1016/j.compstruc.2004.11.026">doi:10.1016/j.compstruc.2004.11.026</a>
+      <span class="why">Discretisation, 3-D micro-modulus $18K/(\pi\delta^4)$ and critical stretch from $G_c$.</span></li>
+    <li id="ref-5">Ha, Y. D. &amp; Bobaru, F. (2010). Studies of dynamic crack propagation and crack branching with peridynamics. <i>International Journal of Fracture</i> 162, 229–244.
+      <a href="https://doi.org/10.1007/s10704-010-9442-4">doi:10.1007/s10704-010-9442-4</a>
+      <span class="why">2-D plane-stress micro-modulus and critical stretch.</span></li>
+    <li id="ref-6">Sulsky, D., Chen, Z. &amp; Schreyer, H. L. (1994). A particle method for history-dependent materials. <i>Computer Methods in Applied Mechanics and Engineering</i> 118, 179–196.
+      <a href="https://doi.org/10.1016/0045-7825(94)90112-0">doi:10.1016/0045-7825(94)90112-0</a>
+      <span class="why">The material point method.</span></li>
+    <li id="ref-7">Hu, Y., Fang, Y., Ge, Z., Qu, Z., Zhu, Y., Pradhana, A. &amp; Jiang, C. (2018). A moving least squares material point method with displacement discontinuity and two-way rigid body coupling. <i>ACM Transactions on Graphics</i> 37(4).
+      <a href="https://doi.org/10.1145/3197517.3201293">doi:10.1145/3197517.3201293</a>
+      <span class="why">MLS-MPM, the variant used in the widget.</span></li>
+    <li id="ref-8">Stomakhin, A., Schroeder, C., Chai, L., Teran, J. &amp; Selle, A. (2013). A material point method for snow simulation. <i>ACM Transactions on Graphics</i> 32(4).
+      <a href="https://doi.org/10.1145/2461912.2461948">doi:10.1145/2461912.2461948</a>
+      <span class="why">The MPM snow model behind <i>Frozen</i>.</span></li>
+    <li id="ref-9">Krüger, T., Kusumaatmaja, H., Kuzmin, A., Shardt, O., Silva, G. &amp; Viggen, E. M. (2017). <i>The Lattice Boltzmann Method: Principles and Practice</i>. Springer.
+      <a href="https://doi.org/10.1007/978-3-319-44649-3">doi:10.1007/978-3-319-44649-3</a>
+      <span class="why">D2Q9 weights and equilibrium, BGK, $\nu=c_s^2(\tau-\tfrac12)$, bounce-back, unit conversion.</span></li>
+    <li id="ref-10">Williamson, C. H. K. (1996). Vortex dynamics in the cylinder wake. <i>Annual Review of Fluid Mechanics</i> 28, 477–539.
+      <a href="https://doi.org/10.1146/annurev.fl.28.010196.002401">doi:10.1146/annurev.fl.28.010196.002401</a>
+      <span class="why">Onset of shedding near Re ≈ 47 and the Strouhal–Reynolds relation.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>

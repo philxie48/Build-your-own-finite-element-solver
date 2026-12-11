@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verification: MMS, Convergence Studies, Patch Tests — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -49,6 +50,7 @@
     <li><a href="#patch">Patch test &amp; consistency checks</a></li>
     <li><a href="#compare">Comparison table</a></li>
     <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References</a></li>
   </ol></div>
 
   <div class="callout"><b>Three questions, three activities.</b>
@@ -64,7 +66,7 @@
     against one. MMS turns the problem around: <em>choose</em> the solution first, push it through the differential
     operator by hand (or with a computer-algebra system) to find which source term and boundary data would produce it,
     feed those to the code, and check that the numerical solution converges to the chosen one at the theoretical rate. The
-    manufactured solution need not be physical; it only has to exercise every term of the code.</p>
+    manufactured solution need not be physical; it only has to exercise every term of the code <a class="cite" href="#ref-5">[5]</a><a class="cite" href="#ref-6">[6]</a>.</p>
 
   <ol class="steps">
     <li><strong>Choose a manufactured solution $u_M$</strong> — smooth, non-polynomial (so no term is discretised
@@ -145,11 +147,11 @@
     <li><strong>Observed order</strong> (constant $r$):
       $$p=\frac{\ln\big((f_3-f_2)/(f_2-f_1)\big)}{\ln r},$$
       or, with a known exact solution, $p=\ln(e_2/e_1)/\ln r$ from two grids. Non-constant ratios need a short fixed-point
-      iteration (Celik et al. 2008), used in the widget.</li>
+      iteration (Celik et al. 2008) <a class="cite" href="#ref-3">[3]</a>, used in the widget.</li>
     <li><strong>Richardson extrapolation</strong>
       $$f_{\text{ext}}=f_1+\frac{f_1-f_2}{r^p-1}=\frac{r^pf_1-f_2}{r^p-1},$$
-      a higher-order estimate of the $h\to0$ limit — and $|f_{\text{ext}}-f_1|$ is an estimate of the error of the fine grid.</li>
-    <li><strong>Grid convergence index (Roache)</strong> — a conservative error band on the fine-grid result:
+      a higher-order estimate of the $h\to0$ limit <a class="cite" href="#ref-4">[4]</a> — and $|f_{\text{ext}}-f_1|$ is an estimate of the error of the fine grid.</li>
+    <li><strong>Grid convergence index (Roache)</strong> <a class="cite" href="#ref-2">[2]</a> — a conservative error band on the fine-grid result:
       $$\text{GCI}_{21}=\frac{F_s\,|\varepsilon_{21}|}{r^p-1},\qquad\varepsilon_{21}=\frac{f_2-f_1}{f_1},$$
       with factor of safety $F_s=1.25$ for a three-grid study (observed $p$) and $F_s=3$ when only two grids are used with an
       assumed $p$. Report $f_1\pm\text{GCI}\cdot|f_1|$.</li>
@@ -238,7 +240,7 @@
       $J$, pick a random direction $\mathbf v$ and compare
       $$J\mathbf v\quad\text{with}\quad\frac{\mathbf R(\mathbf u+h\mathbf v)-\mathbf R(\mathbf u-h\mathbf v)}{2h}=J\mathbf v+O(h^2).$$
       The error falls with $h$ until round-off, $\sim\epsilon_{\text{mach}}\|\mathbf R\|/h$, takes over: a V-shape with minimum
-      near $h\approx\epsilon^{1/2}$ (forward differences) or $\epsilon^{1/3}$ (central). A wrong Jacobian shows a floor that
+      near $h\approx\epsilon^{1/2}$ (forward differences) or $\epsilon^{1/3}$ (central) <a class="cite" href="#ref-8">[8]</a>. A wrong Jacobian shows a floor that
       never goes down. The equivalent <em>Taylor test</em>: $\|\mathbf R(\mathbf u+h\mathbf v)-\mathbf R(\mathbf u)-hJ\mathbf v\|$ must
       fall like $h^2$; like $h$ means $J$ is wrong.</li>
     <li><strong>Conservation sums</strong> — sum of all FVM face fluxes over a closed domain = total source; sum of reaction
@@ -309,13 +311,39 @@
         superconvergent points. Refine further; the order should settle at 2.</p></details>
     <details class="q"><summary>The finite-difference Jacobian check gives a relative error of $10^{-2}$ at every step size. What does that tell you?</summary>
       <p>The analytic Jacobian is inconsistent with the residual (a missing or wrong term): a correct Jacobian gives a V whose
-        bottom is near $10^{-8}$ (forward) or $10^{-10}$ (central) in double precision. Newton will still converge, but only linearly.</p></details>
+        bottom is near $10^{-8}$ (forward) or $10^{-10}$ (central) in double precision. Newton may still converge, but at best linearly.</p></details>
     <details class="q"><summary>Which is verification and which is validation: (a) comparing a crack-growth simulation with a fatigue test, (b) checking that a mesh refinement changes the crack-tip $J$-integral by less than 1%?</summary>
       <p>(a) validation, (b) solution verification. Do (b) before (a).</p></details>
   </div>
 
-  <div id="site-pager"></div>
-</main>
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Roache, P. J. (1998). <i>Verification and Validation in Computational Science and Engineering</i>. Hermosa Publishers, Albuquerque.
+      <span class="why">Code vs solution verification, MMS, grid convergence index; the standard monograph.</span></li>
+    <li id="ref-2">Roache, P. J. (1994). Perspective: a method for uniform reporting of grid refinement studies. <i>J. Fluids Eng.</i> 116, 405–413.
+      <a href="https://doi.org/10.1115/1.2910291">doi:10.1115/1.2910291</a>
+      <span class="why">The grid convergence index and its factors of safety.</span></li>
+    <li id="ref-3">Celik, I. B., Ghia, U., Roache, P. J., Freitas, C. J., Coleman, H. &amp; Raad, P. E. (2008). Procedure for estimation and reporting of uncertainty due to discretization in CFD applications. <i>J. Fluids Eng.</i> 130, 078001.
+      <a href="https://doi.org/10.1115/1.2960953">doi:10.1115/1.2960953</a>
+      <span class="why">The three-grid procedure (fixed-point iteration for p with unequal ratios, F<sub>s</sub> = 1.25) used in the widget.</span></li>
+    <li id="ref-4">Richardson, L. F. (1911). The approximate arithmetical solution by finite differences of physical problems involving differential equations, with an application to the stresses in a masonry dam. <i>Phil. Trans. R. Soc. Lond. A</i> 210, 307–357.
+      <a href="https://doi.org/10.1098/rsta.1911.0009">doi:10.1098/rsta.1911.0009</a>
+      <span class="why">Richardson extrapolation.</span></li>
+    <li id="ref-5">Roache, P. J. (2002). Code verification by the method of manufactured solutions. <i>J. Fluids Eng.</i> 124, 4–10.
+      <a href="https://doi.org/10.1115/1.1436090">doi:10.1115/1.1436090</a>
+      <span class="why">MMS as a code-verification procedure.</span></li>
+    <li id="ref-6">Salari, K. &amp; Knupp, P. (2000). <i>Code Verification by the Method of Manufactured Solutions</i>. Sandia report SAND2000-1444.
+      <a href="https://doi.org/10.2172/759450">doi:10.2172/759450</a>
+      <span class="why">Practical MMS guidance: choosing solutions that exercise every term; catalogue of bugs MMS can and cannot find.</span></li>
+    <li id="ref-7">Oberkampf, W. L. &amp; Roy, C. J. (2010). <i>Verification and Validation in Scientific Computing</i>. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9780511760396">doi:10.1017/CBO9780511760396</a>
+      <span class="why">Textbook treatment of code/solution verification, order-of-accuracy tests and validation.</span></li>
+    <li id="ref-8">Nocedal, J. &amp; Wright, S. J. (2006). <i>Numerical Optimization</i>, 2nd ed. Springer.
+      <a href="https://doi.org/10.1007/978-0-387-40065-5">doi:10.1007/978-0-387-40065-5</a>
+      <span class="why">Finite-difference derivative approximations and their optimal step sizes (≈√ε forward, ≈ε<sup>1/3</sup> central).</span></li>
+  </ol>
+
+  <div id="site-pager"></div></main>
 <div id="site-footer"></div>
 
 <script src="../assets/js/site.js"></script>
@@ -747,7 +775,7 @@ window.VPlot = (function () {
       "forward: min error " + ef[bf].toExponential(1) + " at h = " + hs[bf].toExponential(0) +
       "    central: min error " + ec[bc].toExponential(1) + " at h = " + hs[bc].toExponential(0) + "\n";
     if (bug === "none") txt += ec[bc] < (single ? 1e-2 : 1e-6) ? "✓ Jacobian consistent with the residual (clean V-shape)." : "? unexpected floor";
-    else txt += "✗ the error is stuck at " + ec[hs.findIndex(function (h) { return h >= 1e-5; })].toExponential(1) + " for every reasonable step: the hand-coded Jacobian is wrong (" + (bug === "picard" ? "missing ∂k/∂u terms" : "a sign error") + "). Newton would converge only linearly.";
+    else txt += "✗ the error is stuck at " + ec[hs.findIndex(function (h) { return h >= 1e-5; })].toExponential(1) + " for every reasonable step: the hand-coded Jacobian is wrong (" + (bug === "picard" ? "missing ∂k/∂u terms" : "a sign error") + "). Newton would converge at best linearly.";
     ro.textContent = txt;
   }
   [bSel, pSel, tChk].forEach(function (el) { el.addEventListener("change", draw); });

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Electronic structure (DFT) — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -50,6 +51,7 @@
     <li><a href="#software">Software</a></li>
     <li><a href="#limits">Limitations</a></li>
     <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References and further reading</a></li>
   </ol></div>
 
   <!-- ===================================================================== -->
@@ -100,7 +102,7 @@
     <li><strong>Bisection</strong>Start from the Gershgorin interval that contains all eigenvalues and halve it ~50 times
       until $E_n$ is pinned to machine precision. Each eigenvalue is found independently.</li>
     <li><strong>Inverse iteration</strong>Solve $(\mathbf T - E_n\mathbf I)\,\mathbf y = \mathbf x$ a few times with the
-      tridiagonal (Thomas) algorithm; the component along $\psi_n$ is amplified enormously, so $\mathbf y$ converges to the eigenvector.
+      tridiagonal Gaussian elimination (the Thomas algorithm with row pivoting, since $\mathbf T - E_n\mathbf I$ is nearly singular); the component along $\psi_n$ is amplified enormously, so $\mathbf y$ converges to the eigenvector.
       Nearly degenerate states (double well, crystal bands) are orthogonalised against each other.</li>
     <li><strong>Normalise and check</strong>Scale so that $\sum_i \psi_i^2 h = 1$ and compare with exact results: the harmonic
       oscillator must give $E_n = (n+\tfrac12)\omega$, the infinite well $E_n = n^2\pi^2/(2w^2)$.</li>
@@ -113,7 +115,7 @@
 
   <!-- ===================================================================== -->
   <h2 id="wall">2. Why many electrons are hard: the exponential wall</h2>
-  <p>A real material has many electrons that repel each other. In the Born–Oppenheimer approximation (nuclei are ~2000× heavier,
+  <p>A real material has many electrons that repel each other. In the Born–Oppenheimer approximation (nuclei are at least ~1836× heavier than an electron,
     so the electrons see them as fixed at positions $\mathbf R_I$), the electronic Hamiltonian is</p>
   $$\hat H = -\sum_i \tfrac12\nabla_i^2 \;-\; \sum_{i,I}\frac{Z_I}{|\mathbf r_i-\mathbf R_I|}
     \;+\; \sum_{i\lt j}\frac{1}{|\mathbf r_i-\mathbf r_j|}, \qquad \hat H\,\Psi(\mathbf r_1,\dots,\mathbf r_N) = E\,\Psi.$$
@@ -126,7 +128,7 @@
     <tr><td>water molecule</td><td>10</td><td>10³⁰ — more than all storage on Earth</td></tr>
     <tr><td>one iron atom</td><td>26</td><td>10⁷⁸ — about the number of atoms in the observable universe</td></tr>
   </table>
-  <p>Kohn called this the <em>exponential wall</em>. Exact methods (full configuration interaction) are limited to a handful of
+  <p>Kohn called this the <em>exponential wall</em><a class="cite" href="#ref-4">[4]</a>. Exact methods (full configuration interaction) are limited to a handful of
     electrons; quantum chemistry methods such as coupled cluster push further at steep polynomial cost. To simulate solids with
     hundreds of atoms we need a different idea.</p>
 
@@ -134,17 +136,18 @@
   <h2 id="dft">3. Density functional theory: Hohenberg–Kohn and Kohn–Sham</h2>
   <div class="grid grid-2">
     <div class="card"><span class="band" style="background:var(--c-elec)"></span>
-      <h3>Hohenberg–Kohn (1964)</h3>
+      <h3>Hohenberg–Kohn (1964) <a class="cite" href="#ref-2">[2]</a></h3>
       <p>The ground-state electron density $n(\mathbf r)$ — a function of only <b>3</b> variables — uniquely determines the
-        external potential and therefore <em>everything</em> about the ground state. There is an energy functional $E[n]$ whose
+        external potential (up to an additive constant) and therefore <em>everything</em> about the ground state. There is an energy functional $E[n]$ whose
         minimum is the true ground-state energy, reached at the true density.</p>
       <p class="meta">Great news, but it does not say what $E[n]$ looks like — especially the kinetic energy part.</p>
     </div>
     <div class="card"><span class="band" style="background:var(--c-elec)"></span>
-      <h3>Kohn–Sham (1965)</h3>
+      <h3>Kohn–Sham (1965) <a class="cite" href="#ref-3">[3]</a></h3>
       <p>Replace the interacting electrons by fictitious <b>non-interacting</b> electrons that move in an effective potential
         chosen so that they have the <em>same density</em>. Their kinetic energy $T_s$ is easy to compute exactly; everything
-        hard is lumped into one small term, the exchange–correlation energy $E_{xc}$.</p>
+        hard is lumped into one term that is small compared with the total energy (though not with bond energies), the
+        exchange–correlation energy $E_{xc}$.</p>
     </div>
   </div>
   <p>The total energy is split into pieces that are either known exactly or small:</p>
@@ -163,7 +166,8 @@
   <!-- ===================================================================== -->
   <h2 id="xc">4. Exchange–correlation: the one approximation</h2>
   <p>Kohn–Sham DFT would be exact if we knew $E_{xc}[n]$. We don't, so we approximate it. The approximations form a
-    hierarchy (“Jacob's ladder”) — each rung is more accurate and more expensive:</p>
+    hierarchy (“Jacob's ladder”<a class="cite" href="#ref-5">[5]</a>) — each rung adds ingredients and cost and is
+    <em>usually</em>, but not for every property, more accurate:</p>
   <table>
     <tr><th>Rung</th><th>Depends on</th><th>Examples</th><th>Typical use</th></tr>
     <tr><td><b>LDA</b> — local density</td><td>$n(\mathbf r)$ only, using the exact result for a uniform electron gas:
@@ -185,7 +189,7 @@
     \qquad \tfrac12|\mathbf k+\mathbf G|^2 \lt E_{\text{cut}}.$$
   <p>One number, the cut-off energy $E_{\text{cut}}$, controls the accuracy (like mesh size $h$). Fast Fourier transforms switch
     between real space (where $v_{\text{eff}}\psi$ is cheap) and reciprocal space (where $\nabla^2$ is diagonal). Integrals over
-    the Brillouin zone are replaced by sums over a grid of <b>k-points</b> (e.g. 8×8×8 Monkhorst–Pack); metals need dense grids.</p>
+    the Brillouin zone are replaced by sums over a grid of <b>k-points</b> (e.g. 8×8×8 Monkhorst–Pack<a class="cite" href="#ref-8">[8]</a>); metals need dense grids.</p>
   <p>Near a nucleus the true orbitals oscillate wildly (they must be orthogonal to the core states), which would need enormous
     $E_{\text{cut}}$. Since chemistry happens in the valence region, the core is replaced by a smooth <b>pseudopotential</b>
     (norm-conserving, ultrasoft, or the PAW method) that reproduces the true wavefunction outside a core radius $r_c$:</p>
@@ -196,7 +200,7 @@
       outside. Schematic.</figcaption>
   </figure>
   <p>Other basis choices: localised atomic-like orbitals (SIESTA, CP2K's Gaussians, FHI-aims numeric orbitals), and real-space
-    grids with finite differences or finite elements (GPAW, Octopus) — the latter is literally the 1D demo above in 3D.</p>
+    grids with finite differences (GPAW, Octopus) or finite elements (e.g. DFT-FE) — the latter is literally the 1D demo above in 3D.</p>
 
   <!-- ===================================================================== -->
   <h2 id="scf">6. The self-consistent field (SCF) loop</h2>
@@ -210,14 +214,14 @@
     <li><strong>Converged?</strong>If $\|n_{\text{out}} - n_{\text{in}}\|$ and the energy change are below tolerance, stop and
       compute energies, forces, stresses.</li>
     <li><strong>Mix</strong>Otherwise feed back a blend, $n_{\text{in}} \leftarrow (1-\alpha)\,n_{\text{in}} + \alpha\,n_{\text{out}}$,
-      or a smarter Pulay/Broyden mix that uses the history of previous iterations. Go to step 2.</li>
+      or a smarter Pulay<a class="cite" href="#ref-7">[7]</a>/Broyden mix that uses the history of previous iterations. Go to step 2.</li>
   </ol>
 
-  <div class="widget" id="scf">
+  <div class="widget" id="scf-widget">
     <p class="widget-title">Watch the SCF loop converge (or not)</p>
     <p class="widget-sub">Illustrative toy model, not a real DFT run: the density error has a well-screened mode and a
       long-wavelength “sloshing” mode that over-responds about 4× more strongly. Plain mixing converges only for α below ≈ 0.27;
-      larger α makes the sloshing mode overshoot and diverge. Preconditioning tames it so large α becomes fast.</p>
+      larger α makes the sloshing mode overshoot and diverge. Preconditioning (Kerker<a class="cite" href="#ref-6">[6]</a>) tames it so large α becomes fast.</p>
     <div class="widget-row">
       <svg id="scf-svg" viewBox="0 0 470 330" role="img" aria-label="Self-consistent field loop diagram">
         <defs><marker id="scf-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6b6f80"/></marker></defs>
@@ -252,8 +256,11 @@
   </div>
 
   <div class="callout"><p><b>Forces for free.</b> Once the density is self-consistent, the force on each nucleus follows from the
-    Hellmann–Feynman theorem, $\mathbf F_I = -\partial E/\partial\mathbf R_I$, at little extra cost. Moving the nuclei with these
-    forces and repeating the SCF each step is <b>ab-initio molecular dynamics</b> (Born–Oppenheimer or Car–Parrinello).</p></div>
+    Hellmann–Feynman theorem<a class="cite" href="#ref-9">[9]</a>, $\mathbf F_I = -\partial E/\partial\mathbf R_I$, at little extra cost
+    (plus a “Pulay” correction when the basis functions move with the atoms, as atom-centred orbitals do; plane waves need none).
+    Moving the nuclei with these forces and repeating the SCF each step is <b>Born–Oppenheimer ab-initio molecular dynamics</b>;
+    <b>Car–Parrinello</b> MD<a class="cite" href="#ref-10">[10]</a> instead propagates the orbitals together with the nuclei and
+    avoids a full SCF per step.</p></div>
 
   <!-- ===================================================================== -->
   <h2 id="passes">7. What this level passes to the next level</h2>
@@ -313,6 +320,39 @@
       <p>Both refine the discretisation until the quantity of interest (energy differences, forces) stops changing — the
         cut-off plays the role of $1/h$.</p></details>
   </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Martin, R. M. (2020). <i>Electronic Structure: Basic Theory and Practical Methods</i>, 2nd ed. Cambridge University Press.
+      <span class="why">The standard textbook for everything on this page: Kohn–Sham DFT, functionals, plane waves, pseudopotentials, SCF.</span></li>
+    <li id="ref-2">Hohenberg, P. &amp; Kohn, W. (1964). Inhomogeneous electron gas. <i>Physical Review</i> 136, B864–B871.
+      <a href="https://doi.org/10.1103/PhysRev.136.B864">doi:10.1103/PhysRev.136.B864</a>
+      <span class="why">The density determines the external potential; the variational energy functional.</span></li>
+    <li id="ref-3">Kohn, W. &amp; Sham, L. J. (1965). Self-consistent equations including exchange and correlation effects. <i>Physical Review</i> 140, A1133–A1138.
+      <a href="https://doi.org/10.1103/PhysRev.140.A1133">doi:10.1103/PhysRev.140.A1133</a>
+      <span class="why">The Kohn–Sham equations and the local density approximation.</span></li>
+    <li id="ref-4">Kohn, W. (1999). Nobel Lecture: Electronic structure of matter — wave functions and density functionals. <i>Reviews of Modern Physics</i> 71, 1253–1266.
+      <a href="https://doi.org/10.1103/RevModPhys.71.1253">doi:10.1103/RevModPhys.71.1253</a>
+      <span class="why">The “exponential wall” argument for why many-electron wavefunctions fail for large systems.</span></li>
+    <li id="ref-5">Perdew, J. P. &amp; Schmidt, K. (2001). Jacob's ladder of density functional approximations for the exchange-correlation energy. <i>AIP Conference Proceedings</i> 577, 1–20.
+      <a href="https://doi.org/10.1063/1.1390175">doi:10.1063/1.1390175</a>
+      <span class="why">The LDA → GGA → meta-GGA → hybrid hierarchy.</span></li>
+    <li id="ref-6">Kerker, G. P. (1981). Efficient iteration scheme for self-consistent pseudopotential calculations. <i>Physical Review B</i> 23, 3082–3084.
+      <a href="https://doi.org/10.1103/PhysRevB.23.3082">doi:10.1103/PhysRevB.23.3082</a>
+      <span class="why">Preconditioned density mixing that damps long-wavelength charge sloshing.</span></li>
+    <li id="ref-7">Pulay, P. (1980). Convergence acceleration of iterative sequences. The case of SCF iteration. <i>Chemical Physics Letters</i> 73, 393–398.
+      <a href="https://doi.org/10.1016/0009-2614(80)80396-4">doi:10.1016/0009-2614(80)80396-4</a>
+      <span class="why">DIIS / Pulay mixing, which uses the history of SCF iterations.</span></li>
+    <li id="ref-8">Monkhorst, H. J. &amp; Pack, J. D. (1976). Special points for Brillouin-zone integrations. <i>Physical Review B</i> 13, 5188–5192.
+      <a href="https://doi.org/10.1103/PhysRevB.13.5188">doi:10.1103/PhysRevB.13.5188</a>
+      <span class="why">The standard k-point grids.</span></li>
+    <li id="ref-9">Feynman, R. P. (1939). Forces in molecules. <i>Physical Review</i> 56, 340–343.
+      <a href="https://doi.org/10.1103/PhysRev.56.340">doi:10.1103/PhysRev.56.340</a>
+      <span class="why">The Hellmann–Feynman theorem behind “forces for free”.</span></li>
+    <li id="ref-10">Car, R. &amp; Parrinello, M. (1985). Unified approach for molecular dynamics and density-functional theory. <i>Physical Review Letters</i> 55, 2471–2474.
+      <a href="https://doi.org/10.1103/PhysRevLett.55.2471">doi:10.1103/PhysRevLett.55.2471</a>
+      <span class="why">Car–Parrinello ab-initio molecular dynamics.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>

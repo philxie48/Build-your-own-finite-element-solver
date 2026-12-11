@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Atomistic simulation (MD &amp; Monte Carlo) — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -26,7 +27,7 @@
   <h1>Atoms as particles: molecular dynamics and Monte Carlo</h1>
   <p class="lede">Forget the electrons: treat every atom as a classical particle that feels a force from its neighbours. Then
     simply integrate Newton's laws — that is <b>molecular dynamics (MD)</b>. Or skip the dynamics and sample likely configurations
-    with random moves — that is <b>Monte Carlo (MC)</b>. Both turn a recipe for interatomic forces (fitted to
+    with random moves — that is <b>Monte Carlo (MC)</b>. Both turn a recipe for interatomic forces (often fitted to
     <a href="electronic.html">DFT</a>) into temperatures, pressures, diffusion and phase transitions.</p>
 
   <div class="toc"><b>On this page</b><ol>
@@ -41,6 +42,7 @@
     <li><a href="#software">Software</a></li>
     <li><a href="#limits">Limitations</a></li>
     <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References and further reading</a></li>
   </ol></div>
 
   <!-- ===================================================================== -->
@@ -49,10 +51,10 @@
     $U(\mathbf r_1,\dots,\mathbf r_N)$:</p>
   $$m_i\,\ddot{\mathbf r}_i = \mathbf F_i = -\nabla_{\mathbf r_i} U(\mathbf r_1,\dots,\mathbf r_N), \qquad i = 1,\dots,N.$$
   <p>The simplest realistic $U$ is a sum over pairs. The classic <b>Lennard-Jones</b> potential describes noble gases (argon:
-    $\varepsilon \approx 10.3$ meV, $\sigma \approx 3.4$ Å) and is the “hydrogen atom” of MD:</p>
+    $\varepsilon/k_B \approx 120$ K, i.e. $\varepsilon \approx 10.3$ meV, $\sigma \approx 3.4$ Å<a class="cite" href="#ref-3">[3]</a>) and is the “hydrogen atom” of MD:</p>
   $$U_{\text{LJ}}(r) = 4\varepsilon\left[\left(\frac{\sigma}{r}\right)^{12} - \left(\frac{\sigma}{r}\right)^{6}\right],\qquad
     F(r) = -\frac{dU}{dr} = \frac{24\varepsilon}{r}\left[2\left(\frac{\sigma}{r}\right)^{12} - \left(\frac{\sigma}{r}\right)^{6}\right].$$
-  <p>The $r^{-12}$ term is Pauli repulsion when electron clouds overlap; the $r^{-6}$ term is the van der Waals attraction.
+  <p>The $r^{-12}$ term models Pauli repulsion when electron clouds overlap (the power 12 is a convenient choice, not a derived one); the $r^{-6}$ term is the van der Waals attraction.
     The minimum sits at $r_{\min} = 2^{1/6}\sigma \approx 1.12\,\sigma$ with depth $-\varepsilon$.</p>
 
   <div class="widget" id="lj">
@@ -78,7 +80,8 @@
   <div class="grid grid-2">
     <div class="card"><h3>Cut-off radius</h3>
       <p>Interactions beyond $r_c$ (typically $2.5\sigma$ for LJ) are ignored. Shifting the potential, $U(r) - U(r_c)$, removes
-        the jump at $r_c$ so energy is conserved. Combined with <b>cell lists</b> or <b>Verlet neighbour lists</b>, the cost drops
+        the energy jump at $r_c$ so energy is conserved (the force still jumps slightly; force-shifted or smoothly switched
+        potentials remove that too, and the truncation shifts thermodynamic properties such as the critical point). Combined with <b>cell lists</b> or <b>Verlet neighbour lists</b>, the cost drops
         from $O(N^2)$ to $O(N)$.</p></div>
     <div class="card"><h3>Periodic boundary conditions</h3>
       <p>A few thousand atoms would be mostly surface. Instead the box is surrounded by copies of itself: an atom leaving
@@ -94,9 +97,9 @@
 
   <!-- ===================================================================== -->
   <h2 id="verlet">3. Integrating in time: velocity-Verlet</h2>
-  <p>Newton's equations are a huge system of ODEs. MD codes almost always use the <b>velocity-Verlet</b> scheme: second-order
-    accurate, time-reversible and <em>symplectic</em> — it does not conserve energy exactly, but the energy error stays bounded
-    instead of drifting, even over millions of steps.</p>
+  <p>Newton's equations are a huge system of ODEs. MD codes almost always use the <b>velocity-Verlet</b> scheme<a class="cite" href="#ref-4">[4]</a><a class="cite" href="#ref-5">[5]</a>: second-order
+    accurate, time-reversible and <em>symplectic</em> — it does not conserve energy exactly, but for a small enough time step and
+    a smooth potential the energy error stays bounded instead of drifting, even over millions of steps.</p>
   <ol class="steps">
     <li><strong>Half kick</strong>$\mathbf v_i \leftarrow \mathbf v_i + \tfrac{\Delta t}{2m_i}\mathbf F_i(t)$</li>
     <li><strong>Drift</strong>$\mathbf r_i \leftarrow \mathbf r_i + \Delta t\,\mathbf v_i$, then wrap positions back into the periodic box.</li>
@@ -114,8 +117,8 @@
 
   <!-- ===================================================================== -->
   <h2 id="thermo">4. Time step, thermostats and ensembles</h2>
-  <p>The time step must resolve the fastest motion: roughly 1/20 of the shortest vibration period. Bonds to hydrogen vibrate with a
-    ~10 fs period, so <b>$\Delta t \approx 1$ fs</b> is standard (metals tolerate 2–5 fs). One nanosecond is therefore a
+  <p>The time step must resolve the fastest motion: roughly 1/10–1/20 of the shortest vibration period. Bonds to hydrogen vibrate with a
+    ~10 fs period, so <b>$\Delta t \approx 1$ fs</b> is standard (2 fs when those bonds are constrained, e.g. with SHAKE; metals tolerate 2–5 fs). One nanosecond is therefore a
     million steps — the main reason MD rarely reaches beyond microseconds.</p>
   <p>Temperature is measured from the kinetic energy through equipartition: $\tfrac12 N_f k_B T = \sum_i \tfrac12 m_i v_i^2$, with $N_f$
     the number of degrees of freedom. Which quantities are held fixed defines the <b>ensemble</b>:</p>
@@ -125,7 +128,7 @@
     <tr><td><b>NVT</b> (canonical)</td><td>atoms, volume, temperature</td><td>thermostat: velocity rescaling, Berendsen, Nosé–Hoover, Langevin, Bussi</td><td>most simulations at a given temperature</td></tr>
     <tr><td><b>NPT</b> (isothermal–isobaric)</td><td>atoms, pressure, temperature</td><td>thermostat + barostat (box size changes)</td><td>thermal expansion, phase transitions, densities</td></tr>
   </table>
-  <p>The <b>Berendsen</b> thermostat used in the demo scales all velocities each step by
+  <p>The <b>Berendsen</b> thermostat<a class="cite" href="#ref-6">[6]</a> used in the demo scales all velocities each step by
     $\lambda = \sqrt{1 + \tfrac{\Delta t}{\tau}\big(\tfrac{T_0}{T}-1\big)}$, pulling $T$ toward $T_0$ with relaxation time $\tau$.</p>
   <div class="callout warn"><p><b>Careful:</b> Berendsen relaxes the temperature quickly and robustly, which is why it is popular for
     equilibration, but it does <em>not</em> produce the correct canonical fluctuations. For production NVT runs use Nosé–Hoover,
@@ -161,7 +164,7 @@
   <!-- ===================================================================== -->
   <h2 id="mc">6. Metropolis Monte Carlo: sampling instead of dynamics</h2>
   <p>If we only need equilibrium averages, we don't have to follow real trajectories. Statistical mechanics says a configuration
-    $s$ appears with probability $\propto e^{-E(s)/k_BT}$. The <b>Metropolis algorithm</b> builds a random walk through
+    $s$ appears with probability $\propto e^{-E(s)/k_BT}$. The <b>Metropolis algorithm</b><a class="cite" href="#ref-7">[7]</a> builds a random walk through
     configurations that visits them with exactly these probabilities:</p>
   <ol class="steps">
     <li><strong>Propose</strong>a small random change (move one atom, flip one spin).</li>
@@ -170,8 +173,10 @@
     <li><strong>Repeat</strong>; one <em>sweep</em> = one attempted move per site. Average properties over many sweeps.</li>
   </ol>
   <p>The classic test case is the <b>2D Ising model</b> of a magnet: spins $s_i = \pm1$ on a square lattice with energy
-    $E = -J\sum_{\langle ij\rangle} s_i s_j$. Onsager solved it exactly in 1944: it orders spontaneously below
-    $T_c = 2/\ln(1+\sqrt2) \approx 2.269\,J/k_B$.</p>
+    $E = -J\sum_{\langle ij\rangle} s_i s_j$. Onsager solved it exactly in zero field in 1944<a class="cite" href="#ref-8">[8]</a>: it orders spontaneously below
+    $T_c = 2/\ln(1+\sqrt2) \approx 2.269\,J/k_B$. The exact spontaneous magnetisation,
+    $|m| = \big[1 - \sinh^{-4}(2J/k_BT)\big]^{1/8}$ for $T \lt T_c$, was derived by Yang in 1952<a class="cite" href="#ref-9">[9]</a> and is
+    plotted in the demo.</p>
 
   <div class="widget" id="ising">
     <p class="widget-title">Metropolis Monte Carlo: 2D Ising model (100 × 100 spins)</p>
@@ -197,7 +202,7 @@
   <!-- ===================================================================== -->
   <h2 id="kmc">7. Kinetic Monte Carlo: reaching seconds</h2>
   <p>Atoms in a solid spend almost all their time vibrating in a lattice site; a diffusive hop happens perhaps once per
-    10⁹ vibrations. MD wastes its effort on the vibrations. <b>Kinetic Monte Carlo (KMC)</b> skips them and simulates only the rare
+    10⁹ vibrations. MD wastes its effort on the vibrations. <b>Kinetic Monte Carlo (KMC)</b><a class="cite" href="#ref-10">[10]</a> skips them and simulates only the rare
     events, each with a rate from transition-state theory:</p>
   $$r_i = \nu_0\,\exp\!\left(-\frac{E_{a,i}}{k_BT}\right), \qquad \nu_0 \sim 10^{12}\text{–}10^{13}\ \text{s}^{-1}.$$
   <ol class="steps">
@@ -258,9 +263,41 @@
     <details><summary>Your MSD in 3D grows as 6.0 × 10⁻³ nm²/ps at long times. What is D?</summary>
       <p>$\langle r^2\rangle = 6Dt$ in 3D, so $D = 10^{-3}$ nm²/ps $= 10^{-9}$ m²/s (a typical liquid).</p></details>
     <details><summary>Why can KMC reach seconds when MD cannot?</summary>
-      <p>KMC jumps directly from one rare event to the next, with the clock advanced by the expected waiting time $1/R$;
+      <p>KMC jumps directly from one rare event to the next, with the clock advanced by a random waiting time of mean $1/R$;
         it never simulates the ~10⁹ vibrations between hops.</p></details>
   </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Allen, M. P. &amp; Tildesley, D. J. (2017). <i>Computer Simulation of Liquids</i>, 2nd ed. Oxford University Press.
+      <a href="https://doi.org/10.1093/oso/9780198803195.001.0001">doi:10.1093/oso/9780198803195.001.0001</a>
+      <span class="why">The classic MD/MC textbook: potentials, cut-offs, periodic boundaries, integrators, thermostats, reduced units.</span></li>
+    <li id="ref-2">Frenkel, D. &amp; Smit, B. (2023). <i>Understanding Molecular Simulation: From Algorithms to Applications</i>, 3rd ed. Academic Press.
+      <span class="why">Statistical-mechanics view of MD and Monte Carlo, ensembles and sampling.</span></li>
+    <li id="ref-3">McDonald, I. R. &amp; Singer, K. (1969). Examination of the adequacy of the 12–6 potential for liquid argon by means of Monte Carlo calculations. <i>Journal of Chemical Physics</i> 50, 2308–2315.
+      <span class="why">Tests the standard argon Lennard-Jones parameters ($\varepsilon/k_B = 119.8$ K, $\sigma = 3.405$ Å, due to Michels et al.).</span></li>
+    <li id="ref-4">Verlet, L. (1967). Computer “experiments” on classical fluids. I. Thermodynamical properties of Lennard-Jones molecules. <i>Physical Review</i> 159, 98–103.
+      <a href="https://doi.org/10.1103/PhysRev.159.98">doi:10.1103/PhysRev.159.98</a>
+      <span class="why">The Verlet integrator and neighbour list, applied to Lennard-Jones fluids.</span></li>
+    <li id="ref-5">Swope, W. C., Andersen, H. C., Berens, P. H. &amp; Wilson, K. R. (1982). A computer simulation method for the calculation of equilibrium constants for the formation of physical clusters of molecules: Application to small water clusters. <i>Journal of Chemical Physics</i> 76, 637–649.
+      <a href="https://doi.org/10.1063/1.442716">doi:10.1063/1.442716</a>
+      <span class="why">Commonly cited source of the velocity form of the Verlet algorithm.</span></li>
+    <li id="ref-6">Berendsen, H. J. C., Postma, J. P. M., van Gunsteren, W. F., DiNola, A. &amp; Haak, J. R. (1984). Molecular dynamics with coupling to an external bath. <i>Journal of Chemical Physics</i> 81, 3684–3690.
+      <a href="https://doi.org/10.1063/1.448118">doi:10.1063/1.448118</a>
+      <span class="why">The Berendsen thermostat used in the MD demo.</span></li>
+    <li id="ref-7">Metropolis, N., Rosenbluth, A. W., Rosenbluth, M. N., Teller, A. H. &amp; Teller, E. (1953). Equation of state calculations by fast computing machines. <i>Journal of Chemical Physics</i> 21, 1087–1092.
+      <a href="https://doi.org/10.1063/1.1699114">doi:10.1063/1.1699114</a>
+      <span class="why">The Metropolis acceptance rule.</span></li>
+    <li id="ref-8">Onsager, L. (1944). Crystal statistics. I. A two-dimensional model with an order-disorder transition. <i>Physical Review</i> 65, 117–149.
+      <a href="https://doi.org/10.1103/PhysRev.65.117">doi:10.1103/PhysRev.65.117</a>
+      <span class="why">Exact solution of the 2D Ising model and $T_c = 2/\ln(1+\sqrt2)$.</span></li>
+    <li id="ref-9">Yang, C. N. (1952). The spontaneous magnetization of a two-dimensional Ising model. <i>Physical Review</i> 85, 808–816.
+      <a href="https://doi.org/10.1103/PhysRev.85.808">doi:10.1103/PhysRev.85.808</a>
+      <span class="why">The exact magnetisation curve drawn in the Ising demo.</span></li>
+    <li id="ref-10">Bortz, A. B., Kalos, M. H. &amp; Lebowitz, J. L. (1975). A new algorithm for Monte Carlo simulation of Ising spin systems. <i>Journal of Computational Physics</i> 17, 10–18.
+      <a href="https://doi.org/10.1016/0021-9991(75)90060-1">doi:10.1016/0021-9991(75)90060-1</a>
+      <span class="why">The rejection-free “n-fold way” event selection that underlies kinetic Monte Carlo.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>
@@ -654,7 +691,7 @@
     pctx.strokeStyle = "#2e9a4f"; pctx.setLineDash([5, 4]);
     [mo, -mo].forEach(v => { pctx.beginPath(); pctx.moveTo(L, Y(v)); pctx.lineTo(PW - R, Y(v)); pctx.stroke(); });
     pctx.setLineDash([]);
-    pctx.fillStyle = "#2e9a4f"; pctx.textAlign = "left"; pctx.fillText("± Onsager exact |m|(T)", L + 4, Y(mo) - 4);
+    pctx.fillStyle = "#2e9a4f"; pctx.textAlign = "left"; pctx.fillText("± exact |m|(T) (Onsager–Yang)", L + 4, Y(mo) - 4);
     pctx.strokeStyle = "#2f6db5"; pctx.lineWidth = 2; pctx.beginPath();
     mHist.forEach((v, k) => { if (k === 0) pctx.moveTo(X(k), Y(v)); else pctx.lineTo(X(k), Y(v)); });
     pctx.stroke();
@@ -669,7 +706,7 @@
   }
   function report(st) {
     const phase = T < TC ? "ordered phase (T < T_c)" : "disordered phase (T > T_c)";
-    readout.textContent = `T = ${T.toFixed(2)} = ${(T / TC).toFixed(2)} T_c · sweeps = ${nSweep} · m = ${st.m.toFixed(3)} · |m| exact (Onsager) = ${onsager(T).toFixed(3)} · E/N = ${st.e.toFixed(3)} J · ${phase}`;
+    readout.textContent = `T = ${T.toFixed(2)} = ${(T / TC).toFixed(2)} T_c · sweeps = ${nSweep} · m = ${st.m.toFixed(3)} · |m| exact (Onsager–Yang, infinite lattice) =${onsager(T).toFixed(3)} · E/N = ${st.e.toFixed(3)} J · ${phase}`;
   }
   function frame() {
     raf = 0;

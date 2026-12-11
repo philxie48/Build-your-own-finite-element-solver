@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Choosing the equations — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -77,6 +78,7 @@
     <li><a href="#units">Units and dimensional consistency</a></li>
     <li><a href="#check">Check yourself</a></li>
     <li><a href="#next">What comes next</a></li>
+    <li><a href="#references">References and further reading</a></li>
   </ol></div>
 
   <!-- ===================================================================== -->
@@ -128,10 +130,14 @@
       <td>The stress tensor is symmetric (no body couples): 6 independent components instead of 9.</td></tr>
     <tr><td>Energy</td><td>$\rho\,\dfrac{De}{Dt} = \boldsymbol\sigma:\dot{\boldsymbol\varepsilon} - \nabla\cdot\mathbf q + r$</td>
       <td>With $e \approx cT$ and the mechanical power neglected: the heat equation
-        $\rho c\,\dot T = -\nabla\cdot\mathbf q + r$. (Neglecting $\boldsymbol\sigma:\dot{\boldsymbol\varepsilon}$ was the 0.5 K
-        estimate of Step 1.)</td></tr>
+        $\rho c\,\dot T = -\nabla\cdot\mathbf q + r$. (Strictly, the elastic part of $\boldsymbol\sigma:\dot{\boldsymbol\varepsilon}$ is
+        stored in $e$; what remains is the thermoelastic term $-\alpha T\,\mathrm{tr}\,\dot{\boldsymbol\sigma}$ — the 0.5 K
+        estimate of Step 1 — plus any plastic dissipation <a class="cite" href="#ref-1">[1]</a>.)</td></tr>
     <tr><td>Charge</td><td>$\dfrac{\partial\rho_q}{\partial t} + \nabla\cdot\mathbf j = 0$</td>
-      <td>In a conductor charge relaxes in $\varepsilon_0/\sigma_e\approx 10^{-19}$ s, so $\nabla\cdot\mathbf j = 0$: current in = current out.</td></tr>
+      <td>In a conductor net charge disappears from the interior almost instantly (the textbook estimate
+        $\varepsilon_0/\sigma_e\approx 10^{-19}$ s is even too short to be physical — electron collisions take ~$10^{-14}$ s
+        <a class="cite" href="#ref-9">[9]</a> — but either way it is instantaneous on engineering time scales), so
+        $\nabla\cdot\mathbf j = 0$: current in = current out.</td></tr>
     <tr><td>Species</td><td>$\dfrac{\partial c}{\partial t} + \nabla\cdot\mathbf J = r_c$</td>
       <td>Diffusion, reactions, corrosion, battery electrolytes; $r_c$ is a chemical source or sink.</td></tr>
   </table>
@@ -141,10 +147,10 @@
   <!-- ===================================================================== -->
   <h2 id="kinematics">3. Kinematics: small or finite strain?</h2>
   <p>The <b>small-strain</b> tensor $\boldsymbol\varepsilon = \tfrac12(\nabla\mathbf u + \nabla\mathbf u^{\mathsf T})$ is linear
-    in the displacement — simple, and the reason linear FEM is linear. But it is only an approximation of the exact
-    <b>Green–Lagrange</b> strain
-    $$\mathbf E = \tfrac12\big(\mathbf F^{\mathsf T}\mathbf F - \mathbf I\big) = \tfrac12\big(\nabla\mathbf u + \nabla\mathbf u^{\mathsf T} + \nabla\mathbf u^{\mathsf T}\nabla\mathbf u\big),\qquad \mathbf F = \mathbf I + \nabla\mathbf u,$$
-    which drops the quadratic term. Two consequences: the small-strain measure is off by a few % once strains reach a few %,
+    in the displacement — simple, and the reason linear FEM is linear. But it is only the linearisation of a finite-strain
+    measure such as the <b>Green–Lagrange</b> strain
+    $$\mathbf E = \tfrac12\big(\mathbf F^{\mathsf T}\mathbf F - \mathbf I\big) = \tfrac12\big(\nabla\mathbf u + \nabla\mathbf u^{\mathsf T} + \nabla\mathbf u^{\mathsf T}\nabla\mathbf u\big),\qquad \mathbf F = \mathbf I + \nabla\mathbf u:$$
+    it drops the quadratic term <a class="cite" href="#ref-2">[2]</a>. Two consequences: the small-strain measure is off by a few % once strains reach a few %,
     and — less obviously — it registers <b>fake strain under a rigid rotation</b> of size $\approx\theta^2/2$.</p>
   <div class="widget" id="sw">
     <p class="widget-title">Rotate and stretch a square: which strain measure tells the truth?</p>
@@ -172,7 +178,7 @@
   <!-- ===================================================================== -->
   <h2 id="constitutive">4. Constitutive laws — where the physics choices are</h2>
   <p>Balance laws and kinematics are the same for everyone; the constitutive law is where you decide what your material
-    <em>is</em>. Each classic law is a linear flux–gradient relation valid in some range, with parameters measured (or computed
+    <em>is</em>. Each classic law — a linear flux–gradient relation such as Fourier's or Fick's law, a linear stress–strain law such as Hooke's, or a nonlinear one such as plasticity — is valid in some range, with parameters measured (or computed
     at a lower level — see <a href="choosing-scale.html#multiscale">hierarchical multiscale</a>):</p>
   <table class="lawtab">
     <tr><th>Law</th><th>Equation</th><th>Parameters</th><th>Valid when…</th><th>Fails when…</th></tr>
@@ -208,16 +214,21 @@
     functional and let the field run downhill,
     $$F[\phi] = \int_\Omega \Big( f(\phi) + \tfrac{\kappa}{2}|\nabla\phi|^2 \Big)\,dV,\qquad
       \frac{\partial\phi}{\partial t} = -L\,\frac{\delta F}{\delta\phi} = -L\big(f'(\phi) - \kappa\nabla^2\phi\big)\quad\text{(Allen–Cahn)}.$$
-    Because $dF/dt = -L\int(\delta F/\delta\phi)^2\,dV \le 0$, the energy can only decrease: the second law is built in.</p>
+    Because $dF/dt = -L\int(\delta F/\delta\phi)^2\,dV \le 0$ (with no-flux boundary conditions $\partial\phi/\partial n = 0$),
+    the energy can only decrease: the second law is built in <a class="cite" href="#ref-5">[5]</a>.</p>
   <h3>Thermodynamic consistency as a check</h3>
-  <p>Any constitutive law must satisfy the second law: the dissipation (per unit volume) can never be negative,
+  <p>Any constitutive law must satisfy the second law: the dissipation (per unit volume) can never be negative — the
+    Clausius–Duhem inequality, exploited systematically by Coleman and Noll <a class="cite" href="#ref-3">[3]</a>,
     $$\mathcal D = \boldsymbol\sigma:\dot{\boldsymbol\varepsilon} - \dot\psi - s\,\dot T - \frac{\mathbf q\cdot\nabla T}{T} \;\ge\; 0 .$$
     This one inequality yields concrete checks on your choices:</p>
   <ul>
-    <li>Elasticity: $\boldsymbol\sigma = \partial\psi/\partial\boldsymbol\varepsilon$ — elastic deformation dissipates nothing; $\mathbf C$ must be positive definite.</li>
+    <li>Elasticity: $\boldsymbol\sigma = \partial\psi/\partial\boldsymbol\varepsilon$ — elastic deformation dissipates nothing
+      <a class="cite" href="#ref-3">[3]</a>. (That $\mathbf C$ must be positive definite is a separate requirement, from stability.)</li>
     <li>Heat conduction: $-\mathbf q\cdot\nabla T \ge 0$ → $k \ge 0$ (heat flows from hot to cold). Likewise $D\ge0$, $\sigma_e\ge0$ (Joule heat $\ge 0$), $\mu \ge 0$.</li>
-    <li>Plasticity: $\boldsymbol\sigma:\dot{\boldsymbol\varepsilon}_p \ge 0$ — guaranteed by a convex yield surface with an associated flow rule.</li>
-    <li>Damage and phase fields: the driving energy must decrease; damage cannot heal ($\dot d \ge 0$) unless you model the healing mechanism.</li>
+    <li>Plasticity: $\boldsymbol\sigma:\dot{\boldsymbol\varepsilon}_p \ge 0$ — guaranteed by a convex yield surface that contains $\boldsymbol\sigma = \mathbf 0$, with an associated flow rule
+      <a class="cite" href="#ref-4">[4]</a>.</li>
+    <li>Damage and phase fields: the driving energy must decrease; damage cannot heal ($\dot d \ge 0$) unless you model the healing mechanism
+      (in phase-field fracture this is enforced with a history field <a class="cite" href="#ref-6">[6]</a><a class="cite" href="#ref-7">[7]</a>).</li>
   </ul>
   <div class="callout ok"><p><b>Use it as a filter.</b> A fitted law that predicts heat flowing from cold to hot at some
     temperature, or a negative viscosity in some range, is wrong regardless of how well it fits the data points — and it
@@ -262,7 +273,7 @@
       <div id="eb-out"></div>
     </div>
   </div>
-  <p>Things to try: in the bracket preset switch to <b>elasto-plastic</b> (the hole's elastic peak of ≈ 480 MPa exceeds
+  <p>Things to try: in the bracket preset switch to <b>elasto-plastic</b> (the hole's elastic peak of ≈ 425 MPa exceeds
     yield) and see which parameters and local equations appear; untick <b>thermal expansion</b> and watch the coupling
     disappear — heat and mechanics become two independent problems; load the busbar and tick <b>T-dependent
     conductivities</b> to turn a one-way coupling into a two-way one.</p>
@@ -289,7 +300,7 @@
   <div class="callout warn"><p><b>What units cannot catch.</b> $E\alpha\Delta T$ and $E\alpha\Delta T/(1-\nu)$ (a plate held in
     both directions) have the same units; only the physics tells you which applies. Dimensional consistency is necessary,
     not sufficient.</p></div>
-  <p>For the bracket the check doubles as a magnitude check: $\rho c \approx 2.4\times10^6$ J/(m³·K), so heating at about
+  <p>For the bracket the check doubles as a magnitude check: $\rho c \approx 2.4\times10^6$ J/(m³·K) <a class="cite" href="#ref-8">[8]</a>, so heating at about
     100 K / 600 s needs ~$4\times10^5$ W/m³ of conducted heat, i.e. about 6 W for the 15 cm³ strap — a plausible number for heat
     leaking through a bolted joint. <a href="simplifying.html">Step 4</a> turns this habit into a method: dimensionless groups.</p>
 
@@ -323,6 +334,34 @@
     equations with <b>dimensional analysis</b> (<a href="simplifying.html">Step 4</a>), specify <b>boundary conditions, parameters and data</b> (<a href="parameters-and-data.html">Step 5</a>) and
     decide <b>how to couple</b> the physics (<a href="coupling.html">Step 6</a>); <a href="validation.html">Step 7</a> plans how to check the result. Then it is time to choose a <a href="../methods/index.html">numerical
     method</a>.</p>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Gurtin, M. E., Fried, E. &amp; Anand, L. (2010). <i>The Mechanics and Thermodynamics of Continua</i>. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9780511762956">doi:10.1017/CBO9780511762956</a>
+      <span class="why">Balance laws, the energy equation and thermoelastic coupling, dissipation inequality, finite plasticity.</span></li>
+    <li id="ref-2">Holzapfel, G. A. (2000). <i>Nonlinear Solid Mechanics: A Continuum Approach for Engineering</i>. Wiley.
+      <span class="why">Deformation gradient, Green–Lagrange strain, hyperelastic (neo-Hookean) energies, variational principles.</span></li>
+    <li id="ref-3">Coleman, B. D. &amp; Noll, W. (1963). The thermodynamics of elastic materials with heat conduction and viscosity. <i>Arch. Rational Mech. Anal.</i> 13, 167–178.
+      <a href="https://doi.org/10.1007/BF01262690">doi:10.1007/BF01262690</a>
+      <span class="why">How the second law restricts constitutive laws ($\sigma = \partial\psi/\partial\varepsilon$, $k \ge 0$, $\mu\ge0$).</span></li>
+    <li id="ref-4">Simo, J. C. &amp; Hughes, T. J. R. (1998). <i>Computational Inelasticity</i>. Springer.
+      <a href="https://doi.org/10.1007/b98904">doi:10.1007/b98904</a>
+      <span class="why">Yield functions, associated flow, Kuhn–Tucker conditions, small- and finite-strain plasticity algorithms.</span></li>
+    <li id="ref-5">Allen, S. M. &amp; Cahn, J. W. (1979). A microscopic theory for antiphase boundary motion and its application to antiphase domain coarsening. <i>Acta Metall.</i> 27, 1085–1095.
+      <a href="https://doi.org/10.1016/0001-6160(79)90196-2">doi:10.1016/0001-6160(79)90196-2</a>
+      <span class="why">The Allen–Cahn equation (non-conserved phase field as a gradient flow).</span></li>
+    <li id="ref-6">Miehe, C., Hofacker, M. &amp; Welschinger, F. (2010). A phase field model for rate-independent crack propagation: robust algorithmic implementation based on operator splits. <i>Comput. Methods Appl. Mech. Engrg.</i> 199, 2765–2778.
+      <a href="https://doi.org/10.1016/j.cma.2010.04.011">doi:10.1016/j.cma.2010.04.011</a>
+      <span class="why">The AT2 damage equation with the history field $\mathcal H$ used in the equation builder.</span></li>
+    <li id="ref-7">Bourdin, B., Francfort, G. A. &amp; Marigo, J.-J. (2000). Numerical experiments in revisited brittle fracture. <i>J. Mech. Phys. Solids</i> 48, 797–826.
+      <a href="https://doi.org/10.1016/S0022-5096(99)00028-9">doi:10.1016/S0022-5096(99)00028-9</a>
+      <span class="why">The regularised (phase-field) formulation of brittle fracture.</span></li>
+    <li id="ref-8">Bergman, T. L., Lavine, A. S., Incropera, F. P. &amp; DeWitt, D. P. (2011). <i>Fundamentals of Heat and Mass Transfer</i>, 7th ed. Wiley.
+      <span class="why">Fourier's law, the heat equation and property data ($\rho$, $c$, $k$).</span></li>
+    <li id="ref-9">Ohanian, H. C. (1983). On the approach to electro- and magneto-static equilibrium. <i>Am. J. Phys.</i> 51, 1020.
+      <span class="why">Why the textbook charge-relaxation time $\varepsilon_0/\sigma_e$ is unphysically short for good conductors.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>
@@ -380,7 +419,7 @@
     else if (r < 0.3) { cls = "mid"; txt = `Borderline: the small-strain error is ${(100 * r).toFixed(0)} % of ${ref}.`; }
     else { cls = "bad"; txt = `Use finite strain: the small-strain error is ${r > 10 ? "many times" : (100 * r).toFixed(0) + " % of"} ${ref}.`; }
     verdict.className = "verdict " + cls;
-    verdict.innerHTML = `${txt}<br>Rigid rotation alone creates a fake strain 1 − cos θ ≈ θ²/2 = ${fake.toExponential(2)}, which a small-strain model of aluminium (plane stress) turns into a <b>fake stress of ${fakeStress < 1 ? fakeStress.toFixed(2) : fakeStress.toFixed(0)} MPa</b>.`;
+    verdict.innerHTML = `${txt}<br>Rigid rotation alone creates a fake strain 1 − cos θ ≈ θ²/2 = ${fake.toExponential(2)}, which a small-strain model of aluminium (plane stress) turns into a <b>fake equibiaxial compressive stress of ${fakeStress < 1 ? fakeStress.toFixed(2) : fakeStress.toFixed(0)} MPa</b>.`;
   }
   Site.bindRange(th, document.getElementById("sw-th-out"), v => v.toFixed(1) + "°", update);
   Site.bindRange(la, document.getElementById("sw-la-out"), v => v.toFixed(3), update);
@@ -422,7 +461,7 @@
         eqs.push(split + (s.thexp ? R`,\qquad ` + cpl(R`\mathbf F_{th} = \big(1 + \alpha\,(T - T_0)\big)\,\mathbf I`) : ""));
         eqs.push((damage ? R`\mathbf P = ` + cpl("g(d)") + R`\,\frac{\partial\psi}{\partial\mathbf F}` : R`\mathbf P = \frac{\partial\psi}{\partial\mathbf F}`) +
           R`,\quad \psi = \tfrac{\mu}{2}\big(\mathrm{tr}\,\mathbf C_e - 3\big) - \mu\ln J_e + \tfrac{\lambda}{2}(\ln J_e)^2`);
-        if (s.plastic) eqs.push(R`f = \tau_{\text{eq}} - \sigma_y(\bar\varepsilon_p) \le 0,\quad \dot{\mathbf F}_p\mathbf F_p^{-1} = \dot\gamma\,\frac{\partial f}{\partial\boldsymbol\tau},\quad \dot\gamma\ge0,\ \dot\gamma f = 0`);
+        if (s.plastic) eqs.push(R`f = M_{\text{eq}} - \sigma_y(\bar\varepsilon_p) \le 0,\quad \dot{\mathbf F}_p\mathbf F_p^{-1} = \dot\gamma\,\frac{\partial f}{\partial\mathbf M},\quad \dot\gamma\ge0,\ \dot\gamma f = 0`);
       } else {
         eqs.push(R`\boldsymbol\varepsilon = \tfrac12\big(\nabla\mathbf u + \nabla\mathbf u^{\mathsf T}\big) = \boldsymbol\varepsilon_e` + (s.plastic ? R` + \boldsymbol\varepsilon_p` : "") +
           (s.thexp ? R` + ` + cpl(R`\boldsymbol\varepsilon_{th}`) + R`,\qquad ` + cpl(R`\boldsymbol\varepsilon_{th} = \alpha\,(T - T_0)\,\mathbf I`) : ""));
@@ -437,6 +476,7 @@
       txt += " Lamé constants $\\lambda = E\\nu/[(1+\\nu)(1-2\\nu)]$ and $\\mu = E/[2(1+\\nu)]$.";
       if (s.finite) txt += " Compressible neo-Hookean energy with $\\mathbf C_e = \\mathbf F_e^{\\mathsf T}\\mathbf F_e$, $J_e = \\det\\mathbf F_e$.";
       if (s.plastic) txt += " Von Mises yield, associated flow; $\\bar\\varepsilon_p$ is the accumulated plastic strain.";
+      if (s.plastic && s.finite) txt += " The flow rule uses the Mandel stress $\\mathbf M = \\mathbf F_e^{\\mathsf T}\\boldsymbol\\tau\\,\\mathbf F_e^{-\\mathsf T}$, work-conjugate to $\\dot{\\mathbf F}_p\\mathbf F_p^{-1}$; for isotropic elasticity $M_{\\text{eq}}$ equals the von Mises value of the Kirchhoff stress $\\boldsymbol\\tau = J\\boldsymbol\\sigma$.";
       cards.push({ c: COL.mech, t: "Mechanics — momentum balance", ty: ty + (nl.length ? " · nonlinear" : ""), eqs, txt });
       fields.push(["displacement", R`\mathbf u`, s.finite ? "3 (reference configuration)" : "3", "m"]);
       if (s.plastic) fields.push(["plastic strain, hardening (internal, not a field)", s.finite ? R`\mathbf F_p,\ \bar\varepsilon_p` : R`\boldsymbol\varepsilon_p,\ \bar\varepsilon_p`, "stored per integration point", "–"]);
@@ -452,7 +492,7 @@
       const kk = s.tdep ? cpl("k(T)") : "k";
       const src = ["q"];
       if (s.joule && s.elec) src.push(cpl(s.tdep ? R`\sigma_e(T)\,|\nabla V|^2` : R`\sigma_e|\nabla V|^2`));
-      if (s.phase && !s.mech) src.push(cpl(R`\Delta H\,\frac{\partial\phi}{\partial t}`));
+      if (s.phase && !s.mech && s.transient) src.push(cpl(R`\Delta H\,\frac{\partial\phi}{\partial t}`));   // latent heat only when φ evolves in time
       const rhs = R`\nabla\cdot\big(` + kk + R`\,\nabla T\big) + ` + src.join(" + ");
       const eqs = [s.transient ? R`\rho c\,\frac{\partial T}{\partial t} = ` + rhs : R`0 = ` + rhs, R`\mathbf q = -` + kk + R`\,\nabla T\quad\text{(Fourier)}`];
       let txt = s.transient ? "Transient: needs an initial temperature field and time stepping." : "Steady: the time derivative is dropped — valid when the load changes slowly compared with $L^2/a$.";
@@ -473,7 +513,7 @@
       const eqs = [R`\nabla\cdot\big(` + se + R`\,\nabla V\big) = 0,\qquad \mathbf j = -` + se + R`\,\nabla V`];
       if (s.tdep) eqs.push(cpl(R`\sigma_e(T) = \frac{\sigma_{e,0}}{1 + \beta\,(T - T_0)}`));
       cards.push({ c: COL.elec, t: "Electric conduction — charge balance", ty: "elliptic" + (s.tdep ? " · nonlinear" : ""), eqs,
-        txt: "Always quasi-static in conductors: charge relaxes in $\\varepsilon_0/\\sigma_e \\approx 10^{-19}$ s." });
+        txt: "Always quasi-static in conductors: net charge relaxes on the electron collision time (~$10^{-14}$ s; the textbook $\\varepsilon_0/\\sigma_e \\approx 10^{-19}$ s is even shorter) — instantaneous on engineering time scales." });
       fields.push(["electric potential", "V", "1", "V"]);
       params.push(s.tdep ? [R`\sigma_{e,0},\ \beta`, "electrical conductivity at $T_0$ and its temperature coefficient", "S/m, 1/K"] : [R`\sigma_e`, "electrical conductivity", "S/m"]);
     }
@@ -537,7 +577,9 @@
       if (!s.heat && !s.elec && !s.spec) notes.push("Temperature-dependent conductivities need a conduction physics (heat, electric or species).");
     }
     if (damage) couplings.push([R`\mathbf u \rightleftarrows d`, "elastic energy drives damage; damage degrades stiffness by $g(d)$", "two"]);
-    if (s.phase && !s.mech && s.heat) couplings.push([R`T \rightleftarrows \phi`, "undercooling drives the phase change; latent heat $\\Delta H\\,\\dot\\phi$ heats the material", "two"]);
+    if (s.phase && !s.mech && s.heat) couplings.push(s.transient
+      ? [R`T \rightleftarrows \phi`, "undercooling drives the phase change; latent heat $\\Delta H\\,\\dot\\phi$ heats the material", "two"]
+      : [R`T \to \phi`, "undercooling sets the equilibrium phase; in a steady state $\\dot\\phi = 0$, so no latent heat is released", "one"]);
     if (s.mech && s.heat && !s.thexp) notes.push("Mechanics and heat are both on but <b>uncoupled</b>: two independent problems. Tick thermal expansion to connect them.");
     if (s.joule && s.elec && s.heat) nonlin.push("Joule source is quadratic in $\\nabla V$");
 

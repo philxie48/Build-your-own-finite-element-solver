@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verification and validation — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -59,6 +60,7 @@
     <li><a href="#extrap">Extrapolation and credibility</a></li>
     <li><a href="#check">Check yourself</a></li>
     <li><a href="#recap">The bracket model after seven steps</a></li>
+    <li><a href="#references">References and further reading</a></li>
   </ol></div>
 
   <!-- ===================================================================== -->
@@ -95,7 +97,8 @@
       catch different errors and must be done in that order — validating an unverified code tests nothing.</figcaption>
   </figure>
   <p>The vocabulary follows the engineering V&amp;V standards (for example the ASME guides for solid mechanics and for
-    heat transfer and fluids):</p>
+    heat transfer and fluids <a class="cite" href="#ref-1">[1]</a><a class="cite" href="#ref-2">[2]</a>; a textbook treatment is
+    <a class="cite" href="#ref-3">[3]</a>):</p>
   <div class="grid vv-grid">
     <div class="card"><span class="band" style="background:var(--c-fem)"></span><h3>Code verification</h3>
       <p>Is the software free of bugs that affect the solution? Compare with exact solutions and check that the error falls
@@ -115,20 +118,23 @@
     with FDM, FVM and FEM. The essentials for the bracket:</p>
   <ul>
     <li><b>Exact solutions.</b> An infinite plate with a hole under uniaxial stress has the Kirsch solution, peak hoop stress
-      exactly $3\sigma$. The FE code on a large plate must reproduce 3.00 as the mesh is refined. (The real strap is not
-      infinite: for a hole of diameter $d$ in a strip of width $W$, Heywood's formula $K_{t,\text{net}} = 2 + (1 - d/W)^3$ gives
-      $2.39$ on the net section, i.e. $\approx 3.3$ on the gross stress for $d/W = 8/30$ — one reason the open-hole value 3 is
-      only an estimate.) The 1D heat solution of <a href="simplifying.html#fourier">Step 4</a> checks the transient thermal
+      exactly $3\sigma$ <a class="cite" href="#ref-7">[7]</a>. The FE code on a large plate must reproduce 3.00 as the mesh is refined. (The real strap is not
+      infinite: for a hole of diameter $d$ in a strip of width $W$, Heywood's formula $K_{t,\text{net}} = 2 + (1 - d/W)^3$ <a class="cite" href="#ref-7">[7]</a> gives
+      $2.39$ on the net section, i.e. $\approx 3.3$ on the gross stress for $d/W = 8/30$. This is the value the life surrogate of
+      <a href="parameters-and-data.html#surrogate">Step 5</a> uses. A finite-strip FE model should reproduce it before the
+      bolt is added.) The 1D heat solution of <a href="simplifying.html#fourier">Step 4</a> checks the transient thermal
       solver.</li>
     <li><b>Manufactured solutions.</b> Pick any smooth field, plug it into the PDE, and add the residual as a source term;
       now the exact answer is known for any geometry and material law, and the observed order of convergence can be
-      checked for every term — including the thermal-strain coupling.</li>
+      checked for every term — including the thermal-strain coupling <a class="cite" href="#ref-5">[5]</a>.</li>
     <li><b>Mesh refinement at the QoI.</b> Three meshes with spacing ratio $r = 2$ give peak hoop stresses at the hole of,
       say, $f_3 = 447$, $f_2 = 469$, $f_1 = 475$ MPa (coarse to fine). Observed order
       $$p = \frac{\ln\big((f_3 - f_2)/(f_2 - f_1)\big)}{\ln r} = \frac{\ln(22/6)}{\ln 2}\approx 1.9,\qquad
         f_\text{ext} = f_1 + \frac{f_1 - f_2}{r^p - 1}\approx 477\ \text{MPa},$$
-      and the grid convergence index $\mathrm{GCI} = 1.25\,|f_1 - f_2|/\big((r^p-1)\,f_1\big)\approx 0.6\,\%$. The observed order
-      close to the theoretical 2 says the meshes are in the asymptotic range; $u_\text{num}\approx 0.6\,\%$ of the peak stress.</li>
+      and the grid convergence index $\mathrm{GCI} = 1.25\,|f_1 - f_2|/\big((r^p-1)\,f_1\big)\approx 0.6\,\%$ <a class="cite" href="#ref-4">[4]</a>. The observed order
+      is close to the theoretical 2 for stresses from quadratic elements, so the meshes are in the asymptotic range. The GCI
+      is meant as a roughly 95 % band, so taking $u_\text{num}\approx 0.6\,\%$ of the peak stress as a standard uncertainty
+      is slightly conservative.</li>
     <li><b>Singularities.</b> A QoI that never converges — the stress at a sharp re-entrant corner or at a crack tip grows
       with every refinement — is not a numerical problem to be fixed with a finer mesh but a sign that the QoI is ill-posed
       (use a stress intensity factor, an averaged stress, or round the corner).</li>
@@ -194,7 +200,8 @@
   <!-- ===================================================================== -->
   <h2 id="metrics">5. Validation metrics and acceptance</h2>
   <p>A validation comparison is a statement about numbers with uncertainties. With the simulation result $S$ and the
-    experimental result $D$ (mean of the tests), the <b>comparison error</b> and the <b>validation uncertainty</b> are</p>
+    experimental result $D$ (mean of the tests), the <b>comparison error</b> and the <b>validation uncertainty</b> are
+    <a class="cite" href="#ref-2">[2]</a></p>
   $$E = S - D,\qquad u_\text{val} = \sqrt{u_\text{num}^2 + u_\text{input}^2 + u_D^2},$$
   <p>where $u_\text{num}$ comes from solution verification, $u_\text{input}$ from propagating the uncertainty of the model's
     inputs for <em>this test article</em> (Step 5's Monte Carlo), and $u_D$ from the experiment (gauge accuracy, scatter,
@@ -210,7 +217,7 @@
       anything. “Agreement within error bars” is worthless if the error bars are huge.</li>
   </ul>
   <p><b>Comparing distributions: the area metric.</b> When both sides are distributions (a predicted spread from Monte Carlo,
-    a handful of test results), compare their cumulative distribution functions: the area between the predicted CDF $F_S$
+    a handful of test results), compare their cumulative distribution functions <a class="cite" href="#ref-6">[6]</a>: the area between the predicted CDF $F_S$
     and the empirical CDF of the tests $F_D$,
     $$d(F_S, F_D) = \int_{-\infty}^{\infty}\big|F_S(x) - F_D(x)\big|\,dx,$$
     has the units of the QoI (here microstrain) and is zero only if the distributions coincide. It penalises a wrong mean and
@@ -308,9 +315,9 @@
       <tr><td>Question &amp; QoI</td><td>Cycles $N_i$ to a 0.5 mm crack at the top/bottom of hole A, as a distribution; decision: $P(N_i &lt; 22\,000)$ acceptably small. Accuracy target: life within a factor 2. (<a href="problem-to-model.html">Step 1</a>)</td></tr>
       <tr><td>Level</td><td>Continuum thermo-mechanics; microstructure only through a fatigue law calibrated on coupons (mesoscale model optional). (<a href="choosing-scale.html">Step 2</a>)</td></tr>
       <tr><td>Equations</td><td>Heat conduction with face convection; quasi-static, small-strain elasto-plasticity (kinematic hardening) with thermal strain $\alpha(T - T_0)$; strain–life law on the stabilised cycle. (<a href="choosing-equations.html">Step 3</a>)</td></tr>
-      <tr><td>Simplifications</td><td>Bi ≈ $3\times10^{-4}$ → uniform through the thickness; 2D plane stress ($\sigma_\text{cr}\approx 580$ MPa, no buckling); half model about the centre line (full model once a crack is modelled); inertia dropped ($10^{-15}$); Fo ≈ 4–15 → nearly quasi-steady heat, transient kept because cheap. (<a href="simplifying.html">Step 4</a>)</td></tr>
-      <tr><td>BCs &amp; data</td><td>First pass: rigid clamp at both ends, perfect thermal contact (upper bound). Second pass: bolt with preload, friction and clearance, contact conductance. $E$, $\nu$, $\alpha$, $k$, $\rho c$ from handbooks; $\sigma_y(T)$, cyclic curve and fatigue constants from tests. Dominant uncertainty: the restraint factor $f$ — surrogate median life ≈ $4\times10^4$ cycles with ≈ 35–40 % probability of $N_i &lt; 22\,000$ (illustrative). (<a href="parameters-and-data.html">Step 5</a>)</td></tr>
-      <tr><td>Coupling</td><td>One-way $T\to\mathbf u$: heat solved first, mechanics reads $T(\mathbf x,t)$. Thermoelastic heating (0.5 K) and plastic dissipation (0.16 K) dropped; contact is a nonlinearity inside mechanics. (<a href="coupling.html">Step 6</a>)</td></tr>
+      <tr><td>Simplifications</td><td>Bi ≈ $3\times10^{-4}$ → uniform through the thickness; 2D plane stress ($\sigma_\text{cr}\approx 580$ MPa with clamped ends, no buckling; end rotation stiffness to be checked); half model about the centre line (full model once a crack is modelled); inertia dropped ($10^{-15}$); Fo ≈ 4–15 → nearly quasi-steady heat, transient kept because cheap. (<a href="simplifying.html">Step 4</a>)</td></tr>
+      <tr><td>BCs &amp; data</td><td>First pass: rigid clamp at both ends, perfect thermal contact (upper bound). Second pass: fitted bolt (clearance ≈ 0.02 mm) modelled with preload, friction and contact; contact conductance. $E$, $\nu$, $\alpha$, $k$, $\rho c$ from handbooks; $\sigma_y(T)$, cyclic curve and fatigue constants from tests. $K_t\approx 3.3$ (finite-width open hole). Dominant uncertainty: the restraint factor $f$ — surrogate median life ≈ $1.7\times10^4$ cycles with ≈ 57 % probability of $N_i &lt; 22\,000$ (illustrative): not acceptable as designed. (<a href="parameters-and-data.html">Step 5</a>)</td></tr>
+      <tr><td>Coupling</td><td>One-way $T\to\mathbf u$: heat solved first, mechanics reads $T(\mathbf x,t)$. Thermoelastic heating (0.5 K) and plastic dissipation (≈ 0.2 K) dropped; contact is a nonlinearity inside mechanics. (<a href="coupling.html">Step 6</a>)</td></tr>
       <tr><td>V&amp;V plan</td><td>Code: Kirsch $K_t = 3$, manufactured solutions, 1D transient heat. Solution: 3-mesh study at the hole (GCI ≲ 1 %). Validation: thermocouples ($T(t)$), hoop-strain gauge near the hole ($f$), notched-plate fatigue (life chain), component thermal-cycling test (all together) — with acceptance criteria written first. (this step)</td></tr>
       <tr><td>Open assumptions</td><td>Creep / relaxation over the life at 120 °C (De ≲ 1 over 22 000 holds); over-ageing; corrosion (dry air assumed); bolt loosening; residual stress from drilling the hole.</td></tr>
     </table>
@@ -321,6 +328,32 @@
   <p>That is what “building the physics” means: a question became a QoI; a list of phenomena became a short list of equations
     backed by numbers; every input has a source and an uncertainty; every dropped term has an estimate; and there is a plan
     to find out if any of it is wrong. Only now does it make sense to start the solver.</p>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">ASME (2019). <i>V&amp;V 10-2019: Standard for Verification and Validation in Computational Solid Mechanics</i>.
+      American Society of Mechanical Engineers.
+      <span class="why">The V&amp;V vocabulary and the validation-hierarchy approach for solid mechanics.</span></li>
+    <li id="ref-2">ASME (2009). <i>V&amp;V 20-2009: Standard for Verification and Validation in Computational Fluid Dynamics and Heat
+      Transfer</i>. American Society of Mechanical Engineers.
+      <span class="why">Comparison error $E = S - D$, validation uncertainty $u_\text{val}$ and the interval for the model-form error.</span></li>
+    <li id="ref-3">Oberkampf, W. L. &amp; Roy, C. J. (2010). <i>Verification and Validation in Scientific Computing</i>. Cambridge
+      University Press. <a href="https://doi.org/10.1017/CBO9780511760396">doi:10.1017/CBO9780511760396</a>
+      <span class="why">Textbook covering code and solution verification, validation metrics and predictive capability.</span></li>
+    <li id="ref-4">Roache, P. J. (1994). Perspective: a method for uniform reporting of grid refinement studies. <i>Journal of Fluids
+      Engineering</i> 116, 405–413. <a href="https://doi.org/10.1115/1.2910291">doi:10.1115/1.2910291</a>
+      <span class="why">The grid convergence index (GCI) used in the mesh study.</span></li>
+    <li id="ref-5">Roache, P. J. (2002). Code verification by the method of manufactured solutions. <i>Journal of Fluids
+      Engineering</i> 124, 4–10. <a href="https://doi.org/10.1115/1.1436090">doi:10.1115/1.1436090</a>
+      <span class="why">Manufactured solutions for code verification.</span></li>
+    <li id="ref-6">Ferson, S., Oberkampf, W. L. &amp; Ginzburg, L. (2008). Model validation and predictive capability for the thermal
+      challenge problem. <i>Computer Methods in Applied Mechanics and Engineering</i> 197, 2408–2430.
+      <a href="https://doi.org/10.1016/j.cma.2007.07.030">doi:10.1016/j.cma.2007.07.030</a>
+      <span class="why">The area validation metric between predicted and empirical CDFs.</span></li>
+    <li id="ref-7">Pilkey, W. D. &amp; Pilkey, D. F. (2008). <i>Peterson's Stress Concentration Factors</i>, 3rd ed. Wiley.
+      <a href="https://doi.org/10.1002/9780470211106">doi:10.1002/9780470211106</a>
+      <span class="why">The Kirsch (1898) solution for a hole in an infinite plate and Heywood's finite-width formula.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>
@@ -333,7 +366,7 @@
   const root = document.getElementById("vp");
   if (!root) return;
   const $ = id => document.getElementById(id);
-  const F = 0.8, AL = 23e-6, GF = 1.52, DTY = 275 / (3 * F * 70000 * AL);   // gauge factor r/a = 1.5 (Kirsch); yield onset at the edge, K
+  const F = 0.8, AL = 23e-6, GF = 1.52, DTY = 275 / (3.3 * F * 70000 * AL);   // gauge factor r/a = 1.5 (Kirsch); yield onset at the edge (K_t = 3.3), K
   // simulated compressive hoop strain at the gauge (µε) vs component temperature (°C)
   const sim = T => { const dT = T - 20; return 1e6 * GF * F * AL * dT + 0.166 * Math.pow(Math.max(0, dT - DTY), 2); };
   const SL = [
@@ -427,11 +460,11 @@
     const k = tested.length - 1, Tk = tested[k];
     const S = sim(Tk), D = means[k];
     const uD = p.umeas / 100 * D / Math.sqrt(p.n);
-    const uval = Math.sqrt(Math.pow(p.unum / 100 * S, 2) + Math.pow(p.uin / 100 * S, 2) + uD * uD);
+    const uval = Math.max(1e-9, Math.sqrt(Math.pow(p.unum / 100 * S, 2) + Math.pow(p.uin / 100 * S, 2) + uD * uD));   // guard: all uncertainties set to 0
     const Er = S - D;
     // RMS of normalised errors over all tested points
     let chi = 0; tested.forEach((T, i) => { const s = sim(T), d = means[i], ud = p.umeas / 100 * d / Math.sqrt(p.n);
-      const uv = Math.sqrt(Math.pow(p.unum / 100 * s, 2) + Math.pow(p.uin / 100 * s, 2) + ud * ud); chi += Math.pow((s - d) / uv, 2); });
+      const uv = Math.max(1e-9, Math.sqrt(Math.pow(p.unum / 100 * s, 2) + Math.pow(p.uin / 100 * s, 2) + ud * ud)); chi += Math.pow((s - d) / uv, 2); });
     const zrms = Math.sqrt(chi / tested.length);
     // ---------------- CDF plot + area metric ----------------
     const vals = tests.map(t => t[k]).sort((a, b) => a - b);

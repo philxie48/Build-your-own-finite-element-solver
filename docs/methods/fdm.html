@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Finite Difference Method — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -36,6 +37,7 @@
     <li><a href="#bc">Boundary conditions</a></li>
     <li><a href="#time">Time stepping: explicit vs implicit</a></li>
     <li><a href="#verify">Verify &amp; source code</a></li>
+    <li><a href="#references">References</a></li>
   </ol></div>
 
   <h2 id="idea">1. The idea</h2>
@@ -180,7 +182,8 @@
     <div class="card">
       <h3>Neumann: $\partial u/\partial n$ given (flux)</h3>
       <p>Now $u_0$ is unknown. Add a fictitious <b>ghost node</b> $u_{-1}$ outside the domain and impose the
-        condition with a <em>central</em> difference at $x=0$:</p>
+        condition with a <em>central</em> difference at $x=0$ (here $q=\partial u/\partial x$; on this left boundary the
+        outward normal derivative is $\partial u/\partial n=-q$):</p>
       $$\frac{u_1-u_{-1}}{2h}=q\ \Rightarrow\ u_{-1}=u_1-2hq .$$
       <p>Substitute into the stencil at node 0 (1-D, for $-u''=f$):</p>
       $$\frac{2u_0-2u_1}{h^2}=f_0-\frac{2q}{h}.$$
@@ -191,7 +194,7 @@
     $(u_1-u_0)/h=q$. It is only $O(h)$ accurate and drags the whole solution down to first order — the convergence
     plot will show slope 1 instead of 2.</div>
   <p>Curved boundaries are FDM's weak spot: a regular grid does not fit them, so you need special stencils with unequal
-    arms (Shortley–Weller), immersed-boundary tricks or a coordinate mapping. This is the main reason
+    arms (Shortley–Weller <a class="cite" href="#ref-5">[5]</a>), immersed-boundary tricks or a coordinate mapping. This is the main reason
     <a href="fvm.html">FVM</a> and <a href="fem.html">FEM</a> exist.</p>
 
   <h2 id="time">7. Time stepping: explicit vs implicit</h2>
@@ -207,6 +210,7 @@
         $$G=1-4r\sin^2\!\tfrac{kh}{2}.$$
         For the shortest wave $\sin^2\to1$, $G\to1-4r$; $|G|\le1$ requires</p>
       $$r\le\tfrac12\ \text{(1-D)},\qquad r\le\tfrac14\ \text{(2-D, } h_x=h_y\text{)}.$$
+      <p>(Derivation in <a class="cite" href="#ref-1">[1]</a>, <a class="cite" href="#ref-2">[2]</a>.)</p>
       <p>So $\Delta t\le h^2/(2\alpha)$: halve $h$ and you need 4× more steps.</p>
     </div>
     <div class="card">
@@ -214,7 +218,7 @@
       $$-r\,u_{i-1}^{n+1}+(1+2r)\,u_i^{n+1}-r\,u_{i+1}^{n+1}=u_i^n$$
       <p>Unknown at the new time on both sides: a <b>tridiagonal system</b> per step, solved in $O(N)$ by the Thomas
         algorithm. $G=1/(1+4r\sin^2\frac{kh}{2})\le1$ for every $r$: <b>unconditionally stable</b>.</p>
-      <p>Crank–Nicolson averages the two ($\theta=\tfrac12$): second order in time,
+      <p>Crank–Nicolson <a class="cite" href="#ref-4">[4]</a> averages the two ($\theta=\tfrac12$): second order in time,
         $G=\dfrac{1-2r s}{1+2r s}$ with $s=\sin^2\frac{kh}{2}$. Stable for all $r$, but $G\to-1$ for short waves at large
         $r$, so sharp data rings (decaying oscillations).</p>
     </div>
@@ -257,7 +261,7 @@
   <div class="callout idea"><b>Which to choose?</b> Explicit steps are cheap but $\Delta t\propto h^2$ is forced by
     stability, not accuracy. Implicit steps cost a linear solve but $\Delta t$ can be chosen for accuracy alone. For
     diffusion on fine grids (stiff problems), implicit wins; for wave propagation where $\Delta t\propto h$ is needed
-    anyway (CFL), explicit is usually preferred.</div>
+    anyway (CFL <a class="cite" href="#ref-3">[3]</a>), explicit is usually preferred.</div>
 
   <h2 id="verify">8. Verify &amp; source code</h2>
   <p>The reference implementation builds $A$ with <code>scipy.sparse</code> exactly as in steps 2–5, solves it, and
@@ -276,6 +280,25 @@ python -m tests.test_solvers   # convergence-order and symmetry checks</code></p
     (4) for time stepping, try $r$ slightly above the limit — if it does <em>not</em> blow up, you are probably not
     running the scheme you think you are.</div>
   <p>See how FDM stacks up against the other two methods on the same benchmark in <a href="../projects/three-discretisations.html">Compare</a>.</p>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">LeVeque, R. J. (2007). <i>Finite Difference Methods for Ordinary and Partial Differential Equations: Steady-State and Time-Dependent Problems</i>. SIAM.
+      <a href="https://doi.org/10.1137/1.9780898717839">doi:10.1137/1.9780898717839</a>
+      <span class="why">Truncation error, the 5-point Laplacian, ghost-node Neumann conditions, von Neumann stability of the heat equation.</span></li>
+    <li id="ref-2">Strikwerda, J. C. (2004). <i>Finite Difference Schemes and Partial Differential Equations</i> (2nd ed.). SIAM.
+      <a href="https://doi.org/10.1137/1.9780898717938">doi:10.1137/1.9780898717938</a>
+      <span class="why">Rigorous treatment of consistency, stability and convergence (Lax equivalence) for time-dependent schemes.</span></li>
+    <li id="ref-3">Courant, R., Friedrichs, K. &amp; Lewy, H. (1928). Über die partiellen Differenzengleichungen der mathematischen Physik. <i>Mathematische Annalen</i> 100, 32–74.
+      <a href="https://doi.org/10.1007/BF01448839">doi:10.1007/BF01448839</a>
+      <span class="why">The original domain-of-dependence (CFL) condition for explicit schemes.</span></li>
+    <li id="ref-4">Crank, J. &amp; Nicolson, P. (1947). A practical method for numerical evaluation of solutions of partial differential equations of the heat-conduction type. <i>Mathematical Proceedings of the Cambridge Philosophical Society</i> 43, 50–67.
+      <a href="https://doi.org/10.1017/S0305004100023197">doi:10.1017/S0305004100023197</a>
+      <span class="why">The Crank–Nicolson scheme.</span></li>
+    <li id="ref-5">Shortley, G. H. &amp; Weller, R. (1938). The numerical solution of Laplace's equation. <i>Journal of Applied Physics</i> 9, 334–348.
+      <a href="https://doi.org/10.1063/1.1710426">doi:10.1063/1.1710426</a>
+      <span class="why">Unequal-arm stencils for curved boundaries.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>

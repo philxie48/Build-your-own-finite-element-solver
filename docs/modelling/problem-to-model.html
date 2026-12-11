@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>From problem to model — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -73,6 +74,7 @@
     <li><a href="#mistakes">Classic modelling mistakes</a></li>
     <li><a href="#check">Check yourself</a></li>
     <li><a href="#next">What comes next</a></li>
+    <li><a href="#references">References and further reading</a></li>
   </ol></div>
 
   <!-- ===================================================================== -->
@@ -80,7 +82,7 @@
   <p>Throughout the Modelling section we follow one case study, <b>the bracket</b>. An aluminium-alloy strap, 100 mm long,
     30 mm wide and 5 mm thick, ties a component to a machine frame. At one end it is bolted to the component through an 8 mm
     hole. The component heats up from 20 °C to about 120 °C over roughly 10 minutes whenever the machine starts and cools down
-    again when it stops — a few times a day. The bracket wants to expand with it but is held at both ends.</p>
+    again when it stops — a few times a day. The bracket wants to expand with it but is held at both ends. (We assume the bolt does not move with the machine part's own thermal growth; if the part grows, it stretches the strap and changes the load — one of the boundary-condition questions of <a href="parameters-and-data.html">Step 5</a>.)</p>
 
   <figure>
     <div class="card fig-card"><svg id="bracket-svg" viewBox="0 0 880 330" role="img" aria-label="Sketch of the bracket: a strap bolted to a hot component and held by a cool frame, with a zoom of the stress concentration at the hole and the temperature cycle">
@@ -137,24 +139,24 @@
         </g>
         <text x="669" y="98" text-anchor="middle" font-size="11.5" fill="#2f5bd3">−σ</text>
         <text x="831" y="98" text-anchor="middle" font-size="11.5" fill="#2f5bd3">−σ</text>
-        <text x="750" y="70" text-anchor="middle" font-size="10.5" fill="#2f5bd3">hot: strap squeezed (σ ≈ 160 MPa)</text>
+        <text x="750" y="70" text-anchor="middle" font-size="10.5" fill="#2f5bd3">hot: strap squeezed (σ ≤ 160 MPa)</text>
         <circle cx="750" cy="160" r="32" fill="#fbfaf7" stroke="#1d2330" stroke-width="2"/>
         <path d="M728 137 A32 32 0 0 1 772 137" fill="none" stroke="#c4532f" stroke-width="7" stroke-linecap="round"/>
         <path d="M728 183 A32 32 0 0 0 772 183" fill="none" stroke="#c4532f" stroke-width="7" stroke-linecap="round"/>
         <!-- cracks start at the top and bottom of the hole and run across the strap -->
         <path d="M750 128 l2 -6 l-3 -5 l2 -7" fill="none" stroke="#b8456b" stroke-width="2.4" stroke-linecap="round"/>
         <path d="M750 192 l-2 6 l3 5 l-2 7" fill="none" stroke="#b8456b" stroke-width="2.4" stroke-linecap="round"/>
-        <text x="782" y="122" font-size="12.5" font-weight="700" fill="#c4532f">≈ 3σ</text>
-        <text x="782" y="208" font-size="12.5" font-weight="700" fill="#c4532f">≈ 3σ</text>
-        <text x="750" y="240" text-anchor="middle" font-size="11" fill="#1d2330">K<tspan baseline-shift="sub" font-size="8.5">t</tspan> ≈ 3 (open-hole estimate)</text>
+        <text x="782" y="122" font-size="12.5" font-weight="700" fill="#c4532f">≈ 3.3σ</text>
+        <text x="782" y="208" font-size="12.5" font-weight="700" fill="#c4532f">≈ 3.3σ</text>
+        <text x="750" y="240" text-anchor="middle" font-size="11" fill="#1d2330">K<tspan baseline-shift="sub" font-size="8.5">t</tspan> ≈ 3.3 (open hole, 30 mm strap)</text>
         <text x="750" y="256" text-anchor="middle" font-size="10.5" fill="#b8456b">hot: yields · cold: tension → cracks</text>
       </g>
     </svg></div>
     <figcaption>The bracket. Held at both ends, the strap is squeezed when it heats up (compression, up to
-      $E\alpha\Delta T\approx160$ MPa if fully held). The hole multiplies the stress by about three at its top and bottom
+      $E\alpha\Delta T\approx160$ MPa if fully held). The hole multiplies the stress by about 3.3 at its top and bottom
       edges — 90° from the strap axis — so the edge yields in compression when hot and is left in tension when it cools. That
       tension–compression cycle, once per machine start, is what starts fatigue cracks there; they grow across the strap.
-      ($K_t\approx3$ is the open-hole value; the bolt pressing on the hole edge raises it.)</figcaption>
+      ($K_t\approx3.3$ is the open-hole value for this 30 mm strap — 3 for an infinite plate; the bolt pressing on the hole edge raises it.)</figcaption>
   </figure>
 
   <p>The question from the engineer is: <b>“Will it crack at the hole, and after how many cycles?”</b> That is not yet
@@ -166,7 +168,7 @@
     <li><b>Intermediate QoIs:</b> the stress and strain range at the edge of the hole during one cycle (what the fatigue law
       needs), and the temperature history of the bracket (what drives the stress).</li>
     <li><b>Required accuracy:</b> fatigue life is extremely sensitive to stress. In high-cycle fatigue $N \propto \sigma^{-m}$
-      with $m$ often 5–10 for aluminium alloys, so a 10 % stress error becomes a factor $1.1^5 \approx 1.6$ to
+      with $m$ often 5–10 for aluminium alloys <a class="cite" href="#ref-7">[7]</a>, so a 10 % stress error becomes a factor $1.1^5 \approx 1.6$ to
       $1.1^{10}\approx 2.6$ in life. The effort must go into the stress <em>at the hole</em>; a 10 % error in the stress far
       away from it is irrelevant.</li>
   </ul>
@@ -212,7 +214,7 @@
   <p>A complete model of the bracket would include every atom, every grain, the oxide layer, the air around it, the bolt's
     thread friction, gravity, radiation, sound… It would never finish, and it would need hundreds of parameters nobody has
     measured. A model is a deliberate caricature: it keeps the features that control the QoI and leaves out the rest. The
-    statistician George Box put it memorably: “all models are wrong, but some are useful.” The skill is making the
+    statistician George Box put it memorably: “all models are wrong, but some are useful” <a class="cite" href="#ref-1">[1]</a>. The skill is making the
     <em>useful</em> kind of wrong.</p>
   <figure>
     <div class="card fig-card" style="max-width:640px;margin:0 auto"><svg id="fid-svg" viewBox="0 0 600 320" role="img" aria-label="Model error versus model complexity: missing-physics error falls, parameter uncertainty rises, total error has a minimum; cost rises steeply"></svg></div>
@@ -220,7 +222,8 @@
       adds parameters that must be measured or guessed, and the cost grows steeply. The useful model sits near the minimum of
       the total error — for <em>your</em> QoI.</figcaption>
   </figure>
-  <p>The total error of a prediction has three parts, and a good modeller balances them rather than minimising one:</p>
+  <p>The total error of a prediction has three parts, and a good modeller balances them rather than minimising one
+    <a class="cite" href="#ref-2">[2]</a>:</p>
   <ul>
     <li><b>Model-form error</b> — physics that is missing or idealised (e.g. treating the bolt as a rigid clamp).</li>
     <li><b>Parameter error</b> — uncertain inputs (fatigue constants of this alloy batch, the heat-transfer coefficient).</li>
@@ -257,15 +260,19 @@
         600 s warm-up, the strap lags the component by a modest amount and is uniform through its thickness.</p></div>
     <div class="card"><span class="band" style="background:var(--c-model)"></span>
       <h3>How big is the thermal stress?</h3>
-      $$\begin{aligned}\sigma &\approx E\,\alpha\,\Delta T = 70\times10^{9}\times 23\times10^{-6}\times 100\\ &\approx 160\ \text{MPa}\\ \sigma_{\max}&\approx K_t\,\sigma \approx 3\times 160 \approx 480\ \text{MPa}\end{aligned}$$
-      <p>Upper bound: strap fully constrained and entirely at 120 °C. Even if the real constraint is half of that, the hole sees
-        ~240 MPa — close to the yield strength of common alloys (≈ 275 MPa for 6061-T6). Cyclic plasticity at the hole:
+      $$\begin{aligned}\sigma &\approx E\,\alpha\,\Delta T = 70\times10^{9}\times 23\times10^{-6}\times 100\\ &\approx 160\ \text{MPa}\\ \sigma_{\max}&\approx K_t\,\sigma \approx 3.3\times 160 \approx 530\ \text{MPa}\end{aligned}$$
+      <p>Upper bound: strap fully constrained and entirely at 120 °C. $K_t\approx3$ is the classical open-hole value for an
+        infinite plate <a class="cite" href="#ref-4">[4]</a>; for this 30 mm strap ($d/W = 8/30$) the finite-width (Heywood)
+        value is $K_t\approx3.3$ on the gross section <a class="cite" href="#ref-5">[5]</a>, and bolt bearing and the short edge
+        distance raise it further. With the restraint factor $f\approx0.8$ that Step 5 estimates, the elastic peak is
+        ≈ 425 MPa; even at half restraint the hole would see ~265 MPa — close to the yield strength of common alloys (≈ 275 MPa for 6061-T6 <a class="cite" href="#ref-6">[6]</a>). Cyclic plasticity at the hole:
         a fatigue concern.</p></div>
     <div class="card"><span class="band" style="background:var(--c-fvm)"></span>
       <h3>Does radiation matter?</h3>
       $$h_{\text{rad}} \approx 4\varepsilon\sigma_{\text{SB}}T_m^3 \approx 9.2\,\varepsilon\ \text{W}/(\text{m}^2\text{K})$$
       <p>with $\sigma_{\text{SB}} = 5.67\times10^{-8}$ W/(m²K⁴) and the mean temperature $T_m = 343$ K. Bare aluminium has $\varepsilon\approx 0.05$–$0.1$, so $h_{\text{rad}}\approx 0.5$–$0.9$ W/(m²K), versus
-        $h\approx 10$ for natural convection. Fin estimate: $mL = L\sqrt{2h/(kt)}$ is 0.52 with convection (≈ 12 % drop of the
+        $h\approx 10$ for natural convection. Fin estimate (far end treated as insulated, so the rise there is
+        $1/\cosh mL$ of the rise at the hot end <a class="cite" href="#ref-3">[3]</a>): $mL = L\sqrt{2h/(kt)}$ is 0.52 with convection (≈ 12 % drop of the
         temperature rise along the strap) but only 0.14 with radiation alone (≈ 1 %). Drop radiation — unless the part is
         painted or anodised ($\varepsilon\approx 0.8$, $h_{\text{rad}}\approx 7$).</p></div>
     <div class="card"><span class="band" style="background:var(--c-atom)"></span>
@@ -273,13 +280,17 @@
       <p><b>Inertia:</b> elastic waves travel at $\sqrt{E/\rho}\approx 5.1$ km/s and cross 0.1 m in 20 µs — $3\times10^{-8}$ of
         the 600 s ramp. Quasi-static.</p>
       <p><b>Gravity:</b> the strap weighs 40 g (0.4 N); as a 5 cm lever its bending stress is ≈ 0.16 MPa, 0.1 % of 160 MPa.</p>
-      <p><b>Thermoelastic heating:</b> $\Delta T = \alpha T\Delta\sigma/(\rho c) \approx 23\times10^{-6}\times343\times160\times10^6/2.43\times10^6 \approx 0.5$ K, vs 100 K.</p></div>
+      <p><b>Thermoelastic heating:</b> $\Delta T = \alpha T\Delta\sigma/(\rho c) \approx 23\times10^{-6}\times343\times160\times10^6/2.43\times10^6 \approx 0.5$ K, vs 100 K <a class="cite" href="#ref-8">[8]</a>.</p></div>
   </div>
   <p>And one estimate that does <em>not</em> settle the matter: the bolt. A preload of about 10 kN with a friction coefficient
     of 0.2 can transmit only ≈ 2 kN by friction, but holding the strap fully would need $160\ \text{MPa}\times 150\ \text{mm}^2 \approx 24$ kN.
-    So the joint may slip — and the clearance in the hole (≈ 0.2 mm) is about the same as the free expansion
-    ($\alpha\Delta T L = 23\times10^{-6}\times 100\times 0.1\ \text{m} = 0.23$ mm). Whether the bolt ends up bearing on the edge of the
-    hole decides the load. That is a textbook <b>“check later”</b>: start with the rigid-clamp upper bound, then model the
+    So the joint will slip until the strap bears on the bolt — and how far it slips depends on the clearance in the hole,
+    compared with the free expansion ($\alpha\Delta T L = 23\times10^{-6}\times 100\times 0.1\ \text{m} = 0.23$ mm). The
+    bracket uses a fitted (reamed-hole) bolt with ≈ 0.02 mm clearance, about 9 % of the free expansion, so after a small slip
+    the strap bears on the bolt and most of the constraint develops (restraint factor $f\approx0.8$,
+    <a href="parameters-and-data.html">Step 5</a>). With a standard clearance hole (≈ 0.2 mm) the strap would slip almost the
+    whole expansion ($f\approx0.1$) and the joint would fret and loosen instead of the hole cracking. One boundary-condition
+    number decides the failure mode: a textbook <b>“check later”</b>. Start with the rigid-clamp upper bound, then model the
     contact.</p>
 
   <!-- ===================================================================== -->
@@ -308,13 +319,13 @@
         <tr data-id="exp"><td><input type="checkbox"></td><td>Thermal expansion → thermal stress</td>
           <td>$E\alpha\Delta T\approx 160$ MPa if fully constrained. This is the load.</td><td><span class="v keep">keep</span></td></tr>
         <tr data-id="hole"><td><input type="checkbox"></td><td>Hole geometry (stress concentration)</td>
-          <td>$K_t\approx 3$ → ≈ 480 MPa elastic peak. Cracks start here.</td><td><span class="v keep">keep</span></td></tr>
+          <td>$K_t\approx 3.3$ (finite width) → ≈ 425 MPa elastic peak at $f\approx0.8$ (530 MPa if fully held). Cracks start here.</td><td><span class="v keep">keep</span></td></tr>
         <tr data-id="plast"><td><input type="checkbox"></td><td>Cyclic plasticity at the hole</td>
-          <td>480 MPa &gt; yield ≈ 275 MPa: the hole yields every cycle; strain range, not elastic stress, drives the damage.</td><td><span class="v keep">keep</span></td></tr>
+          <td>≈ 425 MPa &gt; yield ≈ 275 MPa: the hole yields every cycle; strain range, not elastic stress, drives the damage.</td><td><span class="v keep">keep</span></td></tr>
         <tr data-id="fatigue"><td><input type="checkbox"></td><td>Fatigue damage law (cycles to initiation)</td>
           <td>This produces the QoI $N_i$. Required ≈ 22&nbsp;000 cycles; aluminium has no endurance limit.</td><td><span class="v keep">keep</span></td></tr>
         <tr data-id="bolt"><td><input type="checkbox"></td><td>Bolt preload &amp; frictional contact</td>
-          <td>friction ≈ 2 kN vs 24 kN for full constraint → slip; clearance 0.2 mm ≈ free expansion 0.23 mm. Decisive, but uncertain.</td><td><span class="v check">check later</span></td></tr>
+          <td>friction ≈ 2 kN vs 24 kN for full constraint → slip; fitted bolt, clearance 0.02 mm ≈ 9 % of the 0.23 mm free expansion → then bearing ($f\approx0.8$). Decisive, but uncertain.</td><td><span class="v check">check later</span></td></tr>
         <tr data-id="tdep"><td><input type="checkbox"></td><td>Temperature-dependent properties</td>
           <td>$E$ falls a few % from 20 to 120 °C; the yield strength of age-hardened alloys falls more (order 10 %).</td><td><span class="v check">check later</span></td></tr>
         <tr data-id="micro"><td><input type="checkbox"></td><td>Individual grains (microstructure)</td>
@@ -362,7 +373,7 @@
         sharp corner that grows with every mesh refinement. <b>Remedy:</b> define the QoI (where, which quantity, what accuracy)
         before building anything.</p></div>
     <div class="card"><span class="band" style="background:#c4532f"></span><h3>No estimate of magnitudes</h3>
-      <p><b>Symptom:</b> surprised by the result; no idea whether 480 MPa is plausible. <b>Remedy:</b> hand estimates
+      <p><b>Symptom:</b> surprised by the result; no idea whether 425 MPa is plausible. <b>Remedy:</b> hand estimates
         ($E\alpha\Delta T$, $K_t$, $L^2/a$) before the simulation. They also become your first verification check.</p></div>
     <div class="card"><span class="band" style="background:#c4532f"></span><h3>Choosing the method first</h3>
       <p><b>Symptom:</b> “we have a CFD licence, so it is a CFD problem”. The tool decides the physics instead of the other way
@@ -404,6 +415,31 @@
   <p>We now have a question, a QoI, and an inventory of phenomena with verdicts. Next we ask, for each phenomenon we keep,
     <b>at which length and time scale it lives</b> — and therefore which simulation level (continuum, mesoscale, atomistic,
     electronic) must carry it: <a href="choosing-scale.html">Step 2: Choosing the scale →</a></p>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Box, G. E. P. (1979). Robustness in the strategy of scientific model building. In R. L. Launer &amp; G. N. Wilkinson (eds.),
+      <i>Robustness in Statistics</i>, pp. 201–236. Academic Press.
+      <span class="why">Source of “all models are wrong, but some are useful” (p. 202).</span></li>
+    <li id="ref-2">Oberkampf, W. L. &amp; Roy, C. J. (2010). <i>Verification and Validation in Scientific Computing</i>. Cambridge University Press.
+      <span class="why">Model-form, parameter and numerical error; verification vs validation.</span></li>
+    <li id="ref-3">Bergman, T. L., Lavine, A. S., Incropera, F. P. &amp; DeWitt, D. P. (2011). <i>Fundamentals of Heat and Mass Transfer</i>, 7th ed. Wiley.
+      <span class="why">Thermal diffusivity, linearised radiation coefficient, fin parameter $mL$ and the $1/\cosh mL$ fin solution.</span></li>
+    <li id="ref-4">Kirsch, G. (1898). Die Theorie der Elastizität und die Bedürfnisse der Festigkeitslehre. <i>Zeitschrift des Vereines deutscher Ingenieure</i> 42, 797–807.
+      <span class="why">Original solution for a circular hole in a plate under uniaxial stress: peak stress 3× the remote stress (read via [5]).</span></li>
+    <li id="ref-5">Pilkey, W. D. &amp; Pilkey, D. F. (2008). <i>Peterson's Stress Concentration Factors</i>, 3rd ed. Wiley.
+      <a href="https://doi.org/10.1002/9780470211106">doi:10.1002/9780470211106</a>
+      <span class="why">$K_t$ for holes in finite-width strips, including pin-loaded holes (higher than the open-hole value).</span></li>
+    <li id="ref-6">ASM International (1990). <i>ASM Handbook, Vol. 2: Properties and Selection: Nonferrous Alloys and Special-Purpose Materials</i>. ASM International.
+      <span class="why">Handbook properties of 6061-T6 ($E$, $\alpha$, $k$, yield ≈ 275 MPa).</span></li>
+    <li id="ref-7">Dowling, N. E. (2013). <i>Mechanical Behavior of Materials: Engineering Methods for Deformation, Fracture, and Fatigue</i>, 4th ed. Pearson.
+      <span class="why">Stress-life and strain-life fatigue, Basquin exponents, Neuber's rule for notch plasticity.</span></li>
+    <li id="ref-8">Boley, B. A. &amp; Weiner, J. H. (1960). <i>Theory of Thermal Stresses</i>. Wiley (Dover reprint 1997).
+      <span class="why">Thermoelasticity: thermal stress in constrained bodies and the thermoelastic heating term.</span></li>
+    <li id="ref-9">Suresh, S. (1998). <i>Fatigue of Materials</i>, 2nd ed. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9780511806575">doi:10.1017/CBO9780511806575</a>
+      <span class="why">Further reading: fatigue crack initiation and growth mechanisms, short cracks.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>
@@ -612,9 +648,9 @@
     // ---- warnings ----
     const W = [];
     if (!s.exp && (s.heat || mech)) W.push(["bad", "Thermal expansion dropped: the thermal cycle no longer creates stress — the load that drives the fatigue is gone." + (s.bolt ? " A constant bolt preload alone causes no fatigue." : "")]);
-    if (mech && !s.hole) W.push(["bad", "Hole not resolved: the peak stress is underestimated by $K_t\\approx 3$ (≈ 160 instead of ≈ 480 MPa elastic). With $N\\propto\\sigma^{-m}$ that is orders of magnitude in life."]);
+    if (mech && !s.hole) W.push(["bad", "Hole not resolved: the peak stress is underestimated by $K_t\\approx 3.3$ (≈ 130 instead of ≈ 425 MPa elastic at $f\\approx0.8$). With $N\\propto\\sigma^{-m}$ that is orders of magnitude in life."]);
     if (!s.fatigue) W.push(["bad", "No fatigue law: the model can give stresses but not “after how many cycles” — the QoI is not computed."]);
-    if (mech && s.exp && s.hole && !s.plast) W.push(["waste", "Elastic peak ≈ 480 MPa exceeds yield ≈ 275 MPa: a purely elastic model gets the local strain range wrong. At least correct it (Neuber's rule)."]);
+    if (mech && s.exp && s.hole && !s.plast) W.push(["waste", "Elastic peak ≈ 425 MPa exceeds yield ≈ 275 MPa: a purely elastic model gets the local strain range wrong. At least correct it (Neuber's rule)."]);
     if (s.exp && !s.heat) W.push(["info", "No heat equation: $\\Delta T$ must be prescribed. Uniform $\\Delta T = 100$ K is a conservative bound, but the warm-up gradients are lost."]);
     if (s.heat && !s.conv) W.push(["info", "No convection: the far end runs ≈ 12 % too hot — conservative and acceptable for a first pass."]);
     if (s.inertia && mech) W.push(["waste", "Dynamics for a 600 s load ramp: explicit steps of $\\Delta t\\approx h/c\\approx 10^{-7}$ s mean ~$6\\times10^9$ steps per warm-up, for an effect of order $10^{-8}$."]);

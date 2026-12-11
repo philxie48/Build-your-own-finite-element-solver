@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A molecular dynamics code — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -23,7 +24,7 @@
   <p class="lede">About 400 lines of commented NumPy that move Lennard-Jones atoms with Newton's equations: periodic boundaries, a
     cut-off potential, cell and neighbour lists, velocity-Verlet, two thermostats, and the measurements that turn
     trajectories into physics: energy, temperature, pressure, the radial distribution function and the diffusion
-    coefficient. Five tests show the code is right.</p>
+    coefficient. Five tests check that it solves its equations correctly.</p>
 
   <div class="toc"><b>On this page</b><ol>
     <li><a href="#plan">What we build</a></li>
@@ -36,6 +37,7 @@
     <li><a href="#tests">Step 7: the tests</a></li>
     <li><a href="#run">Try it yourself</a></li>
     <li><a href="#exercises">Exercises</a></li>
+    <li><a href="#references">References</a></li>
   </ol></div>
 
   <h2 id="plan">1. What we build</h2>
@@ -80,7 +82,7 @@ def minimum_image(d, box):
     return d - box * np.round(d / box)</code></pre>
 
   <h2 id="forces">3. Step 2: the forces</h2>
-  <p>The Lennard-Jones pair potential is cut at $r_c = 2.5\sigma$. A plain cut makes $U$ jump whenever a pair crosses $r_c$, so
+  <p>The Lennard-Jones pair potential <a class="cite" href="#ref-5">[5]</a>, $U_{\text{LJ}}=4\varepsilon\big[(\sigma/r)^{12}-(\sigma/r)^6\big]$, is cut at $r_c = 2.5\sigma$. A plain cut makes $U$ jump whenever a pair crosses $r_c$, so
     the energy could not be conserved. Two standard repairs are implemented:</p>
   <div class="eqbox">$$U_{\text{shift}}(r) = U_{\text{LJ}}(r) - U_{\text{LJ}}(r_c), \qquad
     U_{\text{sf}}(r) = U_{\text{LJ}}(r) - U_{\text{LJ}}(r_c) + (r-r_c)\,F_{\text{LJ}}(r_c), \qquad r &lt; r_c .$$</div>
@@ -108,7 +110,7 @@ def pair_forces(x, box, pot, i, j):
     $W=\sum_{i&lt;j}\mathbf r_{ij}\cdot\mathbf F_{ij}$ is collected in the same pass for the pressure.</p>
 
   <h2 id="integrator">4. Step 3: the integrator</h2>
-  <p>Velocity-Verlet: half kick, drift, new forces, half kick. It is time-reversible and symplectic, so the energy error stays
+  <p>Velocity-Verlet <a class="cite" href="#ref-3">[3]</a><a class="cite" href="#ref-4">[4]</a>: half kick, drift, new forces, half kick. It is time-reversible and symplectic, so the energy error stays
     bounded and does not drift (see <a href="../methods/sampling-dynamics.html#verlet">the method page</a>).</p>
 <pre><code>def verlet_step(self, dt):
     self.kick(0.5 * dt)          # v += dt/2 * F      (m = 1)
@@ -161,11 +163,11 @@ def pair_forces(x, box, pot, i, j):
   <p>Plain velocity-Verlet samples the NVE ensemble. To hold the temperature, two thermostats are implemented, deliberately one
     "wrong" and one "right" (see <a href="../methods/sampling-dynamics.html#thermostats">thermostats</a>):</p>
   <div class="grid grid-2">
-    <div class="card"><span class="band" style="background:var(--c-fvm)"></span><h3>Berendsen</h3>
+    <div class="card"><span class="band" style="background:var(--c-fvm)"></span><h3>Berendsen <a class="cite" href="#ref-6">[6]</a></h3>
       <p>After each step multiply all velocities by $\lambda=\sqrt{1+\tfrac{\Delta t}{\tau}\big(\tfrac{T_0}{T}-1\big)}$. This
         gets $\langle T\rangle$ right and relaxes fast, but it suppresses the kinetic-energy fluctuations. Test 5 measures
         them at <b>0.43×</b> the canonical value, so this is not the NVT ensemble.</p></div>
-    <div class="card"><span class="band" style="background:var(--c-meso)"></span><h3>Langevin (BAOAB)</h3>
+    <div class="card"><span class="band" style="background:var(--c-meso)"></span><h3>Langevin (BAOAB) <a class="cite" href="#ref-7">[7]</a></h3>
       <p>Friction plus random kicks, $d\mathbf v = \mathbf F\,dt - \gamma\mathbf v\,dt + \sqrt{2\gamma T_0}\,d\mathbf W$, split as
         half kick (B), half drift (A), exact Ornstein–Uhlenbeck velocity update (O), half drift, new forces, half kick. It samples
         the canonical ensemble: measured fluctuations are 0.96× canonical.</p></div>
@@ -204,7 +206,7 @@ def pair_forces(x, box, pot, i, j):
       $g\approx e^{-U(r)/T}$, i.e. the Boltzmann factor of a single pair. <b>Liquid</b> ($\rho=0.7$, $T=1$): a first-neighbour
       shell (peak 2.9 at $r=1.09$) and damped oscillations that die out after about $4\sigma$, the short-range order of a liquid.
       <b>Crystal</b> ($\rho=0.95$, $T=0.4$): sharp peaks at the triangular-lattice distances $a$, $\sqrt3a$, $2a$, $\sqrt7a$, $3a$,
-      which is long-range order. The pressures are 0.05, 1.79 and 4.49 $\varepsilon/\sigma^2$.</figcaption>
+      which is long-range order. The pressures are 0.05, 1.79 and 4.49 $\varepsilon/\sigma^2$ — for the cut-and-shifted potential, without a long-range tail correction, so they differ slightly from full Lennard-Jones values.</figcaption>
   </figure>
   <figure>
     <img src="../assets/img/projects/md_msd.png" alt="Mean-squared displacement of the liquid with a linear fit, and on log-log axes showing the ballistic and diffusive regimes" style="width:100%">
@@ -213,7 +215,7 @@ def pair_forces(x, box, pot, i, j):
       $D\approx0.15\,\sigma^2/\tau$ from the fit for $5\le t\le 20$.</figcaption>
   </figure>
   <div class="callout warn"><p><b>2D caveat: $D$ is not quite a constant.</b> In two dimensions the velocity autocorrelation decays only as
-    $1/t$ (the hydrodynamic "long-time tail"), so the MSD grows like $t\ln t$ and the fitted $D$ creeps up with the fit window.
+    $1/t$ (the hydrodynamic "long-time tail" <a class="cite" href="#ref-8">[8]</a>), so the MSD grows like $t\ln t$ and the fitted $D$ creeps up with the fit window.
     The local slope gives $D = 0.131$, $0.149$ and $0.156$ for the windows $[2,6]$, $[6,12]$ and $[12,20]$. In 3D the tail decays
     as $t^{-3/2}$ and $D$ converges. In both cases, quote the fit window and the box size together with $D$.</p></div>
 
@@ -265,7 +267,7 @@ rr, g = md.rdf(r["x"], s.box, rmax=5.0)                           # g(r)</code><
   <ol>
     <li><b>Go 3D.</b> Set <code>DIM = 3</code>, start from an fcc lattice and extend <code>HALF_SHELL</code> to the 13 + 1 offsets of the
       3D half shell. All five tests should pass unchanged. Then check that $D$ converges with the fit window in 3D.</li>
-    <li><b>Bussi thermostat.</b> Implement stochastic velocity rescaling (rescale all velocities so that $K$ follows the
+    <li><b>Bussi thermostat <a class="cite" href="#ref-9">[9]</a>.</b> Implement stochastic velocity rescaling (rescale all velocities so that $K$ follows the
       canonical distribution) and show with test 5 that it gives canonical fluctuations while keeping $P=0$.</li>
     <li><b>Green–Kubo.</b> Compute the velocity autocorrelation $C(t)=\langle\mathbf v(0)\cdot\mathbf v(t)\rangle$ and
       $D=\tfrac12\int_0^\infty C(t)\,dt$. Compare with the MSD value, and plot $C(t)$ on log–log axes to see the $1/t$ tail.</li>
@@ -275,6 +277,37 @@ rr, g = md.rdf(r["x"], s.box, rmax=5.0)                           # g(r)</code><
       the second virial coefficient at low density.</li>
     <li><b>Scaling.</b> Time one force call with all pairs and with the neighbour list for $N = 100\ldots 10\,000$. Where do the
       curves cross, and what slopes do they have on log–log axes?</li>
+  </ol>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Allen, M. P. &amp; Tildesley, D. J. (2017). <i>Computer Simulation of Liquids</i>, 2nd ed. Oxford University Press.
+      <a href="https://doi.org/10.1093/oso/9780198803195.001.0001">doi:10.1093/oso/9780198803195.001.0001</a>
+      <span class="why">Reduced units, cut-off and shifted potentials, cell and Verlet lists, virial pressure, g(r), MSD.</span></li>
+    <li id="ref-2">Frenkel, D. &amp; Smit, B. (2002). <i>Understanding Molecular Simulation: From Algorithms to Applications</i>, 2nd ed. Academic Press.
+      <a href="https://doi.org/10.1016/B978-0-12-267351-1.X5000-7">doi:10.1016/B978-0-12-267351-1.X5000-7</a>
+      <span class="why">Thermostats and ensembles, kinetic-energy fluctuations, diffusion from MSD and Green–Kubo.</span></li>
+    <li id="ref-3">Verlet, L. (1967). Computer "experiments" on classical fluids. I. Thermodynamical properties of Lennard-Jones molecules. <i>Phys. Rev.</i> 159, 98–103.
+      <a href="https://doi.org/10.1103/PhysRev.159.98">doi:10.1103/PhysRev.159.98</a>
+      <span class="why">The Verlet integrator and the neighbour ("Verlet") list.</span></li>
+    <li id="ref-4">Swope, W. C., Andersen, H. C., Berens, P. H. &amp; Wilson, K. R. (1982). A computer simulation method for the calculation of equilibrium constants for the formation of physical clusters of molecules: application to small water clusters. <i>J. Chem. Phys.</i> 76, 637–649.
+      <a href="https://doi.org/10.1063/1.442716">doi:10.1063/1.442716</a>
+      <span class="why">The velocity form of Verlet used in <code>verlet_step</code>.</span></li>
+    <li id="ref-5">Jones, J. E. [Lennard-Jones] (1924). On the determination of molecular fields. II. From the equation of state of a gas. <i>Proc. R. Soc. Lond. A</i> 106, 463–477.
+      <a href="https://doi.org/10.1098/rspa.1924.0082">doi:10.1098/rspa.1924.0082</a>
+      <span class="why">Origin of the inverse-power (Lennard-Jones) pair potential.</span></li>
+    <li id="ref-6">Berendsen, H. J. C., Postma, J. P. M., van Gunsteren, W. F., DiNola, A. &amp; Haak, J. R. (1984). Molecular dynamics with coupling to an external bath. <i>J. Chem. Phys.</i> 81, 3684–3690.
+      <a href="https://doi.org/10.1063/1.448118">doi:10.1063/1.448118</a>
+      <span class="why">The weak-coupling (Berendsen) thermostat.</span></li>
+    <li id="ref-7">Leimkuhler, B. &amp; Matthews, C. (2013). Rational construction of stochastic numerical methods for molecular sampling. <i>Appl. Math. Res. Express</i> 2013(1), 34–56.
+      <a href="https://doi.org/10.1093/amrx/abs010">doi:10.1093/amrx/abs010</a>
+      <span class="why">The BAOAB splitting of Langevin dynamics.</span></li>
+    <li id="ref-8">Alder, B. J. &amp; Wainwright, T. E. (1970). Decay of the velocity autocorrelation function. <i>Phys. Rev. A</i> 1, 18–21.
+      <a href="https://doi.org/10.1103/PhysRevA.1.18">doi:10.1103/PhysRevA.1.18</a>
+      <span class="why">The $t^{-d/2}$ long-time tail behind the 2D caveat on $D$.</span></li>
+    <li id="ref-9">Bussi, G., Donadio, D. &amp; Parrinello, M. (2007). Canonical sampling through velocity rescaling. <i>J. Chem. Phys.</i> 126, 014101.
+      <a href="https://doi.org/10.1063/1.2408420">doi:10.1063/1.2408420</a>
+      <span class="why">Stochastic velocity rescaling, exercise 2.</span></li>
   </ol>
 
   <div id="site-pager"></div>

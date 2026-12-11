@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Finite Volume Method — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -34,6 +35,7 @@
     <li><a href="#advection">Advection: upwind, Péclet, CFL</a></li>
     <li><a href="#beyond">Unstructured FVM &amp; Riemann solvers</a></li>
     <li><a href="#verify">Verify &amp; source code</a></li>
+    <li><a href="#references">References</a></li>
   </ol></div>
 
   <h2 id="idea">1. The idea: start from conservation, not from derivatives</h2>
@@ -144,20 +146,20 @@
     of $u$ to use <em>on the face</em>, $u_{i+\frac12}$.</p>
   <table>
     <tr><th>Scheme</th><th>Face value / update</th><th>Order</th><th>Behaviour</th></tr>
-    <tr><td><span style="color:#c4532f">■</span> Upwind</td><td>$u_{i+\frac12}=u_i$ (for $a>0$): $u_i^{n+1}=u_i^n-C(u_i^n-u_{i-1}^n)$</td><td>1</td><td>bounded, no wiggles; smears fronts (numerical diffusion $\tfrac{a h}{2}(1-C)$); stable for $C\le1$</td></tr>
+    <tr><td><span style="color:#c4532f">■</span> Upwind</td><td>$u_{i+\frac12}=u_i$ (for $a>0$): $u_i^{n+1}=u_i^n-C(u_i^n-u_{i-1}^n)$</td><td>1</td><td>bounded, no wiggles; smears fronts (numerical diffusion $\tfrac{a h}{2}(1-C)$ <a class="cite" href="#ref-1">[1]</a>); stable for $C\le1$</td></tr>
     <tr><td><span style="color:#7b4bc4">■</span> Central (FTCS)</td><td>$u_{i+\frac12}=\tfrac12(u_i+u_{i+1})$: $u_i^{n+1}=u_i^n-\tfrac C2(u_{i+1}^n-u_{i-1}^n)$</td><td>—</td><td>unstable for every $C>0$ with forward Euler ($|G|^2=1+C^2\sin^2kh$)</td></tr>
-    <tr><td><span style="color:#138a8a">■</span> Lax–Wendroff</td><td>FTCS $+\tfrac{C^2}{2}(u_{i+1}^n-2u_i^n+u_{i-1}^n)$</td><td>2</td><td>sharp, but over/undershoots near jumps; stable for $C\le1$</td></tr>
+    <tr><td><span style="color:#138a8a">■</span> Lax–Wendroff <a class="cite" href="#ref-4">[4]</a></td><td>FTCS $+\tfrac{C^2}{2}(u_{i+1}^n-2u_i^n+u_{i-1}^n)$</td><td>2</td><td>sharp, but over/undershoots near jumps; stable for $C\le1$</td></tr>
   </table>
   <p>Two dimensionless numbers govern everything:</p>
   <div class="grid grid-2">
-    <div class="card"><h3>CFL (Courant) number</h3>
+    <div class="card"><h3>CFL (Courant) number <a class="cite" href="#ref-3">[3]</a></h3>
       $$C=\frac{|a|\,\Delta t}{h}\le 1$$
       <p>In one explicit step information travels $|a|\Delta t$. If that exceeds one cell, the update uses data that
         cannot "see" where the signal came from — the domain of dependence is violated and the scheme blows up.</p></div>
     <div class="card"><h3>Cell Péclet number</h3>
       $$\mathrm{Pe}_h=\frac{|a|\,h}{D}$$
       <p>Advection vs diffusion across one cell. Central differencing of the advective flux gives a bounded
-        (non-oscillatory) steady solution only if $\mathrm{Pe}_h\le2$. Above that, use upwind (bounded but diffusive), or a
+        (non-oscillatory) steady solution only if $\mathrm{Pe}_h\le2$ <a class="cite" href="#ref-2">[2]</a>. Above that, use upwind (bounded but diffusive), or a
         high-resolution scheme, or refine the mesh.</p></div>
   </div>
 
@@ -187,7 +189,7 @@
       central/FTCS oscillates and blows up, Lax–Wendroff stays sharper but shows dispersive wiggles. The mass printed in
       each panel stays constant.</figcaption>
   </figure>
-  <div class="callout idea"><b>Godunov's theorem:</b> a <em>linear</em> scheme that never creates new extrema can be at
+  <div class="callout idea"><b>Godunov's theorem</b> <a class="cite" href="#ref-5">[5]</a>: a <em>linear</em> scheme that never creates new extrema can be at
     most first-order accurate. The way out is non-linear: <b>flux limiters</b> (TVD / MUSCL schemes) blend upwind near
     jumps with second order in smooth regions.</div>
 
@@ -198,7 +200,7 @@
         knows its owner and neighbour cell, its area vector $\mathbf S_f$ and the vector $\mathbf d$ joining the two centres.
         The diffusive flux $-k\nabla u\cdot\mathbf S_f\approx -k\,|\mathbf S_f|\,(u_N-u_P)/|\mathbf d|$ is exact only when
         $\mathbf d\parallel\mathbf S_f$; skewed meshes add a <b>non-orthogonal correction</b> using the cell gradient.
-        Incompressible flow solvers add pressure–velocity coupling (SIMPLE/PISO with Rhie–Chow interpolation).</p></div>
+        Incompressible flow solvers add pressure–velocity coupling (SIMPLE/PISO with Rhie–Chow interpolation <a class="cite" href="#ref-6">[6]</a>).</p></div>
     <div class="card"><h3>Godunov methods &amp; Riemann solvers</h3>
       <p>For non-linear conservation laws (Euler equations, shallow water) the face sees two different states,
         $u_L$ and $u_R$. Godunov's idea: solve this local <b>Riemann problem</b> (a jump between two constant states)
@@ -221,6 +223,25 @@ python -m solvers.run_all
 python -m tests.test_solvers</code></pre>
   <p>Side-by-side results with FDM and FEM: <a href="../projects/three-discretisations.html">Compare</a>.</p>
 
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">LeVeque, R. J. (2002). <i>Finite Volume Methods for Hyperbolic Problems</i>. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9780511791253">doi:10.1017/CBO9780511791253</a>
+      <span class="why">Upwind, Lax–Wendroff, modified equations and numerical diffusion, Godunov methods, limiters.</span></li>
+    <li id="ref-2">Versteeg, H. K. &amp; Malalasekera, W. (2007). <i>An Introduction to Computational Fluid Dynamics: The Finite Volume Method</i> (2nd ed.). Pearson Education.
+      <span class="why">Cell-centred diffusion with half-cell boundary faces, Péclet-number boundedness, SIMPLE/PISO.</span></li>
+    <li id="ref-3">Courant, R., Friedrichs, K. &amp; Lewy, H. (1928). Über die partiellen Differenzengleichungen der mathematischen Physik. <i>Mathematische Annalen</i> 100, 32–74.
+      <a href="https://doi.org/10.1007/BF01448839">doi:10.1007/BF01448839</a>
+      <span class="why">The CFL (domain-of-dependence) condition.</span></li>
+    <li id="ref-4">Lax, P. &amp; Wendroff, B. (1960). Systems of conservation laws. <i>Communications on Pure and Applied Mathematics</i> 13, 217–237.
+      <a href="https://doi.org/10.1002/cpa.3160130205">doi:10.1002/cpa.3160130205</a>
+      <span class="why">The Lax–Wendroff scheme and conservative (weak-solution) discretisation.</span></li>
+    <li id="ref-5">Godunov, S. K. (1959). A difference method for numerical calculation of discontinuous solutions of the equations of hydrodynamics. <i>Matematicheskii Sbornik</i> 47(89), 271–306 (in Russian).
+      <span class="why">Godunov's method (local Riemann problems) and the order barrier for monotone linear schemes.</span></li>
+    <li id="ref-6">Rhie, C. M. &amp; Chow, W. L. (1983). Numerical study of the turbulent flow past an airfoil with trailing edge separation. <i>AIAA Journal</i> 21, 1525–1532.
+      <a href="https://doi.org/10.2514/3.8284">doi:10.2514/3.8284</a>
+      <span class="why">Rhie–Chow interpolation for collocated pressure–velocity coupling.</span></li>
+  </ol>
   <div id="site-pager"></div>
 </main>
 <div id="site-footer"></div>

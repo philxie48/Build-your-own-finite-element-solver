@@ -188,6 +188,14 @@ figcaption { font-size: .88rem; color: var(--ink-soft); text-align: center; marg
 .callout.idea { border-color: #7b4bc4; background: #f3eefb; }
 .callout > :first-child { margin-top: 0; } .callout > :last-child { margin-bottom: 0; }
 
+/* References and further reading (one section per page) and in-text citation markers */
+.refs { font-size: .92em; padding-left: 2.2em; margin: .8em 0 1.4em; }
+.refs > li { margin: .45em 0; line-height: 1.45; scroll-margin-top: 120px; }
+.refs > li:target { background: #fff6d6; border-radius: 6px; }
+.refs .why { display: block; color: var(--ink-soft); font-size: .92em; }
+.refs a { word-break: break-word; }
+a.cite { font-size: .78em; vertical-align: super; line-height: 0; text-decoration: none; padding: 0 1px; }
+
 /* side-by-side comparison */
 .compare { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 @media (max-width: 800px) { .compare { grid-template-columns: 1fr; } .toc ol { columns: 1; } }

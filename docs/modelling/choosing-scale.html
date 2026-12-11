@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Choosing the scale — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -63,6 +64,7 @@
     <li><a href="#bracket">Worked conclusion for the bracket</a></li>
     <li><a href="#check">Check yourself</a></li>
     <li><a href="#next">What comes next</a></li>
+    <li><a href="#references">References and further reading</a></li>
   </ol></div>
 
   <!-- ===================================================================== -->
@@ -73,10 +75,10 @@
     compare orders of magnitude.</p>
   <table>
     <tr><th>Phenomenon</th><th>Length $\ell$</th><th>Time $\tau$</th><th>How we estimated it</th></tr>
-    <tr><td>Atomic vibrations</td><td>3 Å</td><td>0.1 ps</td><td>atom spacing; Debye frequency of Al ≈ $k_B\Theta_D/h \approx 9$ THz → period ≈ $10^{-13}$ s</td></tr>
-    <tr><td>Dislocation glide</td><td>0.1 µm</td><td>~10 ns</td><td>spacing $1/\sqrt{\rho_d}$ for a dislocation density $\rho_d\approx10^{14}$ m⁻²; glide at ~10 m/s</td></tr>
+    <tr><td>Atomic vibrations</td><td>3 Å</td><td>0.1 ps</td><td>atom spacing; Debye frequency of Al ≈ $k_B\Theta_D/h \approx 9$ THz ($\Theta_D\approx428$ K <a class="cite" href="#ref-8">[8]</a>) → period ≈ $10^{-13}$ s</td></tr>
+    <tr><td>Dislocation glide</td><td>0.1 µm</td><td>~10 ns</td><td>spacing $1/\sqrt{\rho_d}$ for a dislocation density $\rho_d\approx10^{14}$ m⁻² <a class="cite" href="#ref-9">[9]</a>; glide at ~10 m/s</td></tr>
     <tr><td>Grain-scale cyclic slip</td><td>50 µm</td><td>600 s</td><td>grain size; slip follows each load ramp</td></tr>
-    <tr><td>Crack initiation</td><td>50 µm</td><td>~10⁹ s</td><td>a crack about one grain long; <a href="parameters-and-data.html">Step 5</a> estimates a median of ~4×10⁴ cycles (≈ 4×10⁴ × 8 h ≈ 10⁹ s), with a wide 5–95 % band of 3×10³–10⁶ cycles</td></tr>
+    <tr><td>Crack initiation</td><td>50 µm</td><td>~5×10⁸ s</td><td>a crack about one grain long; <a href="parameters-and-data.html">Step 5</a> estimates a median of ~1.7×10⁴ cycles (≈ 1.7×10⁴ × 8 h ≈ 5×10⁸ s), with a wide 5–95 % band of 1.8×10³–4.4×10⁵ cycles</td></tr>
     <tr><td>Crack growth</td><td>1 mm</td><td>~10⁸ s</td><td>engineering crack size; years of service</td></tr>
     <tr><td>Stress gradient at the hole</td><td>4 mm</td><td>600 s</td><td>the concentration decays over about one hole radius; follows the load</td></tr>
     <tr><td>Heat through the thickness</td><td>5 mm</td><td>0.4 s</td><td>$t^2/a = (0.005)^2/6.2\times10^{-5}$</td></tr>
@@ -109,7 +111,8 @@
   <p>For each phenomenon compare its scale with the window edge it is closest to. The ratio
     $$\epsilon = \frac{\ell_{\text{phenomenon}}}{\ell_{\text{window}}}\quad\text{or}\quad \epsilon = \frac{\tau_{\text{phenomenon}}}{\tau_{\text{window}}}$$
     decides how it enters the model. A factor of 10 is the usual working threshold; homogenisation theory makes it precise
-    by expanding in powers of $\epsilon$ — the errors of averaging are of order $\epsilon$.</p>
+    by expanding in powers of $\epsilon$ — the errors of averaging are of order $\epsilon$ away from boundaries and
+    other places where the fields vary sharply <a class="cite" href="#ref-4">[4]</a>.</p>
   <div class="grid zone-grid">
     <div class="card"><span class="band" style="background:#2e9a4f"></span><h3 style="color:#2e9a4f">$\epsilon \ll 1$: average</h3>
       <p>Far smaller or faster. Replace it by its <b>average effect</b>: an effective material property (homogenisation) or
@@ -138,7 +141,7 @@
   <!-- ===================================================================== -->
   <h2 id="multiscale">4. Hierarchical vs concurrent multiscale</h2>
   <p>When the QoI depends on something below the window, the lower scale has to be modelled somewhere. There are two ways of
-    connecting the levels:</p>
+    connecting the levels <a class="cite" href="#ref-1">[1]</a><a class="cite" href="#ref-3">[3]</a>:</p>
   <div class="grid grid-2 ms-grid">
     <div class="card"><span class="band" style="background:#7b4bc4"></span><h3>Hierarchical (sequential)</h3>
       <svg viewBox="0 0 360 170" role="img" aria-label="Hierarchical multiscale: lower-level models run first and pass parameters up">
@@ -178,9 +181,9 @@
       <p>Both levels are simulated <b>at the same time</b>, each in its own region or at each point, exchanging data every step.
         Needed where separation fails ($\epsilon\sim1$, e.g. at a crack tip) or where no closed-form law captures the small-scale
         response. Expensive and delicate at the interface.</p>
-      <p class="meta">Examples: QM/MM (a quantum region inside a classical molecular model); quasicontinuum and
-        atomistic-to-continuum coupling at crack tips; FE² (an RVE solved at every integration point — it still assumes
-        separation, but computes the material response on the fly instead of from a formula).</p></div>
+      <p class="meta">Examples: QM/MM (a quantum region inside a classical molecular model) <a class="cite" href="#ref-5">[5]</a>; quasicontinuum
+        <a class="cite" href="#ref-6">[6]</a> and atomistic-to-continuum coupling at crack tips; FE² (an RVE solved at every integration point — it
+        still assumes separation, but computes the material response on the fly instead of from a formula) <a class="cite" href="#ref-7">[7]</a>.</p></div>
   </div>
 
   <!-- ===================================================================== -->
@@ -339,7 +342,8 @@
         not the separation assumption.</p></details>
     <details><summary>Your colleague proposes DFT for the bracket “to be accurate”. What is the order-of-magnitude objection?</summary>
       <p>The strap holds about 15 cm³ × $6\times10^{22}$ atoms/cm³ ≈ $10^{24}$ atoms; DFT handles ~$10^3$ atoms for picoseconds.
-        Apart from the cost, the QoI window (mm–m, seconds–years) is 10 decades away from DFT's reach.</p></details>
+        Apart from the cost, the QoI window (mm–m, seconds–years) lies about 6 decades in length and 11 or more decades in time
+        beyond DFT's reach (~nm, ~10 ps).</p></details>
   </div>
 
   <!-- ===================================================================== -->
@@ -347,6 +351,35 @@
   <p>We know the level: continuum thermo-mechanics, with a calibrated fatigue law. Now we must write down its equations —
     balance laws, kinematics and, above all, the constitutive laws: <a href="choosing-equations.html">Step 3: Choosing the
     equations →</a></p>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Tadmor, E. B. &amp; Miller, R. E. (2011). <i>Modeling Materials: Continuum, Atomistic and Multiscale Techniques</i>. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9781139003582">doi:10.1017/CBO9781139003582</a>
+      <span class="why">The levels (DFT, MD, continuum) and hierarchical vs concurrent multiscale methods.</span></li>
+    <li id="ref-2">Fish, J. (2013). <i>Practical Multiscaling</i>. Wiley.
+      <span class="why">Engineering view of homogenisation, FE² and multiscale strategies.</span></li>
+    <li id="ref-3">E, W. (2011). <i>Principles of Multiscale Modeling</i>. Cambridge University Press.
+      <span class="why">Mathematical framework: scale separation, sequential vs concurrent coupling.</span></li>
+    <li id="ref-4">Bensoussan, A., Lions, J.-L. &amp; Papanicolaou, G. (1978). <i>Asymptotic Analysis for Periodic Structures</i>. North-Holland (reprinted AMS Chelsea, 2011).
+      <span class="why">Homogenisation as an expansion in the scale ratio $\epsilon$.</span></li>
+    <li id="ref-5">Warshel, A. &amp; Levitt, M. (1976). Theoretical studies of enzymic reactions: dielectric, electrostatic and steric stabilization of the carbonium ion in the reaction of lysozyme. <i>J. Mol. Biol.</i> 103, 227–249.
+      <a href="https://doi.org/10.1016/0022-2836(76)90311-9">doi:10.1016/0022-2836(76)90311-9</a>
+      <span class="why">The first QM/MM model.</span></li>
+    <li id="ref-6">Tadmor, E. B., Ortiz, M. &amp; Phillips, R. (1996). Quasicontinuum analysis of defects in solids. <i>Philos. Mag. A</i> 73, 1529–1563.
+      <a href="https://doi.org/10.1080/01418619608243000">doi:10.1080/01418619608243000</a>
+      <span class="why">The quasicontinuum method (atomistic detail only where needed).</span></li>
+    <li id="ref-7">Feyel, F. &amp; Chaboche, J.-L. (2000). FE² multiscale approach for modelling the elastoviscoplastic behaviour of long fibre SiC/Ti composite materials. <i>Comput. Methods Appl. Mech. Engrg.</i> 183, 309–330.
+      <a href="https://doi.org/10.1016/S0045-7825(99)00224-8">doi:10.1016/S0045-7825(99)00224-8</a>
+      <span class="why">The FE² method: an RVE solved at every macroscopic integration point.</span></li>
+    <li id="ref-8">Kittel, C. (2005). <i>Introduction to Solid State Physics</i>, 8th ed. Wiley.
+      <span class="why">Debye temperature of aluminium (≈ 428 K) behind the atomic-vibration time scale.</span></li>
+    <li id="ref-9">Hull, D. &amp; Bacon, D. J. (2011). <i>Introduction to Dislocations</i>, 5th ed. Butterworth-Heinemann.
+      <span class="why">Dislocation densities and glide behind the dislocation length and time scales.</span></li>
+    <li id="ref-10">Suresh, S. (1998). <i>Fatigue of Materials</i>, 2nd ed. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9780511806575">doi:10.1017/CBO9780511806575</a>
+      <span class="why">Crack initiation in grains and the microstructure-sensitive short-crack regime.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>
@@ -405,7 +438,7 @@
       note: { below: "homogenised: isotropic E, ν, α and a cyclic stress–strain curve.",
         hier: "cracks nucleate in grains: a fatigue law calibrated on tests, or a crystal-plasticity sub-model at the hole.",
         border: "short cracks (≲ 10 grains ≈ 0.5 mm) feel individual grains — microstructure-sensitive growth." } },
-    { id: "init", name: "crack initiation", l: 5e-5, t: 1e9, lab: [-10, 4, "end"],
+    { id: "init", name: "crack initiation", l: 5e-5, t: 5e8, lab: [-10, 4, "end"],
       note: { hier: "cycles counted by a fatigue law (strain-life), calibrated on specimen tests.", none: "for this QoI it only supplies the starting crack size." } },
     { id: "growth", name: "crack growth", l: 1e-3, t: 1e8, lab: [8, 18, "start"],
       note: { resolve: "fracture mechanics at the crack: ΔK and a Paris law da/dN.", none: "not reached: the part is still uncracked for this QoI." } },
@@ -415,8 +448,8 @@
       text: "The temperature in the strap during a cycle. Window: ~1 mm geometric detail to the 0.2 m part; ~10 s to one day. Heat along the strap (40 s) and the warm-up (600 s) are inside → transient heat conduction. Heat through the thickness (0.4 s) is fast → uniform through the thickness." },
     stress: { name: "Stress range at the hole", win: [1e-3, 0.2, 10, 1e5], irr: ["init", "growth"], ctrl: [],
       text: "Peak stress and strain range at the edge of hole A per cycle. The hole radius (4 mm) is the smallest controlling length; grains are 80× smaller → homogenise. Elastic waves are ~10⁷× faster than the load → quasi-static. One continuum thermo-mechanical model." },
-    init: { name: "Cycles to crack initiation N<sub>i</sub>", win: [1e-3, 0.2, 10, 1e9], irr: ["growth"], ctrl: ["grain", "init"],
-      text: "Cracks nucleate at the grain scale, so grain-scale slip controls the QoI although it lies far below the window: a hierarchical link. In practice: continuum stress–strain at the hole plus a fatigue law calibrated on specimen tests; optionally a mesoscale crystal-plasticity model of the grains at the hot spot." },
+    init: { name: "Cycles to crack initiation N<sub>i</sub>", win: [1e-3, 0.2, 10, 6.3e8], irr: ["growth"], ctrl: ["grain", "init"],
+      text: "The window now runs to the required life (22 000 cycles × 8 h ≈ 6×10⁸ s ≈ 20 years); the median initiation time (~5×10⁸ s) lies just inside it. Cracks nucleate at the grain scale, so grain-scale slip controls the QoI although it lies far below the window: a hierarchical link. In practice: continuum stress–strain at the hole plus a fatigue law calibrated on specimen tests; optionally a mesoscale crystal-plasticity model of the grains at the hot spot." },
     growth: { name: "Crack growth rate da/dN", win: [1e-4, 0.2, 10, 1e9], irr: ["init"], ctrl: [],
       text: "Growth of a crack from ~0.5 mm to failure. The window must now reach the crack-tip region (~0.1 mm). Grains (50 µm) fall within a factor 10 of the window edge: weak separation — short cracks are microstructure-sensitive, long cracks follow continuum fracture mechanics." },
   };
@@ -447,7 +480,8 @@
   }
   function fmtR(r) {
     if (r >= 0.01 && r < 100) return r.toPrecision(2);
-    const e = Math.floor(lg(r)), m = r / Math.pow(10, e);
+    let e = Math.floor(lg(r)), m = r / Math.pow(10, e);
+    if (m >= 9.95) { e += 1; m = 1; }                            // avoid "10.0×10⁻³"
     return (Math.abs(m - 1) < 0.05 ? "" : m.toFixed(1) + "×") + "10" + sup(e);
   }
 

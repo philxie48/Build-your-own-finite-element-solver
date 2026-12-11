@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Coupling &amp; Multiscale Methods — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -46,6 +47,7 @@
     <li><a href="#homogenisation">Homogenisation &amp; bounds</a></li>
     <li><a href="#compare">Comparison table</a></li>
     <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References</a></li>
   </ol></div>
 
   <!-- ===================================================================== -->
@@ -72,7 +74,7 @@
       The spectral radius $\rho(S)$ is the <b>coupling strength</b>. $\rho\ll1$: a few sweeps suffice. $\rho\to1$:
       the iteration count blows up like $\ln(\text{tol})/\ln\rho$. $\rho>1$: it diverges.</li>
     <li><strong>Relaxation</strong> — under-relax the update, $u_2\leftarrow u_2+\omega(\tilde u_2-u_2)$, or let Aitken's
-      method choose $\omega$ from the last two residuals $r_k=\tilde u_2^{k}-u_2^{k}$:
+      method <a class="cite" href="#ref-2">[2]</a> choose $\omega$ from the last two residuals $r_k=\tilde u_2^{k}-u_2^{k}$:
       $$\omega_{k}=-\omega_{k-1}\,\frac{r_{k-1}\cdot(r_{k}-r_{k-1})}{\|r_{k}-r_{k-1}\|^2}.$$
       This rescues <em>oscillatory</em> divergence (negative eigenvalues of $S$, e.g. the added-mass effect in
       fluid–structure interaction), but a fixed $\omega\in(0,1]$ cannot rescue monotone divergence (eigenvalues above 1).</li>
@@ -261,17 +263,17 @@
     integration point).</p>
 
   <div class="grid grid-3">
-    <div class="card"><h3>QM/MM</h3>
+    <div class="card"><h3>QM/MM <a class="cite" href="#ref-3">[3]</a></h3>
       <p>A quantum region (tens to hundreds of atoms, DFT) embedded in a classical force field. Subtractive (ONIOM) energy:
         $$\begin{aligned}E&=E_{\text{MM}}(\text{all})\\&\quad+E_{\text{QM}}(\text{inner})-E_{\text{MM}}(\text{inner}).\end{aligned}$$
         Covalent bonds cut by the boundary are capped with link atoms; electrostatic embedding lets the MM charges polarise
         the QM density.</p></div>
-    <div class="card"><h3>Quasicontinuum (QC)</h3>
+    <div class="card"><h3>Quasicontinuum (QC) <a class="cite" href="#ref-4">[4]</a></h3>
       <p>Keep full atomic resolution near defects; elsewhere represent the lattice by a few <b>representative atoms</b>
         (repatoms) with positions interpolated by finite-element shape functions. Energy by <b>cluster summation</b>:
         $E\approx\sum_{\alpha}n_\alpha E_\alpha$, weights $n_\alpha$ = atoms represented by repatom $\alpha$; far field
         uses the Cauchy–Born rule $W(\mathbf F)=E_{\text{cell}}(\mathbf F\mathbf a_i)/\Omega_0$.</p></div>
-    <div class="card"><h3>FE² (nested)</h3>
+    <div class="card"><h3>FE² (nested) <a class="cite" href="#ref-6">[6]</a></h3>
       <p>At every macro Gauss point, pass the macro strain $\bar{\boldsymbol\varepsilon}$ to an RVE, solve the RVE boundary-value
         problem (periodic BCs), return the averaged stress $\bar{\boldsymbol\sigma}=\langle\boldsymbol\sigma\rangle$ and the
         consistent tangent $\bar{\mathbb C}=\partial\bar{\boldsymbol\sigma}/\partial\bar{\boldsymbol\varepsilon}$. The constitutive
@@ -289,7 +291,7 @@
     <li><strong>Exchange every step</strong> — positions/displacements one way, forces/stresses the other; for FE² a full
       nonlinear RVE solve per Gauss point per macro Newton iteration.</li>
     <li><strong>Pass the coupling patch test</strong> — under a uniform strain the coupled model must give zero
-      forces on every atom/node. Spurious forces at the interface are <b>ghost forces</b>.</li>
+      forces on every atom/node. Spurious forces at the interface are <b>ghost forces</b> <a class="cite" href="#ref-5">[5]</a>.</li>
     <li><strong>Control the cost</strong> — adaptivity, parallelism across Gauss points, or replace the fine model by a
       reduced-order model / <a href="machine-learning.html#operators">ML surrogate</a> trained on RVE runs.</li>
   </ol>
@@ -356,7 +358,7 @@
     <li><strong>Solve the cell problem</strong>
       $$\nabla\cdot\big(k(\mathbf x)\,(\bar{\mathbf G}+\nabla w)\big)=0\quad\text{in the RVE},\qquad w\ \text{periodic}.$$
       Pixel/voxel microstructures (from images or simulations) are typically solved with FFT-based schemes
-      (Moulinec–Suquet) or FEM; this page's widget uses a finite-volume solve with conjugate gradients.</li>
+      (Moulinec–Suquet <a class="cite" href="#ref-7">[7]</a>) or FEM; this page's widget uses a finite-volume solve with conjugate gradients.</li>
     <li><strong>Average</strong> — $\bar{\mathbf q}=\langle-k(\bar{\mathbf G}+\nabla w)\rangle=-\mathbf k_{\text{eff}}\bar{\mathbf G}$;
       one solve per direction of $\bar{\mathbf G}$ gives one column of $\mathbf k_{\text{eff}}$. The Hill–Mandel condition
       $\langle\mathbf q\cdot\nabla T\rangle=\bar{\mathbf q}\cdot\bar{\mathbf G}$ guarantees the energy is consistent across scales.
@@ -364,14 +366,14 @@
       $\bar{\boldsymbol\sigma}=\mathbb C_{\text{eff}}:\bar{\boldsymbol\varepsilon}$ (six load cases in 3-D).</li>
     <li><strong>Check against bounds</strong> — for phases with volume fractions $f_i$:
       $$\underbrace{\Big(\sum_i\frac{f_i}{k_i}\Big)^{-1}}_{\text{Reuss (series)}}\le k_{\text{eff}}\le\underbrace{\sum_i f_ik_i}_{\text{Voigt (parallel)}} .$$
-      For a statistically <em>isotropic</em> two-phase material in $d$ dimensions the tighter Hashin–Shtrikman bounds hold
+      For a statistically <em>isotropic</em> two-phase material in $d$ dimensions the tighter Hashin–Shtrikman bounds hold <a class="cite" href="#ref-8">[8]</a><a class="cite" href="#ref-10">[10]</a>
       ($k_1\lt k_2$):
       $$k_{\text{HS}}^{-}=k_1+\frac{f_2}{\dfrac1{k_2-k_1}+\dfrac{f_1}{d\,k_1}},\qquad
         k_{\text{HS}}^{+}=k_2+\frac{f_1}{\dfrac1{k_1-k_2}+\dfrac{f_2}{d\,k_2}} .$$
       $k^-_{\text{HS}}$ is attained by coated spheres of the good conductor inside the poor one, $k^+_{\text{HS}}$ by the reverse.
       Laminates are anisotropic: along the layers they hit Voigt exactly, across them Reuss exactly.</li>
   </ol>
-  <div class="eqbox">Elasticity: Voigt $\mathbb C_V=\langle\mathbb C\rangle$, Reuss $\mathbb C_R=\langle\mathbb C^{-1}\rangle^{-1}$; Hashin–Shtrikman (3-D, $K_1\lt K_2$, $G_1\lt G_2$):
+  <div class="eqbox">Elasticity: Voigt $\mathbb C_V=\langle\mathbb C\rangle$, Reuss $\mathbb C_R=\langle\mathbb C^{-1}\rangle^{-1}$; Hashin–Shtrikman (3-D, $K_1\lt K_2$, $G_1\lt G_2$) <a class="cite" href="#ref-9">[9]</a>:
     $$K^{-}_{\text{HS}}=K_1+\frac{f_2}{\dfrac1{K_2-K_1}+\dfrac{3f_1}{3K_1+4G_1}},\qquad
       G^{-}_{\text{HS}}=G_1+\frac{f_2}{\dfrac1{G_2-G_1}+\dfrac{6f_1(K_1+2G_1)}{5G_1(3K_1+4G_1)}} ,$$
     and the upper bounds with the indices swapped.</div>
@@ -459,6 +461,40 @@
         loading) so no simple law fits all load paths that occur in the part — and when you can afford it, or replace the RVE with
         a trained surrogate.</p></details>
   </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Tadmor, E. B. &amp; Miller, R. E. (2011). <i>Modeling Materials: Continuum, Atomistic and Multiscale Techniques</i>. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9781139003582">doi:10.1017/CBO9781139003582</a>
+      <span class="why">Textbook covering the whole chain: atomistics, Cauchy–Born, multiscale coupling and ghost forces.</span></li>
+    <li id="ref-2">Küttler, U. &amp; Wall, W. A. (2008). Fixed-point fluid–structure interaction solvers with dynamic relaxation. <i>Comput. Mech.</i> 43, 61–72.
+      <a href="https://doi.org/10.1007/s00466-008-0255-5">doi:10.1007/s00466-008-0255-5</a>
+      <span class="why">Aitken relaxation of staggered (partitioned) coupling.</span></li>
+    <li id="ref-3">Warshel, A. &amp; Levitt, M. (1976). Theoretical studies of enzymic reactions: dielectric, electrostatic and steric stabilization of the carbonium ion in the reaction of lysozyme. <i>J. Mol. Biol.</i> 103, 227–249.
+      <a href="https://doi.org/10.1016/0022-2836(76)90311-9">doi:10.1016/0022-2836(76)90311-9</a>
+      <span class="why">The original QM/MM scheme.</span></li>
+    <li id="ref-4">Tadmor, E. B., Ortiz, M. &amp; Phillips, R. (1996). Quasicontinuum analysis of defects in solids. <i>Philos. Mag. A</i> 73, 1529–1563.
+      <a href="https://doi.org/10.1080/01418619608243000">doi:10.1080/01418619608243000</a>
+      <span class="why">The quasicontinuum method.</span></li>
+    <li id="ref-5">Miller, R. E. &amp; Tadmor, E. B. (2002). The quasicontinuum method: overview, applications and current directions. <i>J. Comput.-Aided Mater. Des.</i> 9, 203–239.
+      <a href="https://doi.org/10.1023/A:1026098010127">doi:10.1023/A:1026098010127</a>
+      <span class="why">Cluster/site energies, repatoms and the ghost-force problem.</span></li>
+    <li id="ref-6">Feyel, F. (2003). A multilevel finite element method (FE²) to describe the response of highly non-linear structures using generalized continua. <i>Comput. Methods Appl. Mech. Eng.</i> 192, 3233–3244.
+      <a href="https://doi.org/10.1016/S0045-7825(03)00348-7">doi:10.1016/S0045-7825(03)00348-7</a>
+      <span class="why">The FE² nested scheme (see also Feyel &amp; Chaboche 2000).</span></li>
+    <li id="ref-7">Moulinec, H. &amp; Suquet, P. (1998). A numerical method for computing the overall response of nonlinear composites with complex microstructure. <i>Comput. Methods Appl. Mech. Eng.</i> 157, 69–94.
+      <a href="https://doi.org/10.1016/S0045-7825(97)00218-1">doi:10.1016/S0045-7825(97)00218-1</a>
+      <span class="why">The FFT-based solver for pixel/voxel RVEs.</span></li>
+    <li id="ref-8">Hashin, Z. &amp; Shtrikman, S. (1962). A variational approach to the theory of the effective magnetic permeability of multiphase materials. <i>J. Appl. Phys.</i> 33, 3125–3131.
+      <a href="https://doi.org/10.1063/1.1728579">doi:10.1063/1.1728579</a>
+      <span class="why">Hashin–Shtrikman bounds for conductivity-type (scalar) properties.</span></li>
+    <li id="ref-9">Hashin, Z. &amp; Shtrikman, S. (1963). A variational approach to the theory of the elastic behaviour of multiphase materials. <i>J. Mech. Phys. Solids</i> 11, 127–140.
+      <a href="https://doi.org/10.1016/0022-5096(63)90060-7">doi:10.1016/0022-5096(63)90060-7</a>
+      <span class="why">Hashin–Shtrikman bounds on the bulk and shear moduli.</span></li>
+    <li id="ref-10">Torquato, S. (2002). <i>Random Heterogeneous Materials: Microstructure and Macroscopic Properties</i>. Springer.
+      <a href="https://doi.org/10.1007/978-1-4757-6355-3">doi:10.1007/978-1-4757-6355-3</a>
+      <span class="why">Bounds in $d$ dimensions, laminates, coated-sphere assemblages, the checkerboard (Dykhne) result.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>

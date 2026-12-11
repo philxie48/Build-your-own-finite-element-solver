@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Electronic-structure methods — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -48,6 +49,7 @@
     <li><a href="#scf">SCF mixing</a></li>
     <li><a href="#compare">Comparison table</a></li>
     <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References</a></li>
   </ol></div>
 
   <div class="callout">New to DFT? Start at the <a href="../levels/electronic.html">electronic level page</a>: it derives the
@@ -73,7 +75,7 @@
     <li><strong>Pseudopotentials</strong>choose one per element, generated with the <em>same</em> XC functional you will use.</li>
     <li><strong>Cut-off</strong>converge $E_{\text{cut}}$: the quantity you need (energy difference, force, stress) should change by
       &lt; 1 meV/atom. Number of plane waves $N_{\text{PW}}\approx\Omega\,k_{\text{cut}}^3/(6\pi^2)$, $k_{\text{cut}}=\sqrt{2E_{\text{cut}}}$.</li>
-    <li><strong>k-points</strong>sample the Brillouin zone on a Monkhorst–Pack grid; converge its density (metals need far more
+    <li><strong>k-points</strong>sample the Brillouin zone on a Monkhorst–Pack grid <a class="cite" href="#ref-2">[2]</a>; converge its density (metals need far more
       points, plus smearing of the Fermi surface).</li>
     <li><strong>Apply H without building it</strong>$\hat T\psi$ is a multiplication in $\mathbf G$-space, $v\psi$ a multiplication in real
       space; FFTs switch between them in $O(N\log N)$. Iterative eigensolvers (Davidson, LOBPCG, RMM-DIIS) need only $H\psi$.</li>
@@ -140,17 +142,17 @@
     <li><strong>Integrals</strong>overlap, kinetic, nuclear attraction and (for HF/hybrids) electron-repulsion integrals; analytic for Gaussians via the Boys function, numerical grids for XC.</li>
     <li><strong>Solve</strong>$\mathbf H\mathbf C=\mathbf S\mathbf C\boldsymbol\varepsilon$ by orthogonalising ($\mathbf S^{-1/2}$ or Cholesky) and diagonalising, inside the SCF loop.</li>
     <li><strong>Converge the basis</strong>repeat with D, T, Q-zeta bases and extrapolate to the complete-basis-set (CBS) limit.</li>
-    <li><strong>Correct for BSSE</strong>for interaction energies use the Boys–Bernardi counterpoise correction (each fragment computed in the full dimer basis).</li>
+    <li><strong>Correct for BSSE</strong>for interaction energies use the Boys–Bernardi counterpoise correction <a class="cite" href="#ref-3">[3]</a> (each fragment computed in the full dimer basis).</li>
   </ol>
   <figure>
     <img src="../assets/img/methods/elec_gaussian_basis.png" alt="Hydrogen 1s orbital expanded in s-type Gaussians" style="width:100%">
     <figcaption>The hydrogen 1s orbital from variationally optimised s-Gaussians (computed with analytic integrals). One Gaussian
-      misses the energy by 76 mHa; three get within 3 mHa; six within 0.05 mHa. Gaussians can never reproduce the cusp at the
+      misses the energy by 76 mHa; three get within 3 mHa; six to about 0.05 mHa. Gaussians can never reproduce the cusp at the
       nucleus, but energies converge quickly because they are variational.</figcaption>
   </figure>
   <p><b>Basis-set superposition error (BSSE)</b>: in a dimer A···B, fragment A can “borrow” B's basis functions to improve its own
     description, artificially lowering the dimer energy and overbinding. <b>Linear scaling</b>: localised functions make $\mathbf H$ and
-    $\mathbf S$ sparse; with Kohn's “nearsightedness” the density matrix decays with distance (exponentially in insulators), so
+    $\mathbf S$ sparse; with Kohn's “nearsightedness” <a class="cite" href="#ref-10">[10]</a> the density matrix decays with distance (exponentially in insulators), so
     $O(N)$ methods (ONETEP, CONQUEST, SIESTA order-N, CP2K) can treat $10^4$–$10^6$ atoms.</p>
   <p class="usedat"><b>Used at:</b> <span class="tag elec">Electronic</span> (molecules, clusters, large and low-dimensional systems, embedding)</p>
   <div class="grid grid-2 sw">
@@ -215,7 +217,7 @@
   <h2 id="tightbinding">4. Tight-binding</h2>
   <p><b>The idea.</b> Keep the LCAO picture but go minimal: one (or a few) orbitals per atom, and instead of computing integrals,
     <em>parametrise</em> them — an on-site energy $\varepsilon_i$ for each orbital and a hopping integral $t_{ij}$ between neighbours
-    (fitted to DFT bands or experiments, often with Slater–Koster angular rules). The Hamiltonian is a small sparse matrix:</p>
+    (fitted to DFT bands or experiments, often with Slater–Koster angular rules <a class="cite" href="#ref-4">[4]</a>). The Hamiltonian is a small sparse matrix:</p>
   <div class="eqbox">$$\hat H=\sum_i\varepsilon_i\,|i\rangle\langle i|-\sum_{\langle ij\rangle}t_{ij}\big(|i\rangle\langle j|+|j\rangle\langle i|\big).$$</div>
   <ol class="steps">
     <li><strong>Choose orbitals and neighbours</strong>e.g. one $p_z$ orbital per carbon in graphene, $sp^3$ for silicon, $spd$ for transition metals.</li>
@@ -231,8 +233,8 @@
   <div class="widget" id="tb">
     <p class="widget-title">Tight-binding band structures: chain, dimerised chain, graphene</p>
     <p class="widget-sub">Left: bands $E(k)$ along the path shown; right: density of states sampled over the whole Brillouin zone.
-      Dimerise the chain (alternating strong/weak bonds, the SSH / Peierls model) and a gap $2|t_1-t_2|$ opens at the zone boundary.
-      In graphene the two bands touch at K (Dirac cones); a sublattice on-site difference (as in hexagonal BN) opens a gap $2\Delta$.</p>
+      Dimerise the chain (alternating strong/weak bonds, the SSH / Peierls model <a class="cite" href="#ref-6">[6]</a>) and a gap $2|t_1-t_2|$ opens at the zone boundary.
+      In graphene the two bands touch at K (Dirac cones) <a class="cite" href="#ref-5">[5]</a>; a sublattice on-site difference (as in hexagonal BN) opens a gap $2\Delta$.</p>
     <div class="widget-row">
       <canvas id="tb-bands" class="light"></canvas>
       <canvas id="tb-dos" class="light"></canvas>
@@ -281,13 +283,13 @@
   <ol class="steps">
     <li><strong>Linear (simple) mixing</strong>$n_{k+1}=n_k+\alpha R_k$. Converges only if $\alpha\lt2/\epsilon_{\max}$, and then the
       well-screened modes crawl at rate $1-\alpha$: hopeless for big metallic cells.</li>
-    <li><strong>Kerker preconditioning</strong>mix in Fourier space with $\alpha\,\dfrac{q^2}{q^2+q_0^2}$: long wavelengths (small $q$) are damped
+    <li><strong>Kerker preconditioning</strong> <a class="cite" href="#ref-8">[8]</a> mix in Fourier space with $\alpha\,\dfrac{q^2}{q^2+q_0^2}$: long wavelengths (small $q$) are damped
       exactly where $\epsilon(q)$ is large. Turns the condition number from $\propto L^2$ into $O(1)$ for simple metals.</li>
-    <li><strong>Pulay / DIIS (Anderson)</strong>keep the last $m$ pairs $(n_i,R_i)$; find coefficients $c_i$ with $\sum_ic_i=1$ that minimise
-      $\|\sum_ic_iR_i\|$; then $n_{k+1}=\sum_ic_i\big(n_i+\alpha\,P R_i\big)$. For a linear problem this is equivalent to GMRES — Krylov
+    <li><strong>Pulay / DIIS (Anderson)</strong> <a class="cite" href="#ref-7">[7]</a> keep the last $m$ pairs $(n_i,R_i)$; find coefficients $c_i$ with $\sum_ic_i=1$ that minimise
+      $\|\sum_ic_iR_i\|$; then $n_{k+1}=\sum_ic_i\big(n_i+\alpha\,P R_i\big)$. For a linear problem and with unlimited history this is essentially equivalent to GMRES — Krylov
       acceleration of the fixed-point map.</li>
     <li><strong>Broyden</strong>build up an approximate inverse Jacobian by rank-one updates from successive $(\Delta n,\Delta R)$; modified
-      Broyden (Johnson) is closely related to Pulay mixing.</li>
+      Broyden (Johnson) <a class="cite" href="#ref-9">[9]</a> is closely related to Pulay mixing.</li>
     <li><strong>Converge</strong>stop when $\|R\|$ (density) and the total-energy change are below tolerance; for metals use Fermi
       smearing so occupations do not flip between iterations.</li>
   </ol>
@@ -353,7 +355,7 @@
         change — empty space has no basis functions (but more k-point/periodic-image considerations remain).</p></details>
     <details><summary>In the SSH chain, what sets the gap, and where in k does it open?</summary>
       <p>The alternation of hoppings: gap $=2|t_1-t_2|$ (with $\Delta=0$), at the zone boundary $k=\pi/a$ of the doubled cell, where the
-        two bonds' contributions cancel least.</p></details>
+        two bonds' contributions cancel most: $|t_1+t_2e^{-ika}|$ is smallest there, equal to $|t_1-t_2|$.</p></details>
     <details><summary>Linear mixing converges at α = 0.05 for an 8-atom metallic cell. Will it for a 64-atom cell (2× longer each way)?</summary>
       <p>Probably not: the largest dielectric eigenvalue grows like $L^2$, so α must shrink ~4×, and the convergence rate of the
         well-screened modes slows accordingly. Use Kerker preconditioning and Pulay/Broyden mixing.</p></details>
@@ -361,6 +363,40 @@
       <p>Gaussians move with the atoms, so the basis itself depends on nuclear positions: the Hellmann–Feynman force must be
         corrected by Pulay terms involving derivatives of the basis functions. Plane waves are fixed in space.</p></details>
   </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Martin, R. M. (2020). <i>Electronic Structure: Basic Theory and Practical Methods</i>, 2nd ed. Cambridge University Press.
+      <a href="https://doi.org/10.1017/9781108555586">doi:10.1017/9781108555586</a>
+      <span class="why">Bloch's theorem, plane waves, pseudopotentials/PAW, localised bases, real-space methods, SCF.</span></li>
+    <li id="ref-2">Monkhorst, H. J. &amp; Pack, J. D. (1976). Special points for Brillouin-zone integrations. <i>Phys. Rev. B</i> 13, 5188–5192.
+      <a href="https://doi.org/10.1103/PhysRevB.13.5188">doi:10.1103/PhysRevB.13.5188</a>
+      <span class="why">The Monkhorst–Pack k-point grid.</span></li>
+    <li id="ref-3">Boys, S. F. &amp; Bernardi, F. (1970). The calculation of small molecular interactions by the differences of separate total energies. Some procedures with reduced errors. <i>Mol. Phys.</i> 19, 553–566.
+      <a href="https://doi.org/10.1080/00268977000101561">doi:10.1080/00268977000101561</a>
+      <span class="why">The counterpoise correction for basis-set superposition error.</span></li>
+    <li id="ref-4">Slater, J. C. &amp; Koster, G. F. (1954). Simplified LCAO method for the periodic potential problem. <i>Phys. Rev.</i> 94, 1498–1524.
+      <a href="https://doi.org/10.1103/PhysRev.94.1498">doi:10.1103/PhysRev.94.1498</a>
+      <span class="why">Parametrised (Slater–Koster) tight-binding.</span></li>
+    <li id="ref-5">Wallace, P. R. (1947). The band theory of graphite. <i>Phys. Rev.</i> 71, 622–634.
+      <a href="https://doi.org/10.1103/PhysRev.71.622">doi:10.1103/PhysRev.71.622</a>
+      <span class="why">The nearest-neighbour tight-binding bands of a graphite sheet (graphene) and its touching bands at K.</span></li>
+    <li id="ref-6">Su, W. P., Schrieffer, J. R. &amp; Heeger, A. J. (1979). Solitons in polyacetylene. <i>Phys. Rev. Lett.</i> 42, 1698–1701.
+      <a href="https://doi.org/10.1103/PhysRevLett.42.1698">doi:10.1103/PhysRevLett.42.1698</a>
+      <span class="why">The SSH dimerised-chain model.</span></li>
+    <li id="ref-7">Pulay, P. (1980). Convergence acceleration of iterative sequences. The case of SCF iteration. <i>Chem. Phys. Lett.</i> 73, 393–398.
+      <a href="https://doi.org/10.1016/0009-2614(80)80396-4">doi:10.1016/0009-2614(80)80396-4</a>
+      <span class="why">Pulay mixing / DIIS.</span></li>
+    <li id="ref-8">Kerker, G. P. (1981). Efficient iteration scheme for self-consistent pseudopotential calculations. <i>Phys. Rev. B</i> 23, 3082–3084.
+      <a href="https://doi.org/10.1103/PhysRevB.23.3082">doi:10.1103/PhysRevB.23.3082</a>
+      <span class="why">The Kerker preconditioner $q^2/(q^2+q_0^2)$ against charge sloshing.</span></li>
+    <li id="ref-9">Johnson, D. D. (1988). Modified Broyden's method for accelerating convergence in self-consistent calculations. <i>Phys. Rev. B</i> 38, 12807–12813.
+      <a href="https://doi.org/10.1103/PhysRevB.38.12807">doi:10.1103/PhysRevB.38.12807</a>
+      <span class="why">Modified Broyden mixing.</span></li>
+    <li id="ref-10">Kohn, W. (1996). Density functional and density matrix method scaling linearly with the number of atoms. <i>Phys. Rev. Lett.</i> 76, 3168–3171.
+      <a href="https://doi.org/10.1103/PhysRevLett.76.3168">doi:10.1103/PhysRevLett.76.3168</a>
+      <span class="why">“Nearsightedness” and the basis of linear-scaling methods.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>

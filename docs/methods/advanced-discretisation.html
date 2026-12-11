@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Spectral, DG, IGA &amp; BEM — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -46,6 +47,7 @@
     <li><a href="#iga">Isogeometric analysis</a></li>
     <li><a href="#bem">Boundary element method</a></li>
     <li><a href="#compare">Comparison &amp; check yourself</a></li>
+    <li><a href="#references">References</a></li>
   </ol></div>
 
   <p>All four are refinements of ideas from the <a href="fdm.html">finite difference</a>,
@@ -61,7 +63,7 @@
     for periodic problems, Chebyshev polynomials otherwise — and differentiates those exactly. In Fourier space a
     derivative is just a multiplication, $\partial_x \to \mathrm{i}k$, so the heavy lifting is two fast Fourier
     transforms (FFTs). For smooth solutions the error falls <b>exponentially</b> with the number of points, not like
-    a fixed power $h^p$.</p>
+    a fixed power $h^p$ <a class="cite" href="#ref-1">[1]</a>, <a class="cite" href="#ref-2">[2]</a>.</p>
   <div class="flow">
     <span class="node">samples $u_j$</span><span class="arrow">→ FFT →</span>
     <span class="node">coefficients $\hat u_k$</span><span class="arrow">→ × $\mathrm{i}k$ →</span>
@@ -83,7 +85,7 @@
     <li><strong>Treat nonlinear terms pseudo-spectrally</strong>
       Products such as $u\,\partial_x u$ or $f'(c)$ are cheap pointwise in physical space but a convolution in Fourier space.
       So: inverse FFT, multiply at the points, FFT back. This creates <b>aliasing</b> (below); remove it with the
-      <b>2/3 rule</b>: zero all modes with $|k|>N/3$ before multiplying.</li>
+      <b>2/3 rule</b> <a class="cite" href="#ref-3">[3]</a>: zero all modes with $|k|>N/3$ before multiplying.</li>
     <li><strong>Advance in time</strong>
       Stiff linear parts are diagonal, so treat them implicitly for free. The semi-implicit phase-field update is the
       classic example:
@@ -178,7 +180,8 @@
     exactly as in the <a href="fvm.html">finite volume method</a> — a <b>numerical flux</b> decides what crosses. DG is
     "FVM with high-order polynomials in each cell" or "FEM with FVM-style coupling". Because elements only talk
     through their faces, the mass matrix is block-diagonal and explicit time stepping is cheap; high polynomial order
-    gives very low numerical diffusion, which is what wave and advection problems need.</p>
+    gives very low numerical diffusion, which is what wave and advection problems need
+    <a class="cite" href="#ref-4">[4]</a>.</p>
 
   <h3>The main process (1-D advection $u_t+a\,u_x=0$)</h3>
   <ol class="steps">
@@ -196,7 +199,8 @@
       With Legendre polynomials $\int_{K_e}P_mP_n\,dx=\frac{h}{2m+1}\delta_{mn}$, so each coefficient has its own ODE:
       $$\frac{dc^e_m}{dt}=\frac{2m+1}{h}\Big(a\sum_nS_{mn}c^e_n-\hat f_{e+1/2}+(-1)^m\hat f_{e-1/2}\Big),\quad S_{mn}=\int_{-1}^{1}P'_mP_n\,d\xi .$$</li>
     <li><strong>Explicit time integration</strong>
-      Strong-stability-preserving Runge–Kutta (SSP-RK3) with $\Delta t\le \mathrm{CFL}\cdot h/\big(|a|(2p+1)\big)$:
+      Strong-stability-preserving Runge–Kutta (SSP-RK3) with $\Delta t\le \mathrm{CFL}\cdot h/\big(|a|(2p+1)\big)$
+      <a class="cite" href="#ref-5">[5]</a>:
       higher order costs a smaller step, but each element still updates independently.</li>
     <li><strong>Limit if there are shocks</strong>
       Near discontinuities high-order polynomials overshoot (see the square pulse below). Slope limiters (minmod),
@@ -245,8 +249,8 @@
     </ul></div>
   </div>
   <div class="callout warn"><b>Common pitfalls.</b>
-    (1) Using a central flux for pure advection: energy-conserving but unstable to spurious modes — use upwind or
-    Lax–Friedrichs. (2) Time step from the $p=0$ CFL limit: at $p=2$ the stable step is about five times smaller.
+    (1) Using a central flux for pure advection: energy-conserving but with no damping at all, so spurious
+    (odd–even) modes are never removed and accuracy drops by one order for odd $p$ — use upwind or Lax–Friedrichs. (2) Time step from the $p=0$ CFL limit: at $p=2$ the stable step is about five times smaller.
     (3) Under-integrating nonlinear fluxes (aliasing again!), which destabilises high-order runs; use over-integration
     or split forms. (4) Too small an interior-penalty parameter for diffusion: the scheme loses coercivity and blows up.</div>
   <p class="sw"><b>Typical software:</b> deal.II, MFEM, Nektar++, FLEXI, Trixi.jl, NGSolve, PyFR.</p>
@@ -258,7 +262,7 @@
   <div class="usedat">Used at: <span class="tag cont some">Continuum (some codes)</span></div>
   <p><b>The idea.</b> Designers describe shapes in CAD with splines — B-splines and their rational version, NURBS. A
     finite-element mesh then <em>approximates</em> that geometry with polygons, and the mesh generation is often the most
-    expensive human step of an analysis. Isogeometric analysis (Hughes, 2005) skips it: the spline basis that describes
+    expensive human step of an analysis. Isogeometric analysis (Hughes, Cottrell &amp; Bazilevs, 2005 <a class="cite" href="#ref-6">[6]</a>) skips it: the spline basis that describes
     the geometry is used directly as the finite-element basis for the unknown field. Geometry is exact at every
     refinement level, and the basis functions are smoother than Lagrange elements ($C^{p-1}$ instead of $C^0$), which
     helps for plates, shells, contact and phase-field fracture.</p>
@@ -272,7 +276,8 @@
     <li><strong>B-spline basis by the Cox–de Boor recursion</strong>
       $$N_{i,0}(\xi)=\begin{cases}1&\xi_i\le\xi<\xi_{i+1}\\0&\text{otherwise}\end{cases},\qquad
         N_{i,p}=\frac{\xi-\xi_i}{\xi_{i+p}-\xi_i}N_{i,p-1}+\frac{\xi_{i+p+1}-\xi}{\xi_{i+p+1}-\xi_{i+1}}N_{i+1,p-1}.$$
-      They are non-negative, sum to one, and each is non-zero on only $p+1$ knot spans.</li>
+      They are non-negative, sum to one, and each is non-zero on only $p+1$ knot spans
+      <a class="cite" href="#ref-8">[8]</a>.</li>
     <li><strong>NURBS for exact conics</strong>
       With weights $w_i$: $\;R_i(\xi)=\dfrac{N_{i,p}(\xi)\,w_i}{\sum_jN_{j,p}(\xi)\,w_j},\qquad \mathbf x(\xi)=\sum_iR_i(\xi)\,\mathbf P_i.$
       Circles, cylinders and spheres are represented exactly — impossible with polynomials.</li>
@@ -282,7 +287,8 @@
       (they are not, in general, point values of $u$).</li>
     <li><strong>Refine without touching the geometry</strong>
       <b>h</b>: insert knots; <b>p</b>: elevate the degree; <b>k-refinement</b>: elevate first, then insert knots, so the
-      new basis is both higher-order <em>and</em> $C^{p-1}$ smooth with far fewer unknowns than $C^0$ $p$-FEM.</li>
+      new basis is both higher-order <em>and</em> $C^{p-1}$ smooth with far fewer unknowns than $C^0$ $p$-FEM
+      <a class="cite" href="#ref-7">[7]</a>.</li>
   </ol>
 
   <div class="widget" id="iga-w">
@@ -353,7 +359,7 @@
     <li><strong>Boundary integral equation</strong>
       Green's second identity turns the PDE into an equation on $\Gamma=\partial\Omega$ only:
       $$c(\mathbf x)\,u(\mathbf x)=\int_\Gamma\Big[G(\mathbf x,\mathbf y)\,\frac{\partial u}{\partial n}(\mathbf y)-\frac{\partial G}{\partial n_y}(\mathbf x,\mathbf y)\,u(\mathbf y)\Big]d\Gamma_y,$$
-      with $c=\tfrac12$ on a smooth boundary. Simpler "indirect" form: write $u(\mathbf x)=\int_\Gamma G(\mathbf x,\mathbf y)\,\sigma(\mathbf y)\,d\Gamma_y$ with an unknown
+      with $c=\tfrac12$ on a smooth boundary <a class="cite" href="#ref-9">[9]</a>. Simpler "indirect" form: write $u(\mathbf x)=\int_\Gamma G(\mathbf x,\mathbf y)\,\sigma(\mathbf y)\,d\Gamma_y$ with an unknown
       surface density $\sigma$ (a single-layer potential).</li>
     <li><strong>Discretise the boundary</strong> into $N$ panels with, e.g., constant $\sigma_j$ on each.</li>
     <li><strong>Collocate</strong> the boundary condition at the panel midpoints $\mathbf x_i$:
@@ -361,7 +367,7 @@
       Every panel influences every other one, so $A$ is <b>dense</b>. The self-term has an integrable singularity
       ($\ln r$) and is integrated analytically.</li>
     <li><strong>Solve</strong> the dense system: LU costs $O(N^3)$, storage $O(N^2)$. Large problems use GMRES with the
-      <b>fast multipole method</b> or hierarchical ($\mathcal H$-) matrices: far-away groups of panels are lumped into
+      <b>fast multipole method</b> <a class="cite" href="#ref-10">[10]</a> or hierarchical ($\mathcal H$-) matrices: far-away groups of panels are lumped into
       multipole expansions, giving $O(N\log N)$ matrix–vector products.</li>
     <li><strong>Post-process anywhere</strong> by evaluating the integral at any point — no interior mesh needed.</li>
   </ol>
@@ -371,7 +377,8 @@
     <p class="widget-sub">Constant panels + midpoint collocation for $\nabla^2u=0$. <b>Interior</b>: boundary values of the
       harmonic function $u=e^{2.5y}\sin(2.5x+0.6)$ are imposed and the computed interior field is compared with it.
       <b>Exterior</b>: a conductor at potential $1$ in free space — the field fills the whole plane although only the
-      boundary was discretised.</p>
+      boundary was discretised. (In 2-D the potential of a net charge $Q$ grows like $-(Q/2\pi)\ln r$ far away, so it
+      does not tend to zero at infinity; the single-layer ansatz builds this in.)</p>
     <canvas id="bem-c"></canvas>
     <div class="controls">
       <label>Problem
@@ -445,6 +452,38 @@
       There is no closed-form Green's function for a nonlinear, history-dependent material; the plastic region would
       need its own domain integrals (and therefore a volume mesh), losing BEM's main advantage.</details>
   </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Trefethen, L. N. (2000). <i>Spectral Methods in MATLAB</i>. SIAM.
+      <a href="https://doi.org/10.1137/1.9780898719598">doi:10.1137/1.9780898719598</a>
+      <span class="why">Fourier and Chebyshev differentiation, spectral accuracy vs smoothness, short codes.</span></li>
+    <li id="ref-2">Boyd, J. P. (2001). <i>Chebyshev and Fourier Spectral Methods</i> (2nd ed.). Dover.
+      <span class="why">Coefficient decay and convergence rates, aliasing and dealiasing, time-step limits.</span></li>
+    <li id="ref-3">Orszag, S. A. (1971). On the elimination of aliasing in finite-difference schemes by filtering high-wavenumber components. <i>Journal of the Atmospheric Sciences</i> 28, 1074.
+      <a href="https://doi.org/10.1175/1520-0469(1971)028%3C1074:OTEOAI%3E2.0.CO;2">doi:10.1175/1520-0469(1971)028&lt;1074:OTEOAI&gt;2.0.CO;2</a>
+      <span class="why">The 2/3 dealiasing rule.</span></li>
+    <li id="ref-4">Hesthaven, J. S. &amp; Warburton, T. (2008). <i>Nodal Discontinuous Galerkin Methods: Algorithms, Analysis, and Applications</i>. Springer.
+      <a href="https://doi.org/10.1007/978-0-387-72067-8">doi:10.1007/978-0-387-72067-8</a>
+      <span class="why">DG formulation, numerical fluxes, time-step scaling with order.</span></li>
+    <li id="ref-5">Cockburn, B. &amp; Shu, C.-W. (2001). Runge–Kutta discontinuous Galerkin methods for convection-dominated problems. <i>Journal of Scientific Computing</i> 16, 173–261.
+      <a href="https://doi.org/10.1023/A:1012873910884">doi:10.1023/A:1012873910884</a>
+      <span class="why">RK-DG, the $\approx1/(2p+1)$ CFL limit, slope limiters.</span></li>
+    <li id="ref-6">Hughes, T. J. R., Cottrell, J. A. &amp; Bazilevs, Y. (2005). Isogeometric analysis: CAD, finite elements, NURBS, exact geometry and mesh refinement. <i>Computer Methods in Applied Mechanics and Engineering</i> 194, 4135–4195.
+      <a href="https://doi.org/10.1016/j.cma.2004.10.008">doi:10.1016/j.cma.2004.10.008</a>
+      <span class="why">The original IGA paper.</span></li>
+    <li id="ref-7">Cottrell, J. A., Hughes, T. J. R. &amp; Bazilevs, Y. (2009). <i>Isogeometric Analysis: Toward Integration of CAD and FEA</i>. Wiley.
+      <a href="https://doi.org/10.1002/9780470749081">doi:10.1002/9780470749081</a>
+      <span class="why">h-, p- and k-refinement, continuity, implementation.</span></li>
+    <li id="ref-8">Piegl, L. &amp; Tiller, W. (1997). <i>The NURBS Book</i> (2nd ed.). Springer.
+      <a href="https://doi.org/10.1007/978-3-642-59223-2">doi:10.1007/978-3-642-59223-2</a>
+      <span class="why">Knot vectors, Cox–de Boor recursion, NURBS conics (the 9-point circle).</span></li>
+    <li id="ref-9">Katsikadelis, J. T. (2016). <i>The Boundary Element Method for Engineers and Scientists: Theory and Applications</i> (2nd ed.). Academic Press.
+      <span class="why">Fundamental solutions, the boundary integral equation, constant-element collocation in 2-D.</span></li>
+    <li id="ref-10">Greengard, L. &amp; Rokhlin, V. (1987). A fast algorithm for particle simulations. <i>Journal of Computational Physics</i> 73, 325–348.
+      <a href="https://doi.org/10.1016/0021-9991(87)90140-9">doi:10.1016/0021-9991(87)90140-9</a>
+      <span class="why">The fast multipole method.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>
@@ -1077,7 +1116,7 @@ window.PK = (function () {
         if (!inside(x, y)) continue;
         e = Math.max(e, Math.abs(pot(x, y) - uex(x, y))); cnt++;
       }
-      txt += "max error at " + cnt + " interior test points = " + e.toExponential(2) + "   (double N and it drops by roughly 10×)";
+      txt += "max error at " + cnt + " interior test points = " + e.toExponential(2) + "   (double N and it drops by roughly 4×: second order)";
     }
     ro.textContent = txt;
   }

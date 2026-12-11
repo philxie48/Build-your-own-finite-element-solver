@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A phase-field microstructure solver — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -37,6 +38,7 @@
     <li><a href="#tests">Step 5: the checks</a></li>
     <li><a href="#run">Try it yourself</a></li>
     <li><a href="#exercises">Exercises</a></li>
+    <li><a href="#references">References</a></li>
   </ol></div>
 
   <h2 id="plan">1. What we build</h2>
@@ -70,7 +72,7 @@
 
   <h2 id="mu">3. Step 2: chemical potential and the Cahn–Hilliard equation</h2>
   <p>The chemical potential is the variational derivative of $F$. Composition is conserved, so it can only change by a
-    diffusive flux $-M\nabla\mu$:</p>
+    diffusive flux $-M\nabla\mu$ <a class="cite" href="#ref-1">[1]</a>:</p>
   <div class="eqbox">$$\mu = \frac{\delta F}{\delta c} = f'(c) - \kappa\nabla^2 c, \qquad
     \frac{\partial c}{\partial t} = \nabla\cdot\big(M\nabla\mu\big) = M\nabla^2\big(c^3 - c\big) - M\kappa\nabla^4 c .$$</div>
   <p>This is a fourth-order equation, and that order is what makes explicit time stepping expensive. Two exact properties carry over to a good
@@ -91,10 +93,17 @@
   <h2 id="stepping">5. Step 4: semi-implicit time stepping</h2>
   <p>Treat the stiff linear $k^4$ term implicitly and the non-linear term explicitly (IMEX, first-order backward/forward
     Euler). To keep the step <em>unconditionally energy stable</em>, add a stabilising term $S k^2(\hat c^{n+1}-\hat c^n)$: it is
-    $O(\Delta t)$ small, but it damps the explicit part. This is the <b>linearly stabilised scheme</b> (Shen &amp; Yang, 2010).
+    $O(\Delta t)$ small, but it damps the explicit part. This is the <b>linearly stabilised scheme</b> (Shen &amp; Yang, 2010)
+    <a class="cite" href="#ref-4">[4]</a>, a stabilised version of the semi-implicit Fourier-spectral method of Chen &amp; Shen
+    <a class="cite" href="#ref-3">[3]</a>.
     It is not convex splitting, which would need a non-linear solve each step. Solving for $\hat c^{n+1}$:</p>
   <div class="eqbox">$$\hat c^{\,n+1}_{\mathbf k} = \frac{\big(1+\Delta t\,M S k^2\big)\,\hat c^{\,n}_{\mathbf k} - \Delta t\,M k^2\,\widehat{f'(c^n)}_{\mathbf k}}
-    {1+\Delta t\,M\big(S k^2+\kappa k^4\big)}, \qquad S = 2 \;\ge\; \tfrac12\max|f''| .$$</div>
+    {1+\Delta t\,M\big(S k^2+\kappa k^4\big)}, \qquad S = 2 \;\ge\; \tfrac12\max f'' .$$</div>
+  <p>The energy proof needs $S\ge L/2$, where $L$ bounds $f''$ over every value $c$ takes. The quartic $f$ has no global bound,
+    so the theorem strictly applies to an $f$ truncated to quadratic growth outside $[-1,1]$ ($L=2$). With $S=2$ the condition holds
+    as long as $f''=3c^2-1\le4$, i.e. $|c|\le\sqrt{5/3}\approx1.29$. In the runs here $|c|$ never exceeds about 1.04, so the guarantee
+    is met in practice, but it is not proven a priori. Test 2 does show that the stabiliser matters: with $S=0$ or $S=0.5$ the same
+    runs blow up at $\Delta t=10$–100.</p>
 <pre><code>def step(self, c, dt):
     M, S, k2 = self.M, self.S, self.k2
     c_hat = np.fft.rfft2(c)
@@ -151,7 +160,9 @@
   <figure>
     <img src="../assets/img/projects/pf_coarsening.png" alt="Characteristic length versus time on log-log axes, and L cubed versus time on linear axes" style="width:100%">
     <figcaption>Characteristic length $L=2\pi/\langle k\rangle$ from the first moment of the structure factor. The log–log fit for
-      $10^3\le t\le10^4$ gives an exponent $n=0.26$, below the Lifshitz–Slyozov–Wagner value $1/3$. The right panel shows why:
+      $10^3\le t\le10^4$ gives an exponent $n=0.26$, below the Lifshitz–Slyozov–Wagner value $1/3$
+      <a class="cite" href="#ref-5">[5]</a><a class="cite" href="#ref-6">[6]</a>. Such a slow approach to $1/3$ from below, caused by
+      correction terms to the scaling law, is well known <a class="cite" href="#ref-8">[8]</a>. The right panel shows it here:
       $L^3$ grows linearly, $L^3 \approx L_0^3 + Kt$ with $L_0^3\approx 6900$, $K\approx7.3$, $R^2=0.992$. Because of the offset $L_0^3$, the
       local log–log slope $Kt/(3L^3)$ is still only 0.28 at $t=10^4$ and approaches $1/3$ slowly. Getting the asymptotic
       exponent needs larger grids and longer times.</figcaption>
@@ -159,7 +170,7 @@
   <figure>
     <img src="../assets/img/projects/pf_dispersion.png" alt="Measured versus analytical linear growth rate as a function of wavenumber" style="max-width:640px;width:100%">
     <figcaption>Linear stability check: start from noise of amplitude $10^{-6}$ and measure how fast each Fourier mode grows
-      in $0\le t\le5$. The spectral solver follows the analytical
+      in $0\le t\le5$. The spectral solver follows the analytical <a class="cite" href="#ref-2">[2]</a>
       $\omega(k)=-Mk^2\big(f''(\bar c)+\kappa k^2\big)$, with unstable band $0&lt;k&lt;1$ and fastest mode at $k=1/\sqrt2$. The explicit FD solver
       follows its own <em>modified</em> dispersion with $k^2\to 4\sin^2(k/2)$: with $h=1$ the band edge moves from $k=1$ to $1.05$.
       This is a spatial discretisation error that the spectral method does not have.</figcaption>
@@ -182,10 +193,12 @@
     <tr><td>6</td><td><b>Explicit FD stability limit</b> (extra): run to $t=200$ at 0.95× and 1.10× the predicted limit</td>
       <td class="num">0.95×: max|c| = 1.03<br>1.10×: blows up at t = 125</td><td class="num">stable / unstable</td><td class="pass">pass</td></tr>
   </table>
-  <div class="callout warn"><p><b>An honest tolerance.</b> Tests 1–4 compare with exact results and pass with large margins. Test 5 does
-    not: on a 128² grid with $t\le4000$ the <em>effective</em> exponent is 0.26–0.28, not $1/3$, for the reason shown in the
-    coarsening figure. The wide window 0.25–0.42 catches real bugs, such as $n\approx 1/2$ from losing mass conservation (that would be
-    Allen–Cahn) or $n\approx 1/4$ from a wrong mobility. It does not claim that $1/3$ has been measured to 3 digits.</p></div>
+  <div class="callout warn"><p><b>An honest tolerance.</b> Tests 1, 2 and 4 compare with exact results and pass with large margins;
+    test 3 uses 1.4 % of a 2 % budget, because the scheme is only first order in time. Test 5 is weaker still: on a 128² grid with
+    $t\le4000$ the <em>effective</em> exponent is 0.26–0.28, not $1/3$, for the reason shown in the coarsening figure. The window
+    0.25–0.42 catches gross bugs, such as $n\approx 1/2$ from losing mass conservation (that would be Allen–Cahn). It can
+    <em>not</em> tell $1/3$ from the $1/4$ of interface-diffusion coarsening (exercise 4): 0.25 lies inside the window, and the
+    measured 0.267 is close to it. It does not claim that $1/3$ has been measured.</p></div>
 
   <h2 id="run">9. Try it yourself</h2>
 <pre><code>pip install -r requirements.txt
@@ -221,6 +234,34 @@ print(hist["F"][-1], hist["mass"][-1], hist["L"][-1])   # free energy, mass, len
       (the formula gives $0.0018$).</li>
     <li><b>Go 3D.</b> Replace <code>rfft2</code> by <code>rfftn</code> and add $k_z$. On a $64^3$ grid, compare the bicontinuous
       structure and its coarsening exponent with 2D.</li>
+  </ol>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Cahn, J. W. &amp; Hilliard, J. E. (1958). Free energy of a nonuniform system. I. Interfacial free energy. <i>J. Chem. Phys.</i> 28, 258–267.
+      <a href="https://doi.org/10.1063/1.1744102">doi:10.1063/1.1744102</a>
+      <span class="why">The gradient free energy $f(c)+\tfrac\kappa2|\nabla c|^2$, the tanh interface and its energy.</span></li>
+    <li id="ref-2">Cahn, J. W. (1961). On spinodal decomposition. <i>Acta Metall.</i> 9, 795–801.
+      <a href="https://doi.org/10.1016/0001-6160(61)90182-1">doi:10.1016/0001-6160(61)90182-1</a>
+      <span class="why">The linear growth rate $\omega(k)$ and the unstable band checked in test 3.</span></li>
+    <li id="ref-3">Chen, L. Q. &amp; Shen, J. (1998). Applications of semi-implicit Fourier-spectral method to phase field equations. <i>Comput. Phys. Commun.</i> 108, 147–158.
+      <a href="https://doi.org/10.1016/S0010-4655(97)00115-X">doi:10.1016/S0010-4655(97)00115-X</a>
+      <span class="why">The semi-implicit Fourier-spectral scheme (stiff linear term implicit, nonlinearity explicit).</span></li>
+    <li id="ref-4">Shen, J. &amp; Yang, X. (2010). Numerical approximations of Allen–Cahn and Cahn–Hilliard equations. <i>Discrete Contin. Dyn. Syst. A</i> 28(4), 1669–1691.
+      <a href="https://doi.org/10.3934/dcds.2010.28.1669">doi:10.3934/dcds.2010.28.1669</a>
+      <span class="why">The linearly stabilised scheme and its energy-stability condition $S\ge L/2$.</span></li>
+    <li id="ref-5">Lifshitz, I. M. &amp; Slyozov, V. V. (1961). The kinetics of precipitation from supersaturated solid solutions. <i>J. Phys. Chem. Solids</i> 19, 35–50.
+      <a href="https://doi.org/10.1016/0022-3697(61)90054-3">doi:10.1016/0022-3697(61)90054-3</a>
+      <span class="why">The $t^{1/3}$ coarsening law.</span></li>
+    <li id="ref-6">Wagner, C. (1961). Theorie der Alterung von Niederschlägen durch Umlösen (Ostwald-Reifung). <i>Z. Elektrochem.</i> 65, 581–591.
+      <a href="https://doi.org/10.1002/bbpc.19610650704">doi:10.1002/bbpc.19610650704</a>
+      <span class="why">The "W" of LSW: Ostwald ripening limited by diffusion or by interface reaction.</span></li>
+    <li id="ref-7">Provatas, N. &amp; Elder, K. (2010). <i>Phase-Field Methods in Materials Science and Engineering</i>. Wiley-VCH.
+      <a href="https://doi.org/10.1002/9783527631520">doi:10.1002/9783527631520</a>
+      <span class="why">Textbook treatment of Cahn–Hilliard models and their numerics.</span></li>
+    <li id="ref-8">Huse, D. A. (1986). Corrections to late-stage behavior in spinodal decomposition: Lifshitz–Slyozov scaling and Monte Carlo simulations. <i>Phys. Rev. B</i> 34, 7845–7850.
+      <a href="https://doi.org/10.1103/PhysRevB.34.7845">doi:10.1103/PhysRevB.34.7845</a>
+      <span class="why">Why measured effective exponents approach $1/3$ slowly from below.</span></li>
   </ol>
 
   <div id="site-pager"></div>

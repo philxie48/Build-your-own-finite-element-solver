@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Simulation Encyclopedia — from electrons to engineering parts</title>
 <link rel="stylesheet" href="assets/css/site.css">
@@ -128,6 +129,17 @@
   <div class="callout warn"><p><b>Verification before production.</b> A simulation that runs and produces smooth pictures is not evidence that it
     is correct. Every solver on this site comes with a test against a known answer.</p></div>
 
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Phillips, R. (2001). <i>Crystals, Defects and Microstructures: Modeling Across Scales</i>. Cambridge University Press.
+      <span class="why">A textbook tour from electronic structure through atomistics and microstructure to continuum models.</span></li>
+    <li id="ref-2">Yip, S. (ed.) (2005). <i>Handbook of Materials Modeling</i>. Springer, Dordrecht.
+      <a href="https://doi.org/10.1007/978-1-4020-3286-8">doi:10.1007/978-1-4020-3286-8</a>
+      <span class="why">Reference articles on electronic-structure, atomistic, mesoscale and multiscale methods (2nd ed. with W. Andreoni, 2020).</span></li>
+    <li id="ref-3">Fish, J. (2013). <i>Practical Multiscaling</i>. Wiley.
+      <span class="why">Hierarchical and concurrent multiscale methods and homogenisation from an engineering viewpoint.</span></li>
+  </ol>
+
   <div id="site-pager"></div>
 </main>
 <div id="site-footer"></div>
@@ -161,12 +173,12 @@
   });
 
   const LEVELS = [
-    { id: "elec", name: "Electronic — DFT", x: [-11, -8.7], y: [-16, -12], color: "#7b4bc4", href: "levels/electronic.html",
+    { id: "elec", name: "Electronic — DFT", x: [-11, -8.5], y: [-16, -11], color: "#7b4bc4", href: "levels/electronic.html",
       eq: "Kohn–Sham equations (self-consistent eigenvalue problem)",
       unknowns: "electron density n(r), orbitals ψᵢ(r)",
       method: "plane-wave basis + SCF iteration (some codes: real-space FDM / FEM)",
-      size: "10–1000 atoms, picoseconds (with ab-initio MD)" },
-    { id: "atom", name: "Atomistic — MD", x: [-10, -6.7], y: [-15, -7.5], color: "#2f6db5", href: "levels/atomistic.html",
+      size: "10–1000 atoms (cells of a few nm), up to tens of picoseconds (with ab-initio MD)" },
+    { id: "atom", name: "Atomistic — MD", x: [-10, -6.7], y: [-15, -6], color: "#2f6db5", href: "levels/atomistic.html",
       eq: "Newton's equations m·a = −∇U(r₁…r_N)",
       unknowns: "positions and velocities of every atom",
       method: "velocity-Verlet time integration (no mesh)",
@@ -176,7 +188,7 @@
       unknowns: "lattice occupation states",
       method: "stochastic event selection with rates ∝ exp(−Eₐ/kT)",
       size: "reaches seconds by skipping vibrations" },
-    { id: "meso", name: "Mesoscale — phase-field", x: [-8, -3.5], y: [-9, 2], color: "#2e9a4f", href: "levels/mesoscale.html",
+    { id: "meso", name: "Mesoscale — phase-field", x: [-8, -3.5], y: [-9, 3.6], color: "#2e9a4f", href: "levels/mesoscale.html",
       eq: "Allen–Cahn / Cahn–Hilliard (gradient flows of free energy)",
       unknowns: "order parameters φ(r,t): phase, grain, damage",
       method: "FDM / spectral / FEM in space + time stepping",

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FDM vs FVM vs FEM — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -40,12 +41,13 @@
     <li><a href="#matrices">The matrices</a></li>
     <li><a href="#which">Which should I use?</a></li>
     <li><a href="#run">How to run the code</a></li>
+    <li><a href="#references">References</a></li>
   </ol></div>
 
   <h2 id="benchmark">1. The benchmark</h2>
   <div class="eqbox">$$-\nabla^2u=f\ \text{ on }\Omega=(0,1)^2,\qquad u=0\ \text{ on }\partial\Omega,\qquad
     f=2\pi^2\sin(\pi x)\sin(\pi y)\ \Rightarrow\ u_{\text{exact}}=\sin(\pi x)\sin(\pi y).$$</div>
-  <p>Because the exact solution is known, the error of each method can be measured exactly and plotted against the mesh
+  <p>This is a <em>manufactured solution</em> <a class="cite" href="#ref-6">[6]</a>. Because the exact solution is known, the error of each method can be measured exactly and plotted against the mesh
     size $h$. Each method is implemented from scratch in a few dozen lines of NumPy/SciPy:
     <a href="../methods/fdm.html">FDM</a> on a node grid, <a href="../methods/fvm.html">FVM</a> on square cells, <a href="../methods/fem.html">FEM</a> with
     linear triangles.</p>
@@ -115,7 +117,10 @@
   <h2 id="convergence">4. Convergence table (live data)</h2>
   <p>Read at page load from <code>assets/data/convergence.json</code>, written by <code>python -m solvers.run_all</code>.
     The small grey numbers are observed orders between consecutive meshes,
-    $p=\log(e_{k-1}/e_k)/\log(h_{k-1}/h_k)$.</p>
+    $p=\log(e_{k-1}/e_k)/\log(h_{k-1}/h_k)$. The FDM and FVM errors agree to round-off although the grids differ (nodes vs
+    cell centres): for this particular $u$, $\sin\pi x\sin\pi y$ sampled at the cell centres is an exact eigenvector of the FVM
+    matrix (the half-cell wall coefficient 2 acts like an antisymmetric ghost cell), with the same eigenvalue as the FDM
+    stencil, so both make the same relative error. Do not expect this for other solutions.</p>
   <div id="conv-wrap"><p class="meta">Loading convergence data…</p></div>
 
   <h2 id="matrices">5. The matrices</h2>
@@ -124,7 +129,7 @@
     <figcaption>Sparsity patterns. FDM and FVM: five diagonals (neighbours at $\pm1$ and $\pm n$). FEM: the pattern
       follows the mesh connectivity — entry $(i,j)$ is non-zero only if nodes $i$ and $j$ share an element. On the
       perturbed (irregular) mesh shown, the diagonal mesh edges add couplings: 7 non-zeros per row. On the regular mesh
-      FEM reproduces exactly the FDM 5-point pattern. Renumbering nodes (e.g. reverse Cuthill–McKee) changes the picture
+      FEM reproduces exactly the FDM 5-point pattern. Renumbering nodes (e.g. reverse Cuthill–McKee <a class="cite" href="#ref-7">[7]</a>) changes the picture
       but not the solution.</figcaption>
   </figure>
   <div id="mat-wrap"></div>
@@ -164,15 +169,37 @@
   <p>All three solvers, the figure generator and the tests are plain Python (NumPy, SciPy, Matplotlib):</p>
   <pre><code>pip install -r requirements.txt
 python -m solvers.run_all      # solves the benchmark on a sequence of meshes, writes figures + convergence.json
-python -m tests.test_solvers   # checks convergence orders, matrix symmetry and the exact-solution error</code></pre>
+python -m tests.test_solvers   # convergence orders, FEM patch test, FVM mass conservation, FDM explicit stability limit</code></pre>
   <table>
     <tr><th>File</th><th>What it contains</th></tr>
     <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/fdm.py"><code>solvers/fdm.py</code></a></td><td>5-point Laplacian on a node grid, sparse assembly, Dirichlet BCs</td></tr>
     <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/fvm.py"><code>solvers/fvm.py</code></a></td><td>cell-centred finite volumes with two-point fluxes and half-cell boundary faces</td></tr>
     <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/fem.py"><code>solvers/fem.py</code></a></td><td>linear triangles: mesh, Jacobian, $K_e$, assembly, Dirichlet elimination, error norms</td></tr>
     <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/run_all.py"><code>solvers/run_all.py</code></a></td><td>runs all three, makes the figures on these pages and <code>convergence.json</code></td></tr>
-    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/tests/test_solvers.py"><code>tests/test_solvers.py</code></a></td><td>verification tests (convergence order ≈ 2, symmetry, accuracy)</td></tr>
+    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/tests/test_solvers.py"><code>tests/test_solvers.py</code></a></td><td>verification tests (L² convergence order ≈ 2 for all three, FEM patch test on a distorted mesh, exact mass conservation of FVM advection, explicit heat equation stable at $r=0.24$ and unstable at $r=0.26$)</td></tr>
   </table>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">LeVeque, R. J. (2007). <i>Finite Difference Methods for Ordinary and Partial Differential Equations: Steady-State and Time-Dependent Problems</i>. SIAM.
+      <a href="https://doi.org/10.1137/1.9780898717839">doi:10.1137/1.9780898717839</a>
+      <span class="why">The 5-point Laplacian, its $O(h^2)$ truncation error and the explicit stability limit $r\le1/4$.</span></li>
+    <li id="ref-2">LeVeque, R. J. (2002). <i>Finite Volume Methods for Hyperbolic Problems</i>. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9780511791253">doi:10.1017/CBO9780511791253</a>
+      <span class="why">Flux form, conservation, upwind and Lax–Wendroff fluxes used in the advection demo.</span></li>
+    <li id="ref-3">Versteeg, H. K. &amp; Malalasekera, W. (2007). <i>An Introduction to Computational Fluid Dynamics: The Finite Volume Method</i>, 2nd ed. Pearson.
+      <span class="why">Cell-centred diffusion with two-point fluxes and half-cell boundary faces.</span></li>
+    <li id="ref-4">Hughes, T. J. R. (2000). <i>The Finite Element Method: Linear Static and Dynamic Finite Element Analysis</i>. Dover (reprint of Prentice-Hall, 1987).
+      <span class="why">Weak form, isoparametric mapping and $J^{-T}$, assembly, essential vs natural boundary conditions.</span></li>
+    <li id="ref-5">Strang, G. &amp; Fix, G. J. (1973). <i>An Analysis of the Finite Element Method</i>. Prentice-Hall (2nd ed. Wellesley-Cambridge Press, 2008).
+      <span class="why">The error theory behind "FEM has a rigorous error theory" and the $O(h^2)$ $L^2$ rate of linear elements.</span></li>
+    <li id="ref-6">Roache, P. J. (2002). Code verification by the method of manufactured solutions. <i>J. Fluids Eng.</i> 124(1), 4–10.
+      <a href="https://doi.org/10.1115/1.1436090">doi:10.1115/1.1436090</a>
+      <span class="why">The manufactured-solution benchmark and observed-order check used on this page.</span></li>
+    <li id="ref-7">Cuthill, E. &amp; McKee, J. (1969). Reducing the bandwidth of sparse symmetric matrices. <i>Proc. 24th ACM National Conference</i>, 157–172.
+      <a href="https://doi.org/10.1145/800195.805928">doi:10.1145/800195.805928</a>
+      <span class="why">The node renumbering mentioned under the sparsity patterns.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>

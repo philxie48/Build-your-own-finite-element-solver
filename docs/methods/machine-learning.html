@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Machine Learning in Simulation — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -46,6 +47,7 @@
     <li><a href="#when-not">When not to use ML &amp; data quality</a></li>
     <li><a href="#compare">Comparison table</a></li>
     <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References</a></li>
   </ol></div>
 
   <!-- ===================================================================== -->
@@ -98,12 +100,12 @@
       that cover what the simulation will visit: MD snapshots at several temperatures, strained cells, vacancies,
       surfaces, the liquid, short contacts. One consistent functional and set of convergence parameters for all of it.</li>
     <li><strong>Describe each atom's neighbourhood</strong> — invariant descriptors within a cutoff $r_c$, e.g. a
-      Behler–Parrinello radial symmetry function
+      Behler–Parrinello radial symmetry function <a class="cite" href="#ref-1">[1]</a>
       $$G_i^{\text{rad}}=\sum_{j\ne i}e^{-\eta(r_{ij}-r_s)^2}f_c(r_{ij}),\qquad f_c(r)=\tfrac12\big[\cos(\pi r/r_c)+1\big]\ (r\lt r_c),$$
-      plus angular terms; or SOAP (smooth overlap of atomic positions), ACE (atomic cluster expansion), or equivariant
-      message-passing networks (NequIP, MACE) that learn the representation.</li>
+      plus angular terms; or SOAP (smooth overlap of atomic positions) <a class="cite" href="#ref-3">[3]</a>, ACE (atomic cluster expansion), or equivariant
+      message-passing networks (NequIP <a class="cite" href="#ref-4">[4]</a>, MACE <a class="cite" href="#ref-5">[5]</a>) that learn the representation.</li>
     <li><strong>Choose the model</strong> — $E=\sum_i\varepsilon(\mathbf q_i)$ with $\varepsilon$ a neural network
-      (Behler–Parrinello NN, DeePMD), a kernel regression (GAP: $\varepsilon(\mathbf q)=\sum_s\alpha_sK(\mathbf q,\mathbf q_s)$),
+      (Behler–Parrinello NN, DeePMD), a kernel regression (GAP <a class="cite" href="#ref-2">[2]</a>: $\varepsilon(\mathbf q)=\sum_s\alpha_sK(\mathbf q,\mathbf q_s)$),
       a linear expansion (SNAP, MTP, linear ACE) or a graph network (MACE, NequIP, Allegro).</li>
     <li><strong>Train on energies and forces</strong>
       $$\mathcal L=\sum_{\text{configs}}\Big[w_E\Big(\frac{E-E^{\text{DFT}}}{N_{\text{at}}}\Big)^2+\frac{w_F}{3N_{\text{at}}}\sum_i\big|\mathbf F_i^{\text{DFT}}+\nabla_{\mathbf r_i}E\big|^2+w_\sigma\|\boldsymbol\sigma-\boldsymbol\sigma^{\text{DFT}}\|^2\Big].$$
@@ -158,7 +160,7 @@
   <p><b>The idea.</b> Represent the unknown field by a neural network $u_\theta(\mathbf x,t)$ and train it so that the PDE
     residual, the boundary conditions and any measurements are all small at a set of sample ("collocation") points. No
     mesh is needed; derivatives of the network come from automatic differentiation. The appeal is flexibility: the same
-    loss can include sparse, noisy data and unknown coefficients, which makes PINNs attractive for <em>inverse</em>
+    loss can include sparse, noisy data and unknown coefficients <a class="cite" href="#ref-6">[6]</a>, which makes PINNs attractive for <em>inverse</em>
     problems. For plain forward problems they are usually much slower and less accurate than FEM or FVM.</p>
 
   <ol class="steps">
@@ -212,7 +214,7 @@
       FEM/FVM for forward problems</li><li>No convergence order, no error estimate, no guaranteed conservation</li>
       <li>Training is a non-convex optimisation that can stall silently</li></ul></div>
   </div>
-  <div class="callout warn"><b>Known failure modes.</b> <b>Spectral bias</b>: networks fit low frequencies first; sharp
+  <div class="callout warn"><b>Known failure modes.</b> <b>Spectral bias</b> <a class="cite" href="#ref-7">[7]</a>: networks fit low frequencies first; sharp
     fronts, boundary layers and high wavenumbers train very slowly (try $k=4$). <b>Stiff and multiscale problems</b>
     (reaction–diffusion with fast kinetics, high Péclet advection, Allen–Cahn with thin interfaces) give ill-conditioned
     losses and trivial solutions. <b>Unbalanced loss terms</b>: the residual wins and boundary conditions are ignored (or
@@ -235,7 +237,7 @@
     operators</b> that learn maps between function spaces.</p>
 
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))">
-    <div class="card"><h3>Gaussian process (kriging)</h3>
+    <div class="card"><h3>Gaussian process (kriging) <a class="cite" href="#ref-10">[10]</a></h3>
       <p>Prior $f\sim\mathcal{GP}(m,k)$, e.g. $k(\mathbf x,\mathbf x')=\sigma_f^2\exp(-|\mathbf x-\mathbf x'|^2/2\ell^2)$. Given data
         $\mathbf y$ at $X$:
         $$\begin{aligned}\mu(\mathbf x)&=\mathbf k_*^T(K+\sigma_n^2I)^{-1}\mathbf y,\\ \sigma^2(\mathbf x)&=k(\mathbf x,\mathbf x)-\mathbf k_*^T(K+\sigma_n^2I)^{-1}\mathbf k_* .\end{aligned}$$
@@ -244,11 +246,11 @@
       <p>$f(\boldsymbol\xi)\approx\sum_{\alpha}c_\alpha\Psi_\alpha(\boldsymbol\xi)$ with polynomials orthogonal under the input
         distribution (Hermite for Gaussian, Legendre for uniform). Mean $=c_0$, variance $=\sum_{\alpha\ne0}c_\alpha^2\|\Psi_\alpha\|^2$,
         Sobol sensitivity indices for free.</p></div>
-    <div class="card"><h3>DeepONet</h3>
+    <div class="card"><h3>DeepONet <a class="cite" href="#ref-8">[8]</a></h3>
       <p>Operator $\mathcal G:a\mapsto u$ approximated as
         $\mathcal G(a)(\mathbf y)\approx\sum_{k=1}^{p}b_k\big(a(\mathbf x_1),\dots,a(\mathbf x_m)\big)\,t_k(\mathbf y)$:
         a <em>branch</em> net encodes the input function at sensor points, a <em>trunk</em> net encodes the query location.</p></div>
-    <div class="card"><h3>Fourier neural operator (FNO)</h3>
+    <div class="card"><h3>Fourier neural operator (FNO) <a class="cite" href="#ref-9">[9]</a></h3>
       <p>Layers $v_{l+1}=\sigma\big(Wv_l+\mathcal F^{-1}(R_\phi\cdot\mathcal F v_l)\big)$: a learned filter on the lowest Fourier modes
         plus a pointwise linear map. Global receptive field, roughly resolution-independent; strong on periodic, smooth
         problems (turbulence statistics, weather, Darcy flow).</p></div>
@@ -357,7 +359,9 @@
   <ol class="steps">
     <li><strong>Learned initial guesses</strong> — a surrogate $\hat u(\mu)$ trained on previous solutions gives Newton a
       start inside its quadratic convergence basin: $\mathbf u^{(0)}=\hat u(\mu)$, then
-      $J(\mathbf u^{(k)})\Delta\mathbf u=-\mathbf R(\mathbf u^{(k)})$. Iterations saved ∝ log of the initial error reduction.</li>
+      $J(\mathbf u^{(k)})\Delta\mathbf u=-\mathbf R(\mathbf u^{(k)})$. Inside the quadratic basin the iterations saved grow only
+      like the <em>log of the log</em> of the initial-error reduction; the large savings come from skipping a slow globalised phase
+      (line search, load stepping) that a cold start would need.</li>
     <li><strong>Learned preconditioners</strong> — a network predicts a sparse approximate inverse, incomplete-factor values
       or AMG parameters (strength threshold, smoother weights, prolongation). Keep it symmetric positive definite for CG, or use
       flexible GMRES if the preconditioner is nonlinear.</li>
@@ -462,8 +466,41 @@
         are needed (or whether a fallback is triggered). It can, however, change <em>which</em> solution is found if several exist.</p></details>
   </div>
 
-  <div id="site-pager"></div>
-</main>
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Behler, J. &amp; Parrinello, M. (2007). Generalized neural-network representation of high-dimensional potential-energy surfaces. <i>Phys. Rev. Lett.</i> 98, 146401.
+      <a href="https://doi.org/10.1103/PhysRevLett.98.146401">doi:10.1103/PhysRevLett.98.146401</a>
+      <span class="why">Atomic-energy decomposition, symmetry functions and the first high-dimensional NN potential.</span></li>
+    <li id="ref-2">Bartók, A. P., Payne, M. C., Kondor, R. &amp; Csányi, G. (2010). Gaussian approximation potentials: the accuracy of quantum mechanics, without the electrons. <i>Phys. Rev. Lett.</i> 104, 136403.
+      <a href="https://doi.org/10.1103/PhysRevLett.104.136403">doi:10.1103/PhysRevLett.104.136403</a>
+      <span class="why">GAP: kernel (Gaussian-process) regression of atomic energies.</span></li>
+    <li id="ref-3">Bartók, A. P., Kondor, R. &amp; Csányi, G. (2013). On representing chemical environments. <i>Phys. Rev. B</i> 87, 184115.
+      <a href="https://doi.org/10.1103/PhysRevB.87.184115">doi:10.1103/PhysRevB.87.184115</a>
+      <span class="why">The SOAP descriptor.</span></li>
+    <li id="ref-4">Batzner, S. et al. (2022). E(3)-equivariant graph neural networks for data-efficient and accurate interatomic potentials. <i>Nat. Commun.</i> 13, 2453.
+      <a href="https://doi.org/10.1038/s41467-022-29939-5">doi:10.1038/s41467-022-29939-5</a>
+      <span class="why">NequIP.</span></li>
+    <li id="ref-5">Batatia, I., Kovács, D. P., Simm, G. N. C., Ortner, C. &amp; Csányi, G. (2022). MACE: higher order equivariant message passing neural networks for fast and accurate force fields. <i>Advances in Neural Information Processing Systems</i> 35 (NeurIPS 2022).
+      <a href="https://arxiv.org/abs/2206.07697">arXiv:2206.07697</a>
+      <span class="why">MACE.</span></li>
+    <li id="ref-6">Raissi, M., Perdikaris, P. &amp; Karniadakis, G. E. (2019). Physics-informed neural networks: a deep learning framework for solving forward and inverse problems involving nonlinear partial differential equations. <i>J. Comput. Phys.</i> 378, 686–707.
+      <a href="https://doi.org/10.1016/j.jcp.2018.10.045">doi:10.1016/j.jcp.2018.10.045</a>
+      <span class="why">The PINN formulation and composite loss.</span></li>
+    <li id="ref-7">Rahaman, N. et al. (2019). On the spectral bias of neural networks. <i>Proc. 36th Int. Conf. Machine Learning</i>, PMLR 97, 5301–5310.
+      <a href="https://proceedings.mlr.press/v97/rahaman19a.html">proceedings.mlr.press/v97/rahaman19a</a>
+      <span class="why">Spectral bias: networks learn low frequencies first.</span></li>
+    <li id="ref-8">Lu, L., Jin, P., Pang, G., Zhang, Z. &amp; Karniadakis, G. E. (2021). Learning nonlinear operators via DeepONet based on the universal approximation theorem of operators. <i>Nat. Mach. Intell.</i> 3, 218–229.
+      <a href="https://doi.org/10.1038/s42256-021-00302-5">doi:10.1038/s42256-021-00302-5</a>
+      <span class="why">DeepONet (branch and trunk networks).</span></li>
+    <li id="ref-9">Li, Z., Kovachki, N., Azizzadenesheli, K., Liu, B., Bhattacharya, K., Stuart, A. &amp; Anandkumar, A. (2021). Fourier neural operator for parametric partial differential equations. <i>ICLR 2021</i>.
+      <a href="https://arxiv.org/abs/2010.08895">arXiv:2010.08895</a>
+      <span class="why">The Fourier neural operator.</span></li>
+    <li id="ref-10">Rasmussen, C. E. &amp; Williams, C. K. I. (2006). <i>Gaussian Processes for Machine Learning</i>. MIT Press.
+      <a href="https://gaussianprocess.org/gpml/">gaussianprocess.org/gpml</a>
+      <span class="why">GP regression formulas (posterior mean and variance) and marginal-likelihood hyperparameter fitting used in the widgets.</span></li>
+  </ol>
+
+  <div id="site-pager"></div></main>
 <div id="site-footer"></div>
 
 <script src="../assets/js/site.js"></script>

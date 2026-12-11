@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Simplifying systematically — Simulation Encyclopedia</title>
 <link rel="stylesheet" href="../assets/css/site.css">
@@ -74,6 +75,7 @@
     <li><a href="#reductions">Standard reductions and their conditions</a></li>
     <li><a href="#bracket">The bracket after simplification</a></li>
     <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References and further reading</a></li>
   </ol></div>
 
   <!-- ===================================================================== -->
@@ -96,10 +98,12 @@
   <h2 id="buckingham">2. Buckingham Π: a worked example</h2>
   <p><b>The Π theorem.</b> If a physical relation involves $n$ variables whose units are built from $r$ independent base
     dimensions (more precisely: the dimension matrix has rank $r$), it can be rewritten as a relation between
-    $n - r$ dimensionless groups $\Pi_1,\dots,\Pi_{n-r}$. You do not need to know the relation to know its form.</p>
+    $n - r$ dimensionless groups $\Pi_1,\dots,\Pi_{n-r}$ <a class="cite" href="#ref-1">[1]</a><a class="cite" href="#ref-2">[2]</a>. You do not need to know the relation to know its form.</p>
   <p><b>Example.</b> How long, $t_{1/2}$, does it take the middle of the strap to reach half of its final temperature rise
     after the component end is suddenly heated? It can only depend on the strap length $L$, the conductivity $k$, the
-    volumetric heat capacity $\rho c$ and the convection coefficient $h$. Write each in base units (kg, m, s, K):</p>
+    volumetric heat capacity $\rho c$ and the convection coefficient $h$. (For brevity we leave out the thickness $d$. Since
+    the faces lose heat, $d$ really belongs on the list and adds a third group $d/L$. In the 1D equation of Section 3,
+    Bi and $d/L$ appear only in the combination $(mL)^2 = 2\,(hL/k)(L/d)$.) Write each in base units (kg, m, s, K):</p>
   <table class="dimtab">
     <tr><th>variable</th><th>units</th><th>kg</th><th>m</th><th>s</th><th>K</th></tr>
     <tr><td>$t_{1/2}$</td><td>s</td><td>0</td><td>0</td><td>1</td><td>0</td></tr>
@@ -120,8 +124,8 @@
       $\frac{\text{W/(m}^2\text{K)}\cdot\text{m}}{\text{W/(m K)}} = 1$.</li>
     <li><strong>Write the result</strong>$\dfrac{a\,t_{1/2}}{L^2} = F\!\left(\dfrac{hL}{k}\right)$, i.e.
       $t_{1/2} = \dfrac{L^2}{a}\,F(\mathrm{Bi})$. Without solving anything we know that the half-time scales with $L^2$:
-      a strap twice as long takes four times as long to warm up, and changing $k$ and $\rho c$ by the same factor changes
-      nothing but the time scale through $a$.</li>
+      at fixed Bi, a strap twice as long takes four times as long to warm up; and changing $\rho c$ alone (at fixed $k$)
+      leaves Bi unchanged and only rescales time through $a$.</li>
   </ol>
   <div class="callout warn"><p><b>What Π cannot tell you.</b> The function $F$ — that needs a solution or an experiment. And
     if you forget a relevant variable (say the cross-section shape for a fin), the analysis is silently wrong. Dimensional
@@ -145,7 +149,9 @@
       term is a modest correction: the strap follows the component <em>quasi-steadily</em>, lagging by about
       $L^2/(\pi^2 a)\approx 16$ s, the slowest time constant of a bar held at both ends.</li>
     <li>$(mL)^2$ multiplies the <b>convection loss</b>. With $h = 10$ W/(m²K): $mL = 0.1\sqrt{2\cdot10/(150\cdot0.005)} = 0.52$,
-      the 12 % effect estimated in Step 1. Keep it — it is a cheap term.</li>
+      the 12 % effect estimated in Step 1. (That figure, $1 - 1/\cosh mL$, is for a fin with an insulated far end. With
+      the frame end held at $T_\infty$, as here, the same $mL$ lowers the mid-strap temperature by about 3 % compared with
+      the linear profile.) Keep it — it is a cheap term.</li>
   </ul>
   <p>The third group, the <b>Biot number</b> across the thickness, $\mathrm{Bi} = hd/k = 10\times0.005/150 \approx 3.3\times10^{-4}$,
     never appeared — because we already assumed the temperature is uniform through the thickness when we wrote a 1D
@@ -165,7 +171,7 @@
     \boldsymbol\sigma^* = \mathbf C^*(\nu):(\boldsymbol\varepsilon^* - \theta\,\mathbf I),\qquad
     \frac{1}{\mathrm{Fo}}\Big(\dot\theta + \delta\,\mathrm{tr}\,\dot{\boldsymbol\sigma}^*\Big) = \nabla^{*2}\theta,$$
   <p>with $t_\text{wave} = L/\sqrt{E/\rho}$ the time an elastic wave needs to cross the part and
-    $\delta = E\alpha^2T_0/(\rho c)$ the <b>thermoelastic coupling number</b> ($T_0$ in kelvin; the exact 3D factor depends on
+    $\delta = E\alpha^2T_0/(\rho c)$ the <b>thermoelastic coupling number</b> <a class="cite" href="#ref-4">[4]</a> ($T_0$ in kelvin; the exact 3D factor depends on
     $\nu$ but not the order of magnitude). Read the coefficients:</p>
   <ul>
     <li>$(t_\text{wave}/t_w)^2 = (20\ \mu\text{s}/600\ \text{s})^2 \approx 10^{-15}$ in front of inertia: drop it —
@@ -210,13 +216,13 @@
   </table>
   <p><b>Air side, in numbers.</b> Natural convection is governed by the Rayleigh number
     $\mathrm{Ra} = g\beta\Delta T L^3/(\nu a_\text{air}) = 9.81\times(1/343)\times100\times0.1^3/(1.8\times10^{-5}\times2.5\times10^{-5})\approx 6\times10^6$
-    — laminar (below ~$10^9$). The classic correlation $\mathrm{Nu} = 0.59\,\mathrm{Ra}^{1/4}\approx 30$ gives
+    — laminar (below ~$10^9$). The classic vertical-plate correlation $\mathrm{Nu} = 0.59\,\mathrm{Ra}^{1/4}\approx 30$ <a class="cite" href="#ref-3">[3]</a> gives
     $h = \mathrm{Nu}\,k_\text{air}/L \approx 30\times0.028/0.1\approx 8$ W/(m²K): the “$h \approx 10$” we have been using. A
     whole fluid-dynamics problem has been reduced to one number in a boundary condition.</p>
   <div class="callout"><p><b>Thresholds are conventions.</b> “$\ll 1$” in practice means: the term's effect on the QoI is below
     your accuracy target. A common rule is 0.1 for “negligible” and 10 for “dominant”, with a grey zone in between where
     you keep the term (if it is cheap) or run the model both ways. For lumped thermal models the textbook criterion is
-    $\mathrm{Bi} &lt; 0.1$ (temperature uniform to about 5 %).</p></div>
+    $\mathrm{Bi} &lt; 0.1$ (temperature uniform to about 5 %) <a class="cite" href="#ref-3">[3]</a>.</p></div>
 
   <!-- ===================================================================== -->
   <h2 id="drop">6. Live: which terms can I drop?</h2>
@@ -236,8 +242,8 @@
     <div class="td-tabwrap"><table class="td-tab" id="td-tab"></table></div>
     <div class="td-sum" id="td-sum"></div>
   </div>
-  <p>Things to try: in the bracket, raise $h$ to $10^4$ W/(m²K) (water spray) and watch the fin term and then the Biot
-    number change verdict; shorten the warm-up to 10 s for a thermal shock; set the load time to 50 µs (a hammer blow) to make
+  <p>Things to try: in the bracket, raise $h$ to $10^4$ W/(m²K) (water spray) and watch the fin effect grow towards 100 %
+    and the Biot number change verdict (above $h\approx 3000$); shorten the warm-up to 10 s for a thermal shock; set the load time to 50 µs (a hammer blow) to make
     inertia matter. In the quench preset notice that <b>mechanics stays quasi-static</b> even in a violent thermal process —
     thermal time scales are seconds, wave time scales are microseconds.</p>
 
@@ -350,13 +356,19 @@
   <p>The strap is in <b>compression</b> when hot, so there is one more check before going 2D: a 2D in-plane model cannot
     buckle out of plane. Euler buckling of a strap clamped at both ends: radius of gyration $r = d/\sqrt{12} = 1.44$ mm,
     effective length $0.5L = 50$ mm, so $\sigma_\text{cr} = \pi^2E/(0.5L/r)^2 = \pi^2\times70\,000/34.6^2\approx 580$ MPa — well
-    above the nominal 160 MPa. No buckling, 2D is safe.</p>
+    above the nominal 160 MPa. Two caveats. First, 580 MPa is above the yield strength, so this short strut would fail
+    inelastically before it reached the elastic Euler load: the Johnson parabola <a class="cite" href="#ref-5">[5]</a> gives
+    $\sigma_y - \sigma_y^2(0.5L/r)^2/(4\pi^2E)\approx 240$ MPa, which is still above 160 MPa. Second, the result depends on
+    the ends really being clamped against out-of-plane rotation. If the single bolt lets the hot end rotate
+    (pinned–pinned, effective length $L$), $\sigma_\text{cr}$ falls by a factor of 4, to about 145 MPa, which is <em>below</em>
+    160 MPa. With clamped ends there is no buckling and 2D is safe, but the rotational stiffness of the bolted joint
+    must be checked.</p>
 
   <h3>Symmetry</h3>
   <p>If the geometry, the material, the loads <em>and</em> the boundary conditions are all mirror-symmetric, so is the
     solution, and you can model half (or a quarter, or one sector) with symmetry conditions: zero normal displacement and
     zero shear traction on the cut; zero heat flux for temperature. The bracket is symmetric about its long centre line:
-    model the upper half. Symmetry is broken by anything one-sided: a single <b>crack</b> (it starts at the top <em>or</em>
+    model one half. Symmetry is broken by anything one-sided: a single <b>crack</b> (it starts at the top <em>or</em>
     bottom of the hole first), a bolt that bears on one side of the clearance, a buckling or vibration mode that is
     antisymmetric. A symmetric model silently forbids all of these.</p>
 
@@ -365,8 +377,8 @@
     instead of finite strain (strains 0.2 %, Step 3), constant $E$ instead of $E(T)$ (a few % over 100 K), radiation
     $\varepsilon\sigma_\text{SB}(T^4 - T_\infty^4)\approx 4\varepsilon\sigma_\text{SB}T_m^3\,(T - T_\infty)$ (Step 1). The
     condition is always the same: the relative change of the linearised quantity over the range of the solution is below
-    your accuracy target. Linearisation is <em>not</em> allowed for plasticity at the hole: 480 MPa elastic vs 275 MPa yield
-    is not a small departure.</p>
+    your accuracy target. Linearisation is <em>not</em> allowed for plasticity at the hole: an elastic peak of ≈ 425 MPa
+    ($K_t\approx 3.3$, $f\approx 0.8$, Step 5) against a 275 MPa yield is not a small departure.</p>
 
   <h3>Lumped models</h3>
   <p>When a field is nearly uniform, replace it by one number. Bi &lt; 0.1 lets the whole thickness share one temperature
@@ -384,11 +396,11 @@
     <tr><td>Convection from the faces</td><td>$mL \approx 0.52$ (12 %)</td><td>keep, as a sink term / Robin condition</td></tr>
     <tr><td>Advection, fluid flow</td><td>Pe = 0; air laminar (Ra ≈ $6\times10^6$)</td><td>no flow simulation: $h\approx 8$–10 W/(m²K) from a correlation</td></tr>
     <tr><td>Inertia $\rho\ddot{\mathbf u}$</td><td>$(t_\text{wave}/t_w)^2\approx10^{-15}$</td><td>drop → quasi-static</td></tr>
-    <tr><td>Out-of-plane stress</td><td>$d/W = 0.17$; $\sigma_\text{cr}\approx 580$ MPa</td><td>2D plane stress (one 3D check of the hole)</td></tr>
+    <tr><td>Out-of-plane stress</td><td>$d/W = 0.17$; $\sigma_\text{cr}\approx 580$ MPa (clamped ends)</td><td>2D plane stress (one 3D check of the hole; check the end rotation stiffness)</td></tr>
     <tr><td>Mirror symmetry about the centre line</td><td>geometry and loads symmetric</td><td>half model — until a crack is modelled</td></tr>
     <tr><td>Thermoelastic heating</td><td>$\delta\approx 0.005$</td><td>drop → one-way coupling (Step 6)</td></tr>
     <tr><td>Creep / relaxation at 120 °C</td><td>De ~ $10^3$ per cycle, ≲ 1 over the life</td><td>rate-independent plasticity; check later</td></tr>
-    <tr><td>Plasticity at the hole</td><td>elastic peak / yield ≈ 480/275</td><td>keep — not linearisable</td></tr>
+    <tr><td>Plasticity at the hole</td><td>elastic peak / yield ≈ 425/275</td><td>keep — not linearisable</td></tr>
   </table>
   <p>A 3D, dynamic, two-way coupled problem has become a 2D, quasi-static, one-way coupled half model — with every
     simplification backed by a number that the validation step can later test.</p>
@@ -422,6 +434,25 @@
   <p>The equations are now as simple as the numbers allow. What remains open are the <b>inputs</b>: where exactly is the
     bracket held, how hot does the bolt end really get, and how uncertain are $E$, $\alpha$, $K_t$ and the fatigue constants?
     <a href="parameters-and-data.html">Step 5: Boundary conditions, parameters and data →</a></p>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Buckingham, E. (1914). On physically similar systems; illustrations of the use of dimensional equations.
+      <i>Physical Review</i> 4, 345–376. <a href="https://doi.org/10.1103/PhysRev.4.345">doi:10.1103/PhysRev.4.345</a>
+      <span class="why">The original statement of the Π theorem used in Section 2.</span></li>
+    <li id="ref-2">Barenblatt, G. I. (1996). <i>Scaling, Self-similarity, and Intermediate Asymptotics</i>. Cambridge University
+      Press. <a href="https://doi.org/10.1017/CBO9781107050242">doi:10.1017/CBO9781107050242</a>
+      <span class="why">Dimensional analysis and similarity in depth, including when naive scaling fails.</span></li>
+    <li id="ref-3">Bergman, T. L., Lavine, A. S., Incropera, F. P. &amp; DeWitt, D. P. (2011). <i>Fundamentals of Heat and Mass
+      Transfer</i>, 7th ed. Wiley.
+      <span class="why">Biot and Fourier numbers, the Bi &lt; 0.1 lumped criterion, fins, and natural-convection correlations.</span></li>
+    <li id="ref-4">Biot, M. A. (1956). Thermoelasticity and irreversible thermodynamics. <i>Journal of Applied Physics</i> 27,
+      240–253. <a href="https://doi.org/10.1063/1.1722351">doi:10.1063/1.1722351</a>
+      <span class="why">Coupled thermoelasticity and the thermoelastic heating term that is scaled in Section 4.</span></li>
+    <li id="ref-5">Timoshenko, S. P. &amp; Gere, J. M. (1961). <i>Theory of Elastic Stability</i>, 2nd ed. McGraw-Hill (Dover
+      reprint 2009).
+      <span class="why">Euler buckling, effective lengths for different end conditions, and inelastic buckling.</span></li>
+  </ol>
 
   <div id="site-pager"></div>
 </main>
@@ -504,7 +535,7 @@
     const rows = [];
     // 1. storage term along the length
     let v1;
-    if (FoL > 10) v1 = ["drop", "drop (quasi-steady)", `error ≈ 1/Fo ≈ ${(100 / FoL).toFixed(1)} % — the part follows its boundary temperatures`];
+    if (FoL > 10) v1 = ["drop", "drop (quasi-steady)", `lag error ≈ 1/(4 Fo) ≈ ${(25 / FoL).toFixed(1)} % for a ramped end (Section 7) — the part follows its boundary temperatures`];
     else if (FoL > 1) v1 = ["mid", "borderline — keep", `lag of order (L/2)²/a = ${fmt(Math.pow(s.L / 2, 2) / a)} s vs t_w = ${fmt(s.tp)} s; cheap to keep`];
     else v1 = ["keep", "keep (transient)", "the heat cannot spread during the process: strong lag, gradients along the part"];
     rows.push(["Heat storage ρc ∂T/∂t (along the length)", `Fo = ${fmt(FoL)}`, v1, "drop if Fo > 10, keep if Fo < 1"]);
@@ -519,7 +550,7 @@
     let v3;
     if (finEff < 0.02) v3 = ["drop", "drop", `faces lose only ${(100 * finEff).toFixed(1)} % of the temperature rise along the part`];
     else if (finEff < 0.05) v3 = ["mid", "borderline", `${(100 * finEff).toFixed(1)} % effect — keep it, it is a cheap boundary term`];
-    else v3 = ["keep", "keep", `the temperature rise at the far end is ${(100 * finEff).toFixed(0)} % lower because of face convection`];
+    else v3 = ["keep", "keep", `the temperature rise at an insulated far end is ${(100 * finEff).toFixed(0)} % lower because of face convection`];
     rows.push(["Convection from the faces, (mL)²θ", `mL = ${fmt(mL)}`, v3, "effect 1 − 1/cosh(mL): drop < 2 %, keep > 5 %"]);
     // 4. advection
     let v4;
@@ -627,7 +658,7 @@
     snaps.forEach((s, i) => { ctx.fillStyle = cols[i]; ctx.fillRect(R - 120, T + 28 + 16 * i, 12, 3); ctx.fillStyle = "#4b5468"; ctx.fillText(`t/t_w = ${s.f}`, R - 102, T + 33 + 16 * i); });
     const mid = th[NX / 2], midQ = qs(0.5, ramp(t));
     read.innerHTML = `Fo = ${Fo.toFixed(Fo < 1 ? 2 : 1)}, mL = ${mL.toFixed(2)}<br>max |θ − θ_qs| so far: <b>${(100 * maxDev).toFixed(1)} % of ΔT</b><br>mid-strap now: θ = ${mid.toFixed(3)} (quasi-steady ${midQ.toFixed(3)})<br>` +
-      `For the aluminium bracket (L = 0.1 m), one unit of t* = L²/a = 162 s.`;
+      `For the aluminium bracket (L = 0.1 m), the diffusion time L²/a = 162 s; the warm-up t_w = Fo · L²/a.`;
   }
   function frame() {
     if (!running || !visible) { raf = 0; return; }
