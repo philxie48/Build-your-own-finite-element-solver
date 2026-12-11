@@ -219,6 +219,8 @@ a.cite { font-size: .78em; vertical-align: super; line-height: 0; text-decoratio
 
 footer.site-footer { border-top: 1px solid var(--line); color: var(--ink-faint); font-size: .85rem; }
 footer.site-footer .inner { max-width: var(--maxw); margin: 0 auto; padding: 18px 20px 30px; }
+footer.site-footer .contact-line { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0 0 10px; font-size: .95rem; color: var(--ink-soft); }
+footer.site-footer .contact-line > a { font-weight: 700; }
 
 /* keep wide content inside its own scroll box instead of widening the page */
 .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0 6px; }

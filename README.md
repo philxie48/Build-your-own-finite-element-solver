@@ -28,6 +28,7 @@ docs/                 the website (static HTML/CSS/JS, no build step)
   methods/            catalogue (index.html) and the method pages
   projects/           project list and the 5 project pages
   map.html            levels x methods and physics x methods grids
+  contact.html        contact page (linked from the footer of every page)
   assets/             css, js (site.js, catalogue.js, physics-catalogue.js), figures, data
   content/            markdown rendered by the site
 solvers/              the project solvers (see solvers/README.md)

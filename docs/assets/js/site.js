@@ -92,6 +92,9 @@
   const foot = document.getElementById("site-footer");
   if (foot) {
     foot.outerHTML = `<footer class="site-footer"><div class="inner">
+      <p class="contact-line"><a href="${root}contact.html"${current === "contact" ? ' aria-current="page"' : ""}>Contact</a>
+        <span>Researcher: DuoDuo</span>
+        <span>Assistant's email: <a href="mailto:bxiework65@gmail.com">bxiework65@gmail.com</a></span></p>
       Simulation Encyclopedia — from electrons to engineering parts. Interactive demos run in your browser;
       the reference solvers are in the <code>solvers/</code> folder of the repository.
     </div></footer>`;
