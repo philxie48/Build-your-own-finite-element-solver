@@ -129,6 +129,39 @@
     if (document.readyState !== "loading") window.SiteMath.render(document.body);
   }
 
+  // ---- start gate for live simulations (see Site.whenVisible) ----
+  const gates = [];
+  function gateFor(host) {
+    let g = gates.find(x => x.host === host);
+    if (g) return g;
+    g = { host, subs: [], armed: false, veil: null };
+    gates.push(g);
+    if (getComputedStyle(host).position === "static") host.style.position = "relative";
+    const veil = document.createElement("div");
+    veil.className = "sim-gate";
+    const label = host.dataset.gateLabel || "Start simulation";
+    g.resumeLabel = label.replace(/^Start/, "Resume");
+    veil.innerHTML = '<button type="button" class="sim-gate-btn">▶ <span></span></button>' +
+      '<span class="sim-gate-note">runs live in your browser · one demo at a time</span>';
+    veil.querySelector("span").textContent = label;
+    veil.addEventListener("click", () => arm(g));
+    host.appendChild(veil);
+    g.veil = veil;
+    return g;
+  }
+  function arm(g) {
+    gates.forEach(o => {                      // pause every other running simulation
+      if (o === g || !o.armed) return;
+      o.armed = false;
+      o.subs.forEach(s => { if (s.onHide) s.onHide(); });
+      o.veil.querySelector("span").textContent = o.resumeLabel;
+      o.veil.style.display = "";
+    });
+    g.armed = true;
+    g.veil.style.display = "none";
+    g.subs.forEach(s => { if (s.visible) s.onShow(); });
+  }
+
   // ---- helpers shared by widgets ----
   window.Site = {
     /** Size a canvas for crisp drawing on HiDPI screens; returns the 2D context in CSS pixels. */
@@ -147,9 +180,28 @@
       const upd = () => { if (output) output.textContent = f(+input.value); if (onChange) onChange(+input.value); };
       input.addEventListener("input", upd); upd();
     },
-    /** Pause an animation loop when its element is off-screen. */
+    /** Run an animation loop only after the reader starts it, and only while it is on screen.
+     *  Every live simulation is "gated": it shows its first frame under a Start button and
+     *  computes nothing until the button is pressed. Starting one simulation pauses any other
+     *  running one (it gets a Resume button), so at most one simulation runs at a time. */
     whenVisible(el, onShow, onHide) {
-      const io = new IntersectionObserver(es => es.forEach(e => (e.isIntersecting ? onShow() : onHide && onHide())));
+      const host = (el.closest && el.closest(".widget")) || el;
+      const g = gateFor(host);
+      const sub = { onShow, onHide, visible: false, previewed: false };
+      g.subs.push(sub);
+      const io = new IntersectionObserver(es => es.forEach(e => {
+        sub.visible = e.isIntersecting;
+        if (!g.armed) {
+          // first time on screen: run a few frames so the reader sees the starting state, then stop
+          if (e.isIntersecting && !sub.previewed) {
+            sub.previewed = true;
+            onShow();
+            setTimeout(() => { if (!g.armed && onHide) onHide(); }, 120);
+          }
+          return;
+        }
+        if (e.isIntersecting) onShow(); else if (onHide) onHide();
+      }));
       io.observe(el);
     },
     /** Map a value in [0,1] to an RGB colour on a perceptual-ish ramp (dark blue → teal → yellow). */

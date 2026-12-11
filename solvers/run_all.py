@@ -44,8 +44,8 @@ def out(name):
     return os.path.join(IMG, name)
 
 
-def save(fig, name):
-    fig.savefig(out(name), dpi=DPI, bbox_inches="tight")
+def save(fig, name, dpi=DPI):
+    fig.savefig(out(name), dpi=dpi, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -167,87 +167,82 @@ def fig_sparsity(N=6):
 # Method diagrams
 # ---------------------------------------------------------------------------
 
+DIAGRAM_DPI = 300       # line diagrams: sharp on high-density screens
+
+
 def fig_fdm_stencil():
-    fig, ax = plt.subplots(figsize=(5.0, 4.4))
+    fig, ax = plt.subplots(figsize=(5.2, 4.7))
     n = 5
     for k in range(n):
-        ax.plot([0, n - 1], [k, k], color="0.82", lw=1, zorder=0)
-        ax.plot([k, k], [0, n - 1], color="0.82", lw=1, zorder=0)
+        ax.plot([0, n - 1], [k, k], color="0.86", lw=0.9, zorder=0)
+        ax.plot([k, k], [0, n - 1], color="0.86", lw=0.9, zorder=0)
     X, Y = np.meshgrid(range(n), range(n))
-    ax.scatter(X, Y, s=22, color="0.65", zorder=1)
+    ax.scatter(X, Y, s=10, color="0.62", zorder=1)
     c = (2, 2)
-    nbrs = {(1, 2): "(i−1, j)", (3, 2): "(i+1, j)", (2, 1): "(i, j−1)", (2, 3): "(i, j+1)"}
+    nbrs = {(1, 2): r"$(i\!-\!1,\,j)$", (3, 2): r"$(i\!+\!1,\,j)$",
+            (2, 1): r"$(i,\,j\!-\!1)$", (2, 3): r"$(i,\,j\!+\!1)$"}
     for (i, j) in nbrs:
-        ax.plot([c[0], i], [c[1], j], color=C_FDM, lw=3, zorder=2)
-    ax.scatter(*c, s=900, color=C_FDM, zorder=3)
-    ax.text(*c, "4", color="white", ha="center", va="center", fontsize=15, fontweight="bold", zorder=4)
-    box = dict(fc="white", ec="none", pad=0.6)
+        ax.plot([c[0], i], [c[1], j], color=C_FDM, lw=2, zorder=2)
+    ax.scatter(*c, s=330, color=C_FDM, zorder=3)
+    ax.text(*c, "4", color="white", ha="center", va="center", fontsize=10.5, fontweight="bold", zorder=4)
     for (i, j), lab in nbrs.items():
-        ax.scatter(i, j, s=650, color="white", edgecolors=C_FDM, linewidths=2.5, zorder=3)
-        ax.text(i, j, "−1", color=C_FDM, ha="center", va="center", fontsize=13, fontweight="bold", zorder=4)
-        if j == c[1]:     # left / right neighbour: label above the node
-            ax.text(i, j + 0.36, lab, ha="center", va="bottom", fontsize=9, color="0.25", bbox=box, zorder=5)
-        else:             # top / bottom neighbour: label to the right
-            ax.text(i + 0.33, j, lab, ha="left", va="center", fontsize=9, color="0.25", bbox=box, zorder=5)
-    ax.text(c[0] + 0.3, c[1] - 0.3, "(i, j)", ha="left", va="top", fontsize=9, color="0.25", bbox=box, zorder=5)
-    # spacing h
-    ax.annotate("", xy=(4, -0.35), xytext=(3, -0.35),
-                arrowprops=dict(arrowstyle="<->", color="0.3", lw=1))
-    ax.text(3.5, -0.55, "h", ha="center", va="top", fontsize=11, color="0.2")
-    ax.text(2, 4.55, "(4u$_{i,j}$ − u$_{i-1,j}$ − u$_{i+1,j}$ − u$_{i,j-1}$ − u$_{i,j+1}$) / h² = f$_{i,j}$",
-            ha="center", fontsize=10.5)
-    ax.text(2, -1.05, "weights × 1/h²", ha="center", fontsize=9.5, color=C_FDM)
-    ax.set_xlim(-0.5, 4.6); ax.set_ylim(-1.3, 4.9)
+        ax.scatter(i, j, s=250, color="white", edgecolors=C_FDM, linewidths=1.6, zorder=3)
+        ax.text(i, j, "−1", color=C_FDM, ha="center", va="center", fontsize=8.5, fontweight="bold", zorder=4)
+        if j == c[1]:     # left / right neighbour: index above the node
+            ax.text(i, j + 0.22, lab, ha="center", va="bottom", fontsize=8, color="0.3", zorder=5)
+        else:             # top / bottom neighbour: index to the right
+            ax.text(i + 0.2, j, lab, ha="left", va="center", fontsize=8, color="0.3", zorder=5)
+    ax.text(c[0] + 0.18, c[1] - 0.18, r"$(i,\,j)$", ha="left", va="top", fontsize=8, color="0.3", zorder=5)
+    ax.annotate("", xy=(4, -0.3), xytext=(3, -0.3), arrowprops=dict(arrowstyle="<->", color="0.4", lw=0.9))
+    ax.text(3.5, -0.42, r"$h$", ha="center", va="top", fontsize=9.5, color="0.25")
+    ax.text(2, 4.45, r"$\dfrac{4u_{i,j}-u_{i-1,j}-u_{i+1,j}-u_{i,j-1}-u_{i,j+1}}{h^{2}}=f_{i,j}$",
+            ha="center", va="bottom", fontsize=10.5)
+    ax.text(2, -0.62, r"stencil weights, all $\times\,1/h^{2}$", ha="center", va="top", fontsize=8.5, color=C_FDM)
+    ax.set_xlim(-0.45, 4.55); ax.set_ylim(-1.0, 5.25)
     ax.set_aspect("equal"); ax.axis("off")
-    save(fig, "fdm_stencil.png")
+    fig.savefig(out("fdm_stencil.png"), dpi=DIAGRAM_DPI, bbox_inches="tight")
+    plt.close(fig)
 
 
 def fig_fvm_cell():
-    fig, ax = plt.subplots(figsize=(5.4, 5.0))
+    fig, ax = plt.subplots(figsize=(5.2, 5.0))
     h = 1.0
     cells = {"P": (0, 0), "W": (-1, 0), "E": (1, 0), "S": (0, -1), "N": (0, 1)}
     for x0 in (-1.5, -0.5, 0.5):
         for y0 in (-1.5, -0.5, 0.5):
-            ax.add_patch(Rectangle((x0, y0), h, h, fill=False, ec="0.85", lw=1))
+            ax.add_patch(Rectangle((x0, y0), h, h, fill=False, ec="0.88", lw=0.8))
     for name, (cx, cy) in cells.items():
         main = name == "P"
         ax.add_patch(Rectangle((cx - 0.5, cy - 0.5), h, h,
-                               fc=(C_FVM + "33") if main else "#f6efe9",
-                               ec=C_FVM if main else "0.6", lw=2.2 if main else 1))
-        ax.plot(cx, cy, "o", color=C_FVM if main else "0.35", ms=8 if main else 6)
-        ax.text(cx + 0.08, cy + 0.08, name, fontsize=13 if main else 11,
-                fontweight="bold" if main else "normal", color=C_FVM if main else "0.25")
-    # face labels and flux arrows
+                               fc=(C_FVM + "26") if main else "#f8f3ee",
+                               ec=C_FVM if main else "0.62", lw=1.6 if main else 0.8))
+        ax.plot(cx, cy, "o", color=C_FVM if main else "0.4", ms=5 if main else 3.5)
+        ax.text(cx + 0.06, cy + 0.06, f"${name}$", fontsize=10 if main else 9,
+                color=C_FVM if main else "0.3", ha="left", va="bottom")
     faces = {"e": ((0.5, 0), (1, 0)), "w": ((-0.5, 0), (-1, 0)),
              "n": ((0, 0.5), (0, 1)), "s": ((0, -0.5), (0, -1))}
     flux_c = "#7a2e16"
-    face_lab = {"e": (0.44, 0.40), "w": (-0.44, -0.40), "n": (-0.40, 0.44), "s": (0.40, -0.44)}
+    face_lab = {"e": (0.42, 0.36), "w": (-0.42, -0.36), "n": (-0.36, 0.42), "s": (0.36, -0.42)}
     for f, ((fx, fy), (nx, ny)) in faces.items():
-        # outward flux arrow straddling the face
-        ax.add_patch(FancyArrowPatch((fx - 0.17 * nx, fy - 0.17 * ny), (fx + 0.17 * nx, fy + 0.17 * ny),
-                                     arrowstyle="-|>", mutation_scale=16, color=flux_c, lw=2))
-        if nx:   # east / west: label under the arrow tip
-            ax.text(fx + 0.12 * nx, fy - 0.07, f"F$_{f}$", fontsize=11, color=flux_c,
-                    ha="center", va="top")
-        else:    # north / south: label right of the arrow tip
-            ax.text(fx + 0.07, fy + 0.12 * ny, f"F$_{f}$", fontsize=11, color=flux_c,
-                    ha="left", va="center")
-        # face name, written just inside cell P next to the face
+        ax.add_patch(FancyArrowPatch((fx - 0.14 * nx, fy - 0.14 * ny), (fx + 0.14 * nx, fy + 0.14 * ny),
+                                     arrowstyle="-|>", mutation_scale=10, color=flux_c, lw=1.4))
+        if nx:
+            ax.text(fx + 0.1 * nx, fy - 0.06, f"$F_{f}$", fontsize=9, color=flux_c, ha="center", va="top")
+        else:
+            ax.text(fx + 0.06, fy + 0.1 * ny, f"$F_{f}$", fontsize=9, color=flux_c, ha="left", va="center")
         lx, ly = face_lab[f]
-        ax.text(lx, ly, f, fontsize=9, style="italic", color="0.35", ha="center", va="center")
-    # distance P->E
-    ax.annotate("", xy=(1, 0.27), xytext=(0, 0.27),
-                arrowprops=dict(arrowstyle="<->", color="0.3", lw=1))
-    ax.text(0.78, 0.3, "d = h", ha="center", va="bottom", fontsize=9, color="0.25")
-    ax.text(0, 1.55, "faces e, w, n, s of cell P (length |face| = h)", ha="center",
-            va="bottom", fontsize=9, color="0.35")
-    ax.text(0, -1.95, "Balance on cell P:   F$_e$ + F$_w$ + F$_n$ + F$_s$ = ∫$_P$ f dA\n"
-                      "F$_e$ = |face| (u$_P$ − u$_E$) / d     (wall: d = h/2, u$_{wall}$ = 0)",
-            ha="center", va="top", fontsize=9.5)
-    ax.set_xlim(-1.6, 1.6); ax.set_ylim(-2.55, 1.75)
+        ax.text(lx, ly, f"${f}$", fontsize=8, color="0.45", ha="center", va="center")
+    ax.annotate("", xy=(1, 0.24), xytext=(0, 0.24), arrowprops=dict(arrowstyle="<->", color="0.4", lw=0.8))
+    ax.text(0.72, 0.27, r"$d = h$", ha="center", va="bottom", fontsize=8, color="0.3")
+    ax.text(0, 1.56, r"cell $P$ and its faces $e, w, n, s$ (each of length $h$)", ha="center",
+            va="bottom", fontsize=8.5, color="0.35")
+    ax.text(0, -1.66, r"balance on cell $P$:   $F_e+F_w+F_n+F_s=\int_P f\,dA$", ha="center", va="top", fontsize=9)
+    ax.text(0, -1.92, r"$F_e=h\,(u_P-u_E)/d$     (wall face: $d=h/2$, $u_\mathrm{wall}=0$)",
+            ha="center", va="top", fontsize=9, color="0.25")
+    ax.set_xlim(-1.6, 1.6); ax.set_ylim(-2.2, 1.75)
     ax.set_aspect("equal"); ax.axis("off")
-    save(fig, "fvm_cell.png")
-
+    fig.savefig(out("fvm_cell.png"), dpi=DIAGRAM_DPI, bbox_inches="tight")
+    plt.close(fig)
 
 def fig_fem_mesh():
     nodes, tris, _ = fem.structured_mesh(6, perturb=0.45, seed=7)
@@ -295,7 +290,7 @@ def fig_fem_mesh():
     fig.add_artist(con)
     fig.text(0.575, 0.30, "map\nx(ξ, η) = Σ N$_a$ x$_a$\nJ$_{ij}$ = ∂x$_i$/∂ξ$_j$",
              ha="center", va="center", fontsize=9.5, color="0.15", linespacing=1.5)
-    save(fig, "fem_mesh.png")
+    save(fig, "fem_mesh.png", dpi=DIAGRAM_DPI)
 
 
 # ---------------------------------------------------------------------------

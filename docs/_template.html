@@ -56,7 +56,7 @@
 <script>
 /* Widget code: vanilla JS, no external libraries besides KaTeX (loaded by site.js).
    Use Site.setupCanvas(canvas, cssW, cssH), Site.bindRange(input, output, fmt, cb),
-   Site.whenVisible(el, start, stop), Site.colormap(t in [0,1]) -> [r,g,b], Site.diverging(t in [-1,1]).
+   Site.whenVisible(el, start, stop) (start only runs after the reader presses the widget's Start button, and pauses the other running widgets; set data-gate-label on the .widget to change the button text), Site.colormap(t in [0,1]) -> [r,g,b], Site.diverging(t in [-1,1]).
    Wrap each widget in its own IIFE. Animate with requestAnimationFrame; stop when off-screen. */
 </script>
 </body>
