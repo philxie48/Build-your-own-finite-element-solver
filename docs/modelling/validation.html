@@ -395,17 +395,8 @@
       needs more data, because two bricks fit more easily by luck than one.</li>
   </ol>
 
-  <p><b>In the bracket.</b> Suppose the joint slip is in the model, the strain agrees, and the parts still crack much earlier than
-    predicted. Early cracking is the consequence. Three candidates could explain it:</p>
-  <div style="overflow-x:auto"><table class="exptab">
-    <tr><th>Candidate cause</th><th>What else it would do</th><th>A test that can show it</th></tr>
-    <tr><td>Creep relaxation in the hot hold</td><td>the stress relaxes at constant temperature, so the hole is pulled harder on cooling</td><td>hold at 120 °C and record the force at the clamped ends: it falls. A strain gauge would hardly notice, because held ends keep the strain almost constant</td></tr>
-    <tr><td>Over-ageing of the alloy</td><td>the whole strap becomes softer, also far from the hole</td><td>measure the hardness before and after, away from the hole</td></tr>
-    <tr><td>Corrosion fatigue</td><td>the life depends on the surrounding air</td><td>repeat the test in dry gas; look for corrosion on the crack surface</td></tr>
-  </table></div>
-  <p>A longer hold alone would not settle it, since creep and over-ageing both grow with time at temperature. The falling force
-    and the hardness are what tell those two apart.</p>
-
+  <p><b>In real projects the two cases often mix:</b> you may have a list of what you left out and still not know which item on
+    it causes the mismatch. Then the list gives you the candidates, and you test them one at a time.</p>
   <div class="callout warn"><p><b>If you never find the brick,</b> say so. You can describe the remaining gap with a statistical
     correction term, called the <b>model discrepancy</b> <a class="cite" href="#ref-11">[11]</a>. It is useful inside the range you
     tested, but it contains no physics, so do not trust it outside that range. The worst option is to tune the other
@@ -441,10 +432,10 @@
     <details><summary>Why may you not use the component fatigue test both to choose $f$ and to validate the life prediction?</summary>
       <p>Because after tuning, agreement is guaranteed by construction — the test can no longer fail, so it carries no
         evidence. Calibration and validation data must be independent.</p></details>
-    <details><summary>You add a creep law, tune it, and the model now fits the component test. Have you found the missing physics?</summary>
-      <p>Not yet. A tuned brick often fits the data it was tuned on, and over-ageing might fit just as well. Ask what else creep
-        would do (the stress relaxes during a hold at constant temperature), test that, and compare with a prediction made
-        without tuning again.</p></details>
+    <details><summary>You add air drag to the lamp model, tune it, and it now fits test 1 well. Have you found the missing physics?</summary>
+      <p>Not yet. A tuned brick often fits the data it was tuned on, and the other two bricks fit test 1 as well. Ask what else
+        air drag would do (the swing halves its size in half the time after a push twice as large), run that test, and compare it
+        with a prediction made without tuning again.</p></details>
     <details><summary>The strain gauge is centred 2 mm from the hole edge. The simulation gives the peak strain at the edge. What do you compare?</summary>
       <p>The simulated strain averaged over the gauge's grid area at its actual position (and direction). At $r/a = 1.5$ the
         elastic hoop stress is only about $1.5\sigma$ instead of $3\sigma$ (Kirsch) — comparing the edge value with the gauge
