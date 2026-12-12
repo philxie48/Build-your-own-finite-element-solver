@@ -202,8 +202,9 @@
       boundary and initial conditions.</li>
     <li><strong>Simplify, parameters, coupling (Steps <a href="simplifying.html">4</a>–<a href="coupling.html">6</a>)</strong>Dimensional analysis to drop
       terms, boundary conditions and material data, and how to couple the physics.</li>
-    <li><strong>Method (<a href="../methods/index.html">Methods section</a>)</strong>Only now: FEM, FVM, FDM… chosen to suit the
-      equations and the geometry.</li>
+    <li><strong>Method (<a href="../methods/index.html">Methods section</a>)</strong>Chosen after the physics, to suit the equations and
+      the geometry: finite elements, volumes or differences for continuum fields, spectral methods for periodic microstructures,
+      molecular dynamics or Monte Carlo for atoms, DFT for electrons.</li>
     <li><strong>Verify, then validate (<a href="validation.html">Step 7</a>)</strong><em>Verification</em>: are we solving the equations right
       (code, mesh, time step)? <em>Validation</em>: are we solving the right equations (compare with a measurement that was
       not used to calibrate the model)?</li>
@@ -469,7 +470,7 @@
     { x: xs[3], y: Y1, t: "Scales", s: "which level(s)?", c: MODEL, tag: "step 2", href: "choosing-scale.html" },
     { x: xs[4], y: Y1, t: "Equations", s: "balance + constitutive", c: MODEL, tag: "step 3", href: "choosing-equations.html" },
     { x: xs[4], y: Y2, t: "Simplifications", s: "dimensionless groups", c: MODEL, tag: "step 4", href: "simplifying.html" },
-    { x: xs[3], y: Y2, t: "Method", s: "FDM / FVM / FEM …", c: METH, tag: "Methods section", href: "../methods/index.html" },
+    { x: xs[3], y: Y2, t: "Method", s: "suits the equations", c: METH, tag: "Methods section", href: "../methods/index.html" },
     { x: xs[2], y: Y2, t: "Verify", s: "equations solved right?", c: METH, tag: "convergence tests", href: "../methods/verification.html" },
     { x: xs[1], y: Y2, t: "Validate", s: "right equations?", c: VAL, tag: "step 7", href: "validation.html" },
     { x: xs[0], y: Y2, t: "Answer", s: "with uncertainty", c: "#1d2330", tag: "decision" },
