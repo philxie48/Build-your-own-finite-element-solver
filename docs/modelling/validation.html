@@ -30,6 +30,22 @@
   .verdict.ok { background: #eaf6ee; border-left: 4px solid #2e9a4f; }
   .verdict.mid { background: #fff6e5; border-left: 4px solid #e0a12f; }
   .verdict.bad { background: #fbefe9; border-left: 4px solid #c4532f; }
+  /* when model and experiment disagree */
+  .cat-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: center; }
+  @media (max-width: 700px) { .cat-grid { grid-template-columns: minmax(0, 1fr); } }
+  #cat-svg { display: block; width: 100%; max-width: 360px; height: auto; margin: 0 auto; }
+  .cat-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .miss-bar { height: 10px; border-radius: 5px; background: var(--bg-alt); border: 1px solid var(--line); overflow: hidden; }
+  .miss-bar div { height: 100%; background: var(--c-model); transition: width .25s; }
+  .lamp-bricks { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 14px; }
+  .lamp-bricks .lb { flex: 0 1 150px; text-align: center; font-weight: 700; font-size: .88rem; padding: 8px 10px; border-radius: 4px; background: #5dcaa5; border: 1px solid #0f6e56; color: #04342c; }
+  .lamp-bricks #lamp-slot { background: #ef9f27; border-color: #854f0b; color: #412402; }
+  .lamp-bricks #lamp-slot.empty { background: none; border: 1.5px dashed #8a92a3; color: var(--ink-soft); }
+  .lamp-h { font-size: .9rem; margin: .7em 0 .1em; }
+  .lamp-plot { display: block; width: 100%; height: 130px; }
+  .lamp-log { font-size: .88rem; margin: .5em 0; }
+  .lamp-log th, .lamp-log td { padding: 5px 10px; }
+  .lamp-log .cur td { font-weight: 700; }
   /* recap */
   .recap { background: var(--panel); border: 1px solid var(--line); border-top: 5px solid var(--c-model); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 20px 10px; }
   .recap h3 { margin: .2em 0 .5em; }
@@ -57,6 +73,7 @@
     <li><a href="#metrics">Validation metrics and acceptance</a></li>
     <li><a href="#live">Live: a validation plot</a></li>
     <li><a href="#calib">Calibration is not validation</a></li>
+    <li><a href="#mismatch">When the model and the experiment disagree</a></li>
     <li><a href="#extrap">Extrapolation and credibility</a></li>
     <li><a href="#check">Check yourself</a></li>
     <li><a href="#recap">The bracket model after seven steps</a></li>
@@ -209,7 +226,7 @@
     $$\delta_\text{model}\in\big[E - 2u_\text{val},\ E + 2u_\text{val}\big].$$</p>
   <ul>
     <li>If $|E| \gg u_\text{val}$: a <b>model error has been detected</b>, of size about $E$. Something in the physics or the
-      BCs is wrong — go back up the workflow.</li>
+      BCs is wrong — <a href="#mismatch">section 8</a> shows how to find out what.</li>
     <li>If $|E| \lesssim 2u_\text{val}$ and $|E| + 2u_\text{val}$ is within the accuracy you need: <b>consistent</b> — the model
       is adequate at this point, for this use.</li>
     <li>If $|E| \lesssim 2u_\text{val}$ but $2u_\text{val}$ itself exceeds the accuracy you need: <b>inconclusive</b>. The comparison
@@ -269,7 +286,134 @@
   </ul>
 
   <!-- ===================================================================== -->
-  <h2 id="extrap">8. Extrapolation and credibility</h2>
+  <h2 id="mismatch">8. When the model and the experiment disagree</h2>
+  <p>Think of the experiment as a real cat and the model as a cat built from LEGO. The real cat is not made of bricks. We
+    build with bricks to get <em>close enough to answer a question</em>, so some gap always remains. When the gap is larger
+    than the uncertainties of <a href="#metrics">section 5</a> can explain, something has to change. The question is what.</p>
+
+  <h3 id="mismatch-first">Check these before adding a brick</h3>
+  <p>A missing piece of physics is only one possible reason for the gap. The others are usually cheaper to check, so check
+    them first:</p>
+  <div style="overflow-x:auto"><table class="exptab">
+    <tr><th>Possible cause</th><th>In LEGO</th><th>In the bracket</th><th>What to do</th></tr>
+    <tr><td>The measurement is off</td><td>the photo of the cat is blurred, or shows another cat</td><td>the gauge sits 2 mm from the edge, but is compared with the edge value</td><td>compare the same quantity; repeat the test</td></tr>
+    <tr><td>Numerical error</td><td>the bricks are not pressed together</td><td>the mesh at the hole is too coarse</td><td><a href="#verif">verify</a>: refine mesh and time step, look for bugs</td></tr>
+    <tr><td>A wrong value</td><td>the right brick in the wrong size</td><td>yield strength taken from a different temper; wrong end temperature</td><td>measure it, or <a href="#calib">calibrate</a> it on separate data</td></tr>
+    <tr><td>Wrong physics</td><td>a wrong brick is already built in</td><td>an elastic law although the hole edge yields</td><td><b>replace</b> the brick; adding more on top does not repair it</td></tr>
+    <tr><td>Missing physics</td><td>a brick is not there</td><td>joint slip is not modelled</td><td><b>add</b> a brick: the two cases below</td></tr>
+  </table></div>
+  <p>Adding a missing brick is called <b>model enrichment</b>. It is not the same as calibration: calibration adjusts a brick
+    you already have, while enrichment puts in one you did not have. How you find the brick depends on one thing: whether you
+    have the instructions.</p>
+
+  <h3 id="mismatch-known">Case 1: you have the instructions</h3>
+  <p>You simplified <em>on purpose</em>, because of a constraint: time, computing cost, or data you could not measure. You know
+    what the full model would contain, and you know what you left out. The keep / drop / check-later list of
+    <a href="problem-to-model.html#inventory">Step 1</a> is your instruction booklet. When the model misses, go back to that
+    list and add the piece that matters for your question.</p>
+  <div class="widget" id="cat">
+    <p class="widget-title">Try it: the simplified cat and its booklet</p>
+    <p class="widget-sub">Grey is the real cat, green is your first model, orange is what you add back. The mismatch is the
+      area where cat and model differ, as a percentage of the cat's area.</p>
+    <div class="cat-grid">
+      <svg id="cat-svg" viewBox="20 0 260 236" role="img" aria-label="A LEGO cat built in front of the grey shape of a real cat"></svg>
+      <div>
+        <p style="margin:.2em 0 .5em"><b>Booklet: pieces you left out</b></p>
+        <div class="cat-btns">
+          <button class="btn" data-part="tail" aria-pressed="false">Tail</button>
+          <button class="btn" data-part="ears" aria-pressed="false">Ears</button>
+          <button class="btn" data-part="whiskers" aria-pressed="false">Whiskers</button>
+        </div>
+        <p style="margin:.9em 0 .2em">Mismatch: <b id="cat-miss"></b></p>
+        <div class="miss-bar"><div id="cat-bar"></div></div>
+        <div class="verdict mid" id="cat-verdict" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+  <p>Two things to notice. The pieces do not matter equally, so you do not have to add the whole booklet back. And the
+    mismatch never reaches zero, because square bricks cannot make a round cat. You stop when the model is good enough for
+    the question, not when it is perfect.</p>
+  <p><b>In the bracket.</b> The first model clamps both ends rigidly, and the bolted joint is marked “check later”. If the gauge
+    reads less strain than the model predicts, joint slip is the first piece to try: it is on the list, and it changes the
+    result in the right direction.</p>
+
+  <h3 id="mismatch-unknown">Case 2: you have no instructions</h3>
+  <p>Now you do not know what is missing. This is harder than a missing tail, because you cannot <em>see</em> the gap. What you
+    observe is a <b>consequence</b>, and several different causes can produce the same one. You have to work backwards from
+    the consequence to the cause, testing one candidate at a time.</p>
+  <p>Here is a small example. A hanging lamp gets a push and swings. Your model has two bricks, gravity and inertia, so the
+    model lamp swings forever. The real lamp slows down. Which brick is missing?</p>
+  <div class="widget" id="lamp">
+    <p class="widget-title">Try it: one consequence, three possible causes</p>
+    <p class="widget-sub">Put one brick in the empty place. Its strength is tuned automatically to fit test 1. When you have
+      tried all three, run test 2. The “measurements” are generated by the page from one of the three causes plus random
+      noise, so there is a right answer to find.</p>
+    <div class="lamp-bricks" aria-hidden="true"><span class="lb">Gravity</span><span class="lb">Inertia</span><span class="lb" id="lamp-slot">?</span></div>
+    <div class="vp-presets">
+      <button class="btn" data-brick="none">No extra brick</button>
+      <button class="btn" data-brick="air">Air drag</button>
+      <button class="btn" data-brick="cord">Loss inside the cord</button>
+      <button class="btn" data-brick="hook">Friction at the hook</button>
+      <button class="btn" id="lamp-run2" aria-pressed="false">Run test 2: push twice as far</button>
+    </div>
+    <p class="lamp-h"><b>Test 1: push to 5°</b> (used to tune the brick) <span id="lamp-e1"></span></p>
+    <svg id="lamp-p1" class="lamp-plot" role="img" aria-label="Test 1: swing angle against time, measured points and model curve"></svg>
+    <div id="lamp-t2" hidden>
+      <p class="lamp-h"><b>Test 2: push to 10°</b> (nothing is re-tuned) <span id="lamp-e2"></span></p>
+      <svg id="lamp-p2" class="lamp-plot" role="img" aria-label="Test 2: swing angle against time, measured points and model curve"></svg>
+    </div>
+    <p class="meta" style="margin:.4em 0"><span style="color:#8a92a3">●</span> measured &nbsp; <span style="color:#b8456b">━</span> model</p>
+    <div style="overflow-x:auto"><table class="lamp-log">
+      <thead><tr><th>Your notebook</th><th>Average miss, test 1</th><th>Average miss, test 2</th></tr></thead>
+      <tbody id="lamp-log"></tbody>
+    </table></div>
+    <div class="verdict mid" id="lamp-verdict" aria-live="polite"></div>
+  </div>
+  <p>In test 1 all three bricks remove most of the gap, so a good fit there does not tell you the cause. What separates them
+    is the question <em>“what else would this cause do?”</em> Ask it before the next test, and write the answer down. For a
+    push twice as large, the time the swing needs to fall to half its size should</p>
+  <ul>
+    <li><b>double</b> if friction at the hook is the cause (each swing loses the same angle);</li>
+    <li><b>stay the same</b> if the loss is inside the cord (each swing loses the same fraction);</li>
+    <li><b>halve</b> if air drag is the cause (bigger, faster swings lose a larger fraction).</li>
+  </ul>
+  <p>One experiment now tells three stories apart. Repeating test 1 ten times would not have done it nearly as well. The
+    pendulum is a classic case: several of these losses really do act on it at once
+    <a class="cite" href="#ref-8">[8]</a>. Keeping several explanations alive and choosing the experiment that can rule some of
+    them out is an old and well-tested habit <a class="cite" href="#ref-9">[9]</a><a class="cite" href="#ref-10">[10]</a>.</p>
+
+  <p><b>The procedure, step by step:</b></p>
+  <ol class="steps">
+    <li><strong>Describe the consequence</strong>Where, when and under which conditions does the model miss, and by how much?
+      The pattern of the miss is the best clue.</li>
+    <li><strong>List the candidate causes</strong>Write down several, not only your favourite one.</li>
+    <li><strong>Ask what else each cause would do</strong>Look for a test in which the candidates predict different results.</li>
+    <li><strong>Add one brick and tune it on the data you have</strong>One at a time, so you know which change did what.</li>
+    <li><strong>Test it on new data, without tuning again</strong>If it fails, take the brick <em>out</em> before trying the next
+      one. Wrong bricks left in the model hide each other's errors.</li>
+    <li><strong>If no single brick works, try pairs</strong>Two causes can act together, or only matter in combination. This
+      needs more data, because two bricks fit more easily by luck than one.</li>
+  </ol>
+
+  <p><b>In the bracket.</b> Suppose the joint slip is in the model, the strain agrees, and the parts still crack much earlier than
+    predicted. Early cracking is the consequence. Three candidates could explain it:</p>
+  <div style="overflow-x:auto"><table class="exptab">
+    <tr><th>Candidate cause</th><th>What else it would do</th><th>A test that can show it</th></tr>
+    <tr><td>Creep relaxation in the hot hold</td><td>the stress relaxes at constant temperature, so the hole is pulled harder on cooling</td><td>hold at 120 °C and record the force at the clamped ends: it falls. A strain gauge would hardly notice, because held ends keep the strain almost constant</td></tr>
+    <tr><td>Over-ageing of the alloy</td><td>the whole strap becomes softer, also far from the hole</td><td>measure the hardness before and after, away from the hole</td></tr>
+    <tr><td>Corrosion fatigue</td><td>the life depends on the surrounding air</td><td>repeat the test in dry gas; look for corrosion on the crack surface</td></tr>
+  </table></div>
+  <p>A longer hold alone would not settle it, since creep and over-ageing both grow with time at temperature. The falling force
+    and the hardness are what tell those two apart.</p>
+
+  <div class="callout warn"><p><b>If you never find the brick,</b> say so. You can describe the remaining gap with a statistical
+    correction term, called the <b>model discrepancy</b> <a class="cite" href="#ref-11">[11]</a>. It is useful inside the range you
+    tested, but it contains no physics, so do not trust it outside that range. The worst option is to tune the other
+    parameters until the gap disappears: they then take wrong values to make up for the missing brick, and they look more
+    certain than they are <a class="cite" href="#ref-12">[12]</a>.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="extrap">9. Extrapolation and credibility</h2>
   <p>A model is validated over a <b>domain</b>: the range of temperatures, loads, geometries and materials covered by the
     tests. Using it outside — 150 °C instead of 120 °C, a steel strap instead of aluminium, a thinner strap that might buckle —
     is extrapolation, and the risk grows with the distance and with how much the <em>physics</em> could change on the way
@@ -285,7 +429,7 @@
   </ul>
 
   <!-- ===================================================================== -->
-  <h2 id="check">9. Check yourself</h2>
+  <h2 id="check">10. Check yourself</h2>
   <div class="callout idea">
     <details><summary>A mesh study shows the peak stress converging at order 2 to 477 MPa. Has the model been validated?</summary>
       <p>No — that is solution verification. It says the equations are solved accurately; it says nothing about whether the
@@ -297,6 +441,10 @@
     <details><summary>Why may you not use the component fatigue test both to choose $f$ and to validate the life prediction?</summary>
       <p>Because after tuning, agreement is guaranteed by construction — the test can no longer fail, so it carries no
         evidence. Calibration and validation data must be independent.</p></details>
+    <details><summary>You add a creep law, tune it, and the model now fits the component test. Have you found the missing physics?</summary>
+      <p>Not yet. A tuned brick often fits the data it was tuned on, and over-ageing might fit just as well. Ask what else creep
+        would do (the stress relaxes during a hold at constant temperature), test that, and compare with a prediction made
+        without tuning again.</p></details>
     <details><summary>The strain gauge is centred 2 mm from the hole edge. The simulation gives the peak strain at the edge. What do you compare?</summary>
       <p>The simulated strain averaged over the gauge's grid area at its actual position (and direction). At $r/a = 1.5$ the
         elastic hoop stress is only about $1.5\sigma$ instead of $3\sigma$ (Kirsch) — comparing the edge value with the gauge
@@ -308,7 +456,7 @@
   </div>
 
   <!-- ===================================================================== -->
-  <h2 id="recap">10. The bracket model after seven steps</h2>
+  <h2 id="recap">11. The bracket model after seven steps</h2>
   <div class="recap">
     <h3>Final model statement — bracket, hole A, thermal cycling 20 ↔ 120 °C</h3>
     <table>
@@ -353,6 +501,22 @@
     <li id="ref-7">Pilkey, W. D. &amp; Pilkey, D. F. (2008). <i>Peterson's Stress Concentration Factors</i>, 3rd ed. Wiley.
       <a href="https://doi.org/10.1002/9780470211106">doi:10.1002/9780470211106</a>
       <span class="why">The Kirsch (1898) solution for a hole in an infinite plate and Heywood's finite-width formula.</span></li>
+    <li id="ref-8">Nelson, R. A. &amp; Olsson, M. G. (1986). The pendulum — rich physics from a simple system. <i>American Journal of
+      Physics</i> 54, 112–121. <a href="https://doi.org/10.1119/1.14703">doi:10.1119/1.14703</a>
+      <span class="why">The corrections, damping included, that a real pendulum needs beyond the ideal model.</span></li>
+    <li id="ref-9">Chamberlin, T. C. (1965). The method of multiple working hypotheses. <i>Science</i> 148, 754–759 (reprint of an
+      1890 paper). <a href="https://doi.org/10.1126/science.148.3671.754">doi:10.1126/science.148.3671.754</a>
+      <span class="why">Why to keep several explanations alive instead of defending a favourite one.</span></li>
+    <li id="ref-10">Platt, J. R. (1964). Strong inference. <i>Science</i> 146, 347–353.
+      <a href="https://doi.org/10.1126/science.146.3642.347">doi:10.1126/science.146.3642.347</a>
+      <span class="why">Choosing the experiment that rules candidates out.</span></li>
+    <li id="ref-11">Kennedy, M. C. &amp; O'Hagan, A. (2001). Bayesian calibration of computer models. <i>Journal of the Royal
+      Statistical Society: Series B</i> 63, 425–464. <a href="https://doi.org/10.1111/1467-9868.00294">doi:10.1111/1467-9868.00294</a>
+      <span class="why">Calibration with an explicit model-discrepancy term.</span></li>
+    <li id="ref-12">Brynjarsdóttir, J. &amp; O'Hagan, A. (2014). Learning about physical parameters: the importance of model
+      discrepancy. <i>Inverse Problems</i> 30, 114007.
+      <a href="https://doi.org/10.1088/0266-5611/30/11/114007">doi:10.1088/0266-5611/30/11/114007</a>
+      <span class="why">Ignoring the discrepancy gives biased and over-confident parameters.</span></li>
   </ol>
 
   <div id="site-pager"></div>
@@ -532,6 +696,138 @@
   root.querySelectorAll("[data-p]").forEach(b => b.addEventListener("click", () => load(b.dataset.p)));
   $("vp-new").addEventListener("click", () => { seed++; draw(); });
   load("bias");
+})();
+
+/* ===================== Case 1: the LEGO cat ===================== */
+(function () {
+  const root = document.getElementById("cat");
+  if (!root) return;
+  const $ = id => document.getElementById(id);
+  // the real cat (smooth shapes)
+  const SOLID = ["M88 112 C80 150 56 170 56 222 L200 222 C200 175 168 150 152 112 Z",
+    "M78 64 L83 16 L114 46 Z", "M126 46 L157 16 L162 64 Z", "M72 80 A48 40 0 1 0 168 80 A48 40 0 1 0 72 80 Z"];
+  const TAIL = "M194 211 C240 214 250 190 248 126", WHISK = "M78 86 L44 80 M78 92 L44 94 M162 86 L196 80 M162 92 L196 94";
+  // the bricks: [x, y, width], each 20 high
+  const BASE = [[80,40,40],[120,40,40],[80,60,20],[100,60,40],[140,60,20],[80,80,40],[120,80,40],[80,100,20],[100,100,40],[140,100,20],
+    [80,120,40],[120,120,40],[80,140,20],[100,140,40],[140,140,20],[60,160,40],[100,160,40],[140,160,40],[60,180,20],[80,180,40],
+    [120,180,40],[160,180,40],[60,200,40],[100,200,40],[140,200,40],[180,200,20]];
+  const PART = {
+    tail: { rect: [[200,200,40],[220,180,40],[240,160,20],[240,140,20],[240,120,20]], poly: [], line: "" },
+    ears: { rect: [], poly: ["M80 40 L84 18 L112 40 Z", "M128 40 L156 18 L160 40 Z"], line: "" },
+    whiskers: { rect: [], poly: [], line: WHISK }
+  };
+  const on = { tail: false, ears: false, whiskers: false };
+  // area comparison on a 300 x 240 pixel mask
+  const c = document.createElement("canvas"); c.width = 300; c.height = 240;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  const mask = draw => { g.clearRect(0, 0, 300, 240); draw(); const d = g.getImageData(0, 0, 300, 240).data, m = []; for (let i = 3; i < d.length; i += 4) m.push(d[i] > 127); return m; };
+  const stroke = (d, w) => { g.lineWidth = w; g.lineCap = "round"; g.stroke(new Path2D(d)); };
+  const real = mask(() => { SOLID.forEach(d => g.fill(new Path2D(d))); stroke(TAIL, 20); stroke(WHISK, 2); });
+  const area = real.filter(Boolean).length;
+  const miss = () => {
+    const m = mask(() => {
+      BASE.forEach(r => g.fillRect(r[0], r[1], r[2], 20));
+      for (const k in PART) if (on[k]) {
+        PART[k].rect.forEach(r => g.fillRect(r[0], r[1], r[2], 20));
+        PART[k].poly.forEach(d => g.fill(new Path2D(d)));
+        if (PART[k].line) stroke(PART[k].line, 2);
+      }
+    });
+    return 100 * m.reduce((s, v, i) => s + (v !== real[i]), 0) / area;
+  };
+  const studs = (rs, f, s) => rs.map(r => { let h = ""; for (let x = r[0]; x < r[0] + r[2]; x += 20) h += `<rect x="${x + 5}" y="${r[1] - 4}" width="10" height="5" rx="1" fill="${f}" stroke="${s}" stroke-width=".5"/>`; return h; }).join("");
+  const bricks = (rs, f, s) => rs.map(r => `<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="20" rx="2" fill="${f}" stroke="${s}" stroke-width=".8"/>`).join("");
+  function draw() {
+    const G = ["#5dcaa5", "#0f6e56"], O = ["#ef9f27", "#854f0b"];
+    const add = Object.keys(PART).filter(k => on[k]).map(k => PART[k]);
+    const addRect = add.flatMap(p => p.rect);
+    $("cat-svg").innerHTML =
+      SOLID.map(d => `<path d="${d}" fill="#b4b2a9"/>`).join("") +
+      `<path d="${TAIL}" fill="none" stroke="#b4b2a9" stroke-width="20" stroke-linecap="round"/>` +
+      `<path d="${WHISK}" fill="none" stroke="#b4b2a9" stroke-width="2" stroke-linecap="round"/>` +
+      studs(BASE, G[0], G[1]) + studs(addRect, O[0], O[1]) + bricks(BASE, G[0], G[1]) + bricks(addRect, O[0], O[1]) +
+      add.flatMap(p => p.poly).map(d => `<path d="${d}" fill="${O[0]}" stroke="${O[1]}" stroke-width=".8"/>`).join("") +
+      add.filter(p => p.line).map(p => `<path d="${p.line}" fill="none" stroke="${O[1]}" stroke-width="2" stroke-linecap="round"/>`).join("") +
+      '<circle cx="104" cy="74" r="5" fill="#04342c"/><circle cx="136" cy="74" r="5" fill="#04342c"/><path d="M115 88 L125 88 L120 94 Z" fill="#04342c"/>';
+    const v = miss(), n = add.length;
+    $("cat-miss").textContent = v.toFixed(1) + " %";
+    $("cat-bar").style.width = Math.min(100, v * 4) + "%";
+    root.querySelectorAll("[data-part]").forEach(b => { b.classList.toggle("primary", on[b.dataset.part]); b.setAttribute("aria-pressed", on[b.dataset.part]); });
+    const V = $("cat-verdict");
+    V.className = "verdict " + (on.tail && on.ears ? "ok" : "mid");
+    V.textContent = n === 0 ? "The first model. You know exactly what is missing, because you chose to leave it out."
+      : n === 3 ? "Everything is back, and the mismatch is still not zero. What remains is the difference between bricks and a cat."
+      : on.tail && on.ears ? "Good enough for most questions about the shape. Check for yourself what the whiskers would add."
+      : on.whiskers && n === 1 ? "Very little changed. It was right to leave this piece out, unless your question is about whiskers."
+      : on.tail && n === 1 ? "The largest improvement from a single piece. Add this one first."
+      : on.tail ? "The tail helped most. The ears are still in the booklet."
+      : "Better, but the largest missing piece is still in the booklet.";
+  }
+  root.querySelectorAll("[data-part]").forEach(b => b.addEventListener("click", () => { on[b.dataset.part] = !on[b.dataset.part]; draw(); }));
+  draw();
+})();
+
+/* ===================== Case 2: the swinging lamp ===================== */
+(function () {
+  const root = document.getElementById("lamp");
+  if (!root) return;
+  const $ = id => document.getElementById(id);
+  const w = Math.PI, T = 14;                       // small-angle pendulum with a 2 s period, 14 s of data
+  // constant friction: the swing centre shifts by ±d, so every half swing loses 2d (exact solution, stops inside ±d)
+  const hook = (A, d, t) => {
+    let x = A; const n = Math.floor(t);
+    for (let i = 0; i < n; i++) { if (Math.abs(x) <= d) return x; x = -x + 2 * Math.sign(x) * d; }
+    if (Math.abs(x) <= d) return x;
+    const s = Math.sign(x); return s * d + (x - s * d) * Math.cos(w * (t - n));
+  };
+  const M = {
+    none: { name: "No extra brick", slot: "?", max: 0, f: (A, p, t) => A * Math.cos(w * t) },
+    air: { name: "Air drag", slot: "Air drag", max: 0.4, f: (A, p, t) => A / (1 + p * A * t) * Math.cos(w * t) },   // quadratic drag, averaged over a swing
+    cord: { name: "Loss inside the cord", slot: "Cord loss", max: 1, f: (A, p, t) => A * Math.exp(-p * t) * Math.cos(w * t) },
+    hook: { name: "Friction at the hook", slot: "Hook friction", max: 0.5, f: hook }
+  };
+  const data = (A, seed) => { const o = []; for (let i = 0; i <= 70; i++) { seed = seed * 16807 % 2147483647; o.push([i * 0.2, hook(A, 0.15, i * 0.2) + (seed / 2147483647 - 0.5) * 0.4]); } return o; };
+  const D1 = data(5, 11), D2 = data(10, 77);
+  const rms = (m, A, p, d) => Math.sqrt(d.reduce((s, q) => s + (m.f(A, p, q[0]) - q[1]) ** 2, 0) / d.length);
+  for (const k in M) {
+    const m = M[k]; let best = Infinity;
+    for (let i = 0; i <= 1000; i++) { const p = m.max * i / 1000, e = rms(m, 5, p, D1); if (e < best) { best = e; m.p = p; } }
+    m.e1 = best; m.e2 = rms(m, 10, m.p, D2);       // tuned on test 1 only
+  }
+  let cur = "none", run2 = false; const tried = new Set(["none"]);
+  function plot(svg, A, d, m) {
+    const W = Math.max(280, svg.clientWidth || 640), H = 130, L = 40, R = 8, B = 22;
+    const X = t => L + t / T * (W - L - R), Y = a => (H - B) / 2 + 2 - a / (A * 1.12) * ((H - B) / 2 - 2);
+    const num = a => (a < 0 ? "−" : "") + Math.abs(a) + "°";
+    let h = `<line x1="${L}" y1="${Y(0)}" x2="${W - R}" y2="${Y(0)}" stroke="#d9d4c7"/>`;
+    [A, 0, -A].forEach(a => { h += `<text x="${L - 6}" y="${Y(a) + 4}" text-anchor="end" font-size="11" fill="#4b5468">${num(a)}</text>`; });
+    [0, 4, 8, 12].forEach(t => { h += `<text x="${X(t)}" y="${H - 5}" text-anchor="middle" font-size="11" fill="#4b5468">${t} s</text>`; });
+    let q = ""; for (let i = 0; i <= 420; i++) { const t = T * i / 420; q += (i ? "L" : "M") + X(t).toFixed(1) + " " + Y(m.f(A, m.p, t)).toFixed(1); }
+    h += `<path d="${q}" fill="none" stroke="#b8456b" stroke-width="1.8"/>`;
+    d.forEach(c => { h += `<circle cx="${X(c[0]).toFixed(1)}" cy="${Y(c[1]).toFixed(1)}" r="2.5" fill="#8a92a3"/>`; });
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.innerHTML = h;
+  }
+  function draw() {
+    const m = M[cur], deg = v => v.toFixed(2) + "°";
+    $("lamp-slot").textContent = m.slot; $("lamp-slot").classList.toggle("empty", cur === "none");
+    $("lamp-t2").hidden = !run2;
+    plot($("lamp-p1"), 5, D1, m); if (run2) plot($("lamp-p2"), 10, D2, m);
+    $("lamp-e1").textContent = "· average miss " + deg(m.e1); $("lamp-e2").textContent = "· average miss " + deg(m.e2);
+    root.querySelectorAll("[data-brick]").forEach(b => { const s = b.dataset.brick === cur; b.classList.toggle("primary", s); b.setAttribute("aria-pressed", s); });
+    const r2 = $("lamp-run2"); r2.setAttribute("aria-pressed", run2); r2.textContent = run2 ? "Hide test 2" : "Run test 2: push twice as far";
+    $("lamp-log").innerHTML = Object.keys(M).filter(k => tried.has(k)).map(k => `<tr${k === cur ? ' class="cur"' : ""}><td>${M[k].name}</td><td>${deg(M[k].e1)}</td><td>${run2 ? deg(M[k].e2) : "not run yet"}</td></tr>`).join("");
+    const V = $("lamp-verdict"), all = tried.size === 4;
+    V.className = "verdict " + (!run2 ? "mid" : cur === "hook" ? "ok" : "bad");
+    V.textContent = cur === "none" ? "The model lamp never slows down, the real one does. You see the consequence, not the cause."
+      : !run2 ? (all ? "All three bricks remove most of the gap. Test 1 cannot prove which one is the cause, so run test 2."
+        : "This brick removes most of the gap. Is it the cause? Take it out and try the others before you decide.")
+      : cur === "hook" ? "This brick also predicts the bigger push, with no new tuning. Keep it."
+      : "It fitted test 1, but it slows the lamp too quickly after a bigger push. Take it out.";
+  }
+  root.querySelectorAll("[data-brick]").forEach(b => b.addEventListener("click", () => { cur = b.dataset.brick; tried.add(cur); draw(); }));
+  $("lamp-run2").addEventListener("click", () => { run2 = !run2; draw(); });
+  let rw = 0; window.addEventListener("resize", () => { const n = $("lamp-p1").clientWidth; if (n !== rw) { rw = n; draw(); } });
+  draw();
 })();
 </script>
 </body>
