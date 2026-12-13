@@ -64,6 +64,17 @@ convergence, frame indifference.
 Tests (`tests/test_fracture.py`): 1D bar strength vs the analytical AT2 value, irreversibility under load–unload,
 energy split, staggered convergence at every accepted step.
 
+## Project 6 — a CFD solver (lid-driven cavity)
+
+| File | What it is |
+|---|---|
+| `cfd.py` | 2D incompressible Navier–Stokes on a staggered grid: projection method, Adams–Bashforth 2, central differences, pressure by a cosine transform; streamfunction, vorticity, main-vortex fit; Taylor–Green solution and published cavity benchmark values |
+| `run_cfd.py` | one step in detail, steady flows at Re = 100, 400, 1000, centreline profiles, convergence, start-up animation (`--quick` skips the 256 × 256 run, `--anim` writes only the animation) |
+
+Tests (`tests/test_cfd.py`): cell-by-cell mass balance, pressure solver vs a direct solve, checkerboard modes, order of
+accuracy on the Taylor–Green vortex, centreline velocities vs Ghia et al. (1982), main vortex vs a spectral benchmark,
+explicit time-step limit.
+
 ## Physics showcases — one recorded simulation per field
 
 Each Physics page (`docs/physics/`) has a live browser demo plus one larger recorded simulation, written to
@@ -101,6 +112,7 @@ python -m tests.test_md            # ~10 s
 python -m tests.test_phasefield    # ~10 s
 python -m tests.test_nlfem         # ~1 s
 python -m tests.test_fracture      # ~5 s
+python -m tests.test_cfd           # ~30 s
 python -m tests.test_showcase_heat        # ~3 s
 python -m tests.test_showcase_waves       # ~10-20 s
 python -m tests.test_showcase_kh          # ~5 s
@@ -114,6 +126,7 @@ python -m solvers.run_md           # ~1 min
 python -m solvers.run_phasefield   # ~1.5 min
 python -m solvers.run_nlfem        # ~10 s
 python -m solvers.run_fracture     # ~2.5 min
+python -m solvers.run_cfd          # ~5 min
 ```
 
 Dependencies: numpy, scipy, matplotlib, Pillow. Animations are written as animated WebP with Pillow (`solvers/anim.py`; no ffmpeg needed): about five times smaller than a GIF at the same size, and in full colour.

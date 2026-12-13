@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build your own CFD solver — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; }
+  .tbl-wrap { overflow-x: auto; max-width: 100%; }
+  .results td, .results th { font-size: .88rem; }
+  .results td.num { font-family: var(--mono); font-size: .82rem; }
+  .pass { color: #2e9a4f; font-weight: 700; }
+  .file-table td:first-child { white-space: nowrap; }
+  .fig-svg { width: 100%; height: auto; display: block; margin: 0 auto; }
+  .cav-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 10px; font-size: .88rem; }
+  .cav-btns b { font-weight: 600; color: var(--ink-soft); }
+  .readout.pre { white-space: pre-wrap; min-height: 5.2em; }
+  details { margin: .5em 0; } details summary { cursor: pointer; font-weight: 600; }
+</style>
+</head>
+<body data-root="../" data-page="p-cfd">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-fvm)">Project 6 · Build your own CFD solver</div>
+  <h1>Build your own CFD solver</h1>
+  <p class="lede">Computational fluid dynamics (CFD) means computing how a fluid moves. Here we build a small solver for the
+    incompressible Navier–Stokes equations in about 100 lines of NumPy and test it on the classic first problem: a square
+    box of fluid whose lid slides sideways. The hard part is not the velocity. It is the <b>pressure</b>, which has no
+    equation of its own. We find it with a <b>projection method</b>: guess the velocity, then compute exactly the pressure
+    that repairs the guess.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#plan">What we build</a></li>
+    <li><a href="#problem">The difficulty: where is the pressure equation?</a></li>
+    <li><a href="#grid">Step 1: a staggered grid</a></li>
+    <li><a href="#predict">Step 2: predict the velocity</a></li>
+    <li><a href="#pressure">Step 3: solve for the pressure</a></li>
+    <li><a href="#correct">Step 4: correct the velocity</a></li>
+    <li><a href="#dt">How large can the time step be?</a></li>
+    <li><a href="#live">Live: the solver in your browser</a></li>
+    <li><a href="#results">Results</a></li>
+    <li><a href="#tests">Step 5: the checks</a></li>
+    <li><a href="#simple">SIMPLE, PISO and projection</a></li>
+    <li><a href="#run">Try it yourself</a></li>
+    <li><a href="#exercises">Exercises</a></li>
+    <li><a href="#references">References</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="plan">1. What we build</h2>
+  <p>The equations, their meaning and the Reynolds number are on the <a href="../physics/fluid-flow.html">fluid flow page</a>.
+    We take the density as constant and divide by it, so $p$ below stands for pressure over density:</p>
+  <div class="eqbox">$$\frac{\partial\mathbf u}{\partial t}+\nabla\cdot(\mathbf u\mathbf u)=-\nabla p+\nu\nabla^2\mathbf u,\qquad\nabla\cdot\mathbf u=0 .$$</div>
+  <p><b>The test problem: the lid-driven cavity.</b> A square box of side 1 is full of fluid at rest. At $t=0$ the lid starts to
+    slide to the right at speed 1, and the fluid sticks to all four walls. The lid drags the top layer along, the right wall
+    turns it down, and a large vortex forms. With side and speed equal to 1, the only number left is the Reynolds number,
+    $\mathrm{Re}=1/\nu$. The geometry is as simple as it can be, there is no inflow or outflow to worry about, and accurate
+    published results exist. That is why it is usually the first test of a new CFD code.</p>
+  <div class="flow">
+    <span class="node">staggered grid</span><span class="arrow">→</span>
+    <span class="node">predict $\mathbf u^*$</span><span class="arrow">→</span>
+    <span class="node">solve for $p$</span><span class="arrow">→</span>
+    <span class="node">correct $\mathbf u$</span><span class="arrow">→</span>
+    <span class="node">repeat until steady</span><span class="arrow">→</span>
+    <span class="node">checks</span>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="problem">2. The difficulty: where is the pressure equation?</h2>
+  <p>Count the equations. The momentum equation tells us how $\mathbf u$ changes in time. The other equation,
+    $\nabla\cdot\mathbf u=0$, says that the fluid entering any small region also leaves it. It contains no pressure
+    and no time derivative. So nothing tells us directly how $p$ changes.</p>
+  <p>The pressure has a different job. At every moment it takes <em>exactly the value needed to keep</em> $\nabla\cdot\mathbf u=0$. If
+    fluid starts to pile up somewhere, the pressure there rises and pushes it away. This suggests the method of Chorin
+    <a class="cite" href="#ref-1">[1]</a>:</p>
+  <ol class="steps">
+    <li><strong>Predict</strong>Move the velocity forward in time without any pressure. The result $\mathbf u^*$ is wrong: in some
+      cells fluid piles up, in others it disappears.</li>
+    <li><strong>Solve for the pressure</strong>Find the pressure whose gradient removes exactly that error. This is one Poisson equation.</li>
+    <li><strong>Correct</strong>Subtract the pressure gradient. Now every cell is in balance.</li>
+  </ol>
+  <p>In mathematical words, the correction <em>projects</em> $\mathbf u^*$ onto the velocity fields with zero divergence. That is
+    where the name projection method comes from <a class="cite" href="#ref-2">[2]</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="grid">3. Step 1: a staggered grid</h2>
+  <p>We cut the box into $N\times N$ square cells of side $h=1/N$. The obvious choice is to store $u$, $v$ and $p$ together at
+    each cell centre. It fails. The central difference for the pressure gradient, $(p_{i+1}-p_{i-1})/2h$, skips the cell
+    itself, so a pressure that alternates high–low–high–low gives <em>zero</em> force. The solver cannot see this
+    <b>checkerboard</b>, and nothing stops it from appearing in the answer.</p>
+  <p>The cure of Harlow and Welch <a class="cite" href="#ref-3">[3]</a> is to store the velocity where the fluid crosses from one cell to the next:
+    $u$ on the vertical faces, $v$ on the horizontal faces, $p$ at the centres.</p>
+  <figure>
+    <div class="card" style="max-width:760px;margin:0 auto"><svg class="fig-svg" viewBox="0 0 760 290" role="img" aria-label="Left: staggered grid with pressure at cell centres and velocities on the faces. Right: a checkerboard pressure gives no force with variables at cell centres, but a strong force on a staggered grid.">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2f6db5"/></marker>
+        <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c4532f"/></marker>
+        <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2e9a4f"/></marker>
+      </defs>
+      <g font-family="Segoe UI, system-ui, sans-serif">
+        <text x="20" y="24" font-size="14" font-weight="700" fill="#1d2330">Staggered grid</text>
+        <g fill="#fff" stroke="#b9b4a8" stroke-width="1.2">
+          <rect x="40" y="50" width="80" height="80"/><rect x="120" y="50" width="80" height="80"/><rect x="200" y="50" width="80" height="80"/>
+          <rect x="40" y="130" width="80" height="80"/><rect x="200" y="130" width="80" height="80"/></g>
+        <rect x="120" y="130" width="80" height="80" fill="#eef2fc" stroke="#1d2330" stroke-width="2"/>
+        <g fill="#1d2330"><circle cx="80" cy="90" r="4"/><circle cx="160" cy="90" r="4"/><circle cx="240" cy="90" r="4"/><circle cx="80" cy="170" r="4"/><circle cx="160" cy="170" r="5"/><circle cx="240" cy="170" r="4"/></g>
+        <g stroke="#2f6db5" stroke-width="2.6" marker-end="url(#ar)"><line x1="106" y1="170" x2="136" y2="170"/><line x1="186" y1="170" x2="216" y2="170"/></g>
+        <g stroke="#c4532f" stroke-width="2.6" marker-end="url(#ao)"><line x1="160" y1="224" x2="160" y2="196"/><line x1="160" y1="144" x2="160" y2="116"/></g>
+        <text x="160" y="189" text-anchor="middle" font-size="12" fill="#1d2330">p</text>
+        <text x="30" y="250" font-size="12" fill="#1d2330">● pressure p: cell centre</text>
+        <text x="30" y="267" font-size="12" fill="#2f6db5">→ velocity u: vertical faces</text>
+        <text x="30" y="284" font-size="12" fill="#c4532f">↑ velocity v: horizontal faces</text>
+        <line x1="325" y1="20" x2="325" y2="280" stroke="#e1ddd2"/>
+        <text x="350" y="24" font-size="14" font-weight="700" fill="#1d2330">What a checkerboard pressure does</text>
+        <text x="350" y="54" font-size="12" fill="#4b5468">All values at the cell centres: p₃ − p₁ = 1 − 1 = 0, no force</text>
+        <g stroke="#b9b4a8"><rect x="350" y="64" width="75" height="46" fill="#f3d9cf"/><rect x="425" y="64" width="75" height="46" fill="#dbe7f5"/><rect x="500" y="64" width="75" height="46" fill="#f3d9cf"/><rect x="575" y="64" width="75" height="46" fill="#dbe7f5"/></g>
+        <g font-size="14" font-weight="700" fill="#1d2330" text-anchor="middle"><text x="387" y="92">1</text><text x="462" y="92">0</text><text x="537" y="92">1</text><text x="612" y="92">0</text></g>
+        <path d="M387 114 C 420 138, 504 138, 537 114" fill="none" stroke="#8a92a3" stroke-width="1.6" stroke-dasharray="5 4"/>
+        <text x="462" y="150" text-anchor="middle" font-size="12" fill="#8a92a3">the middle cell is skipped</text>
+        <text x="350" y="186" font-size="12" fill="#4b5468">Staggered: every face sees p₂ − p₁, a strong force that removes the pattern</text>
+        <g stroke="#b9b4a8"><rect x="350" y="196" width="75" height="46" fill="#f3d9cf"/><rect x="425" y="196" width="75" height="46" fill="#dbe7f5"/><rect x="500" y="196" width="75" height="46" fill="#f3d9cf"/><rect x="575" y="196" width="75" height="46" fill="#dbe7f5"/></g>
+        <g font-size="14" font-weight="700" fill="#1d2330" text-anchor="middle"><text x="375" y="224">1</text><text x="462" y="224">0</text><text x="537" y="224">1</text><text x="624" y="224">0</text></g>
+        <g stroke="#2e9a4f" stroke-width="3" marker-end="url(#ag)"><line x1="408" y1="256" x2="444" y2="256"/><line x1="518" y1="256" x2="482" y2="256"/><line x1="558" y1="256" x2="594" y2="256"/></g>
+        <text x="612" y="275" text-anchor="middle" font-size="12" fill="#2e9a4f">force on each face</text>
+      </g>
+    </svg></div>
+    <figcaption>Left: where each unknown is stored. The four faces of the marked cell carry exactly the velocities needed for its
+      mass balance. Right: a high–low pressure pattern is invisible when all values share the cell centres, and strongly
+      resisted on a staggered grid.</figcaption>
+  </figure>
+  <p>The staggered grid has a second advantage. The mass balance of a cell uses only its own four faces:</p>
+  <div class="eqbox">$$(\nabla\cdot\mathbf u)_{i,j}=\frac{u_{i+1,j}-u_{i,j}}{h}+\frac{v_{i,j+1}-v_{i,j}}{h} .$$</div>
+<pre><code>def divergence(u, v, h):
+    return (u[1:, :] - u[:-1, :]) / h + (v[:, 1:] - v[:, :-1]) / h</code></pre>
+  <p>This is a <a href="../methods/fvm.html">finite-volume</a> balance: outflow minus inflow, with a shared value on each face.
+    The walls lie on faces too, so "no fluid crosses the wall" simply means that those face values stay zero.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="predict">4. Step 2: predict the velocity</h2>
+  <p>Collect everything except the pressure in one term, $\mathbf R=-\nabla\cdot(\mathbf u\mathbf u)+\nu\nabla^2\mathbf u$, and step forward
+    with the second-order Adams–Bashforth formula, which uses the current and the previous $\mathbf R$ (the very first step
+    uses forward Euler):</p>
+  <div class="eqbox">$$\mathbf u^*=\mathbf u^n+\Delta t\left(\tfrac32\mathbf R^n-\tfrac12\mathbf R^{n-1}\right).$$</div>
+  <p>All differences are central and second-order. Products such as $uv$ are formed at the cell corners from averages of the two neighbouring
+    values. For the $u$ equation:</p>
+<pre><code>ru = (-(u_cell[1:, :]**2 - u_cell[:-1, :]**2) / h          # -d(uu)/dx
+      - (uv[1:-1, 1:] - uv[1:-1, :-1]) / h                 # -d(uv)/dy
+      + nu * (u[2:, :] - 2 * u[1:-1, :] + u[:-2, :]) / h**2
+      + nu * (ug[1:-1, 2:] - 2 * ug[1:-1, 1:-1] + ug[1:-1, :-2]) / h**2)</code></pre>
+  <p><b>The moving lid.</b> The lid lies between rows of $u$ values, half a cell above the top one. We add a row of <b>ghost values</b>
+    outside the box and choose them so that the average at the wall is the wall speed:
+    $\tfrac12(u_\text{ghost}+u_\text{top})=U_\text{lid}$, so $u_\text{ghost}=2U_\text{lid}-u_\text{top}$. The walls at rest use $U=0$.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="pressure">5. Step 3: solve for the pressure</h2>
+  <p>We want the corrected velocity $\mathbf u^{n+1}=\mathbf u^*-\Delta t\,\nabla p$ to have zero divergence. Take the divergence of
+    both sides and set the left side to zero:</p>
+  <div class="eqbox">$$\nabla^2p=\frac{\nabla\cdot\mathbf u^*}{\Delta t},\qquad\frac{\partial p}{\partial n}=0\ \text{on the walls}.$$</div>
+  <p>This is the pressure equation that was missing. The wall condition follows from the grid: the velocity on a wall face is already correct
+    (zero), so it needs no correction, and the pressure gradient there must be zero. With these conditions $p$ is fixed only up
+    to a constant, which does not matter because only $\nabla p$ is used. We choose the mean of $p$ to be zero.</p>
+  <p>On a uniform box the discrete equation can be solved exactly with a cosine transform, because cosines are the eigenvectors of
+    this matrix. It costs little more than two fast Fourier transforms:</p>
+<pre><code>def solve_pressure(rhs, eig):
+    p_hat = dctn(rhs, type=2, norm="ortho")
+    p_hat[0, 0] = 0.0                       # the constant: no effect on grad p
+    safe = eig.copy()
+    safe[0, 0] = 1.0
+    return idctn(p_hat / safe, type=2, norm="ortho")</code></pre>
+  <div class="callout"><p><b>In a real geometry</b> the cosine trick does not work. The same linear system is then solved with
+    <a href="../methods/linear-algebra.html#multigrid">multigrid</a> or preconditioned
+    <a href="../methods/linear-algebra.html#krylov">conjugate gradients</a>. In many incompressible codes this is the most expensive
+    part of a time step.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="correct">6. Step 4: correct the velocity</h2>
+<pre><code># 1. predict
+self.u[1:-1, :] += dt * (1.5 * ru - 0.5 * ou)
+self.v[:, 1:-1] += dt * (1.5 * rv - 0.5 * ov)
+# 2. pressure
+self.p = solve_pressure(divergence(self.u, self.v, h) / dt, self.eig)
+# 3. correct
+self.u[1:-1, :] -= dt * (self.p[1:, :] - self.p[:-1, :]) / h
+self.v[:, 1:-1] -= dt * (self.p[:, 1:] - self.p[:, :-1]) / h</code></pre>
+  <p>That is the whole solver step. Because the same differences are used for the divergence, the pressure equation and the
+    correction, the balance of every cell closes <em>exactly</em>, not approximately. What remains is only computer round-off.</p>
+  <figure>
+    <img src="../assets/img/projects/cfd_steps.png" alt="Three maps of the cavity: the divergence of the predicted velocity is non-zero near the lid and the walls; the pressure is high in the top right corner and low in the top left corner; after correction the divergence is zero everywhere" style="width:100%">
+    <figcaption>One time step at Re = 400, $t=2$ on 64 × 64 cells. After the prediction, fluid piles up in some cells (red: more
+      leaves than enters, blue: more enters than leaves). The pressure that repairs this is high at the top right, where the lid drives fluid against the wall, and low at the top left and in the
+      vortex. After the correction the same colour scale shows nothing. (The colours are cut off: the
+      largest errors of the prediction, −13 and 6, are in the two cells where the lid meets the side walls.)</figcaption>
+  </figure>
+
+  <!-- ===================================================================== -->
+  <h2 id="dt">7. How large can the time step be?</h2>
+  <p>The step is explicit, so there are two limits:</p>
+  <div class="eqbox">$$\Delta t\le\frac{h^2}{8\nu}\ \ (\text{viscosity}),\qquad \Delta t\lesssim\frac{h}{2U}\ \ (\text{flow}).$$</div>
+  <ul>
+    <li><b>Viscosity.</b> The limit for Adams–Bashforth is half that of forward Euler, $h^2/(4\nu)$. Test 7 confirms it: 5 % below the limit the
+      run is stable, 5 % above it blows up. This limit wins at low Re and on fine grids, because halving $h$ makes the step four times smaller.</li>
+    <li><b>Flow.</b> Fluid should cross only about half a cell per step. Adams–Bashforth 2 with central differences is slightly unstable for pure
+      convection, so a little viscosity is needed. Here there is enough, and the factor ½ worked in every run on this page; it is a working
+      rule, not a proven bound.</li>
+  </ul>
+  <p>The code uses 80 % of the smaller limit. At Re = 1000 on 128 × 128 cells that is $\Delta t=0.0031$. Many codes treat the
+    viscous term implicitly to remove the first limit (exercise 3, and <a href="../methods/time-integration.html#imex">IMEX</a> on the
+    time-integration page) <a class="cite" href="#ref-4">[4]</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="live">8. Live: the solver in your browser</h2>
+  <div class="widget" id="cav" data-gate-label="Start the flow">
+    <p class="widget-title">Lid-driven cavity, 64 × 64 cells</p>
+    <p class="widget-sub">The same algorithm as the Python code, running live. The lid moves to the right. Left: the flow, with small dots carried
+      along. Right: the horizontal velocity on the vertical centreline, with the published values as circles.</p>
+    <div class="cav-btns"><b>Reynolds number</b>
+      <button class="btn" data-re="100">100</button><button class="btn" data-re="400">400</button><button class="btn" data-re="1000">1000</button></div>
+    <div class="cav-btns"><b>Colour</b>
+      <button class="btn" data-col="speed">Speed</button><button class="btn" data-col="vort">Vorticity</button><button class="btn" data-col="p">Pressure</button></div>
+    <div class="cav-btns"><button class="btn" id="cav-nop" aria-pressed="false">Skip the pressure step</button><button class="btn" id="cav-reset">Restart from rest</button></div>
+    <div class="widget-row">
+      <canvas id="cav-a" class="light" role="img" aria-label="Flow in the cavity"></canvas>
+      <canvas id="cav-b" class="light" role="img" aria-label="Centreline velocity compared with published values"></canvas>
+    </div>
+    <div class="readout pre" id="cav-read"></div>
+  </div>
+  <p><b>Things to try.</b></p>
+  <ul>
+    <li>Press <b>Skip the pressure step</b>. The lid still drags the fluid, but nothing turns it at the right wall. It piles up there, no vortex
+      forms, and the mass error in the readout becomes huge. Pressure is what makes a fluid go around corners.</li>
+    <li>Watch the start at Re = 1000. The vortex is born near the top right corner and then moves towards the middle of the box.</li>
+    <li>Compare how long each flow needs to become steady. With less viscosity, the motion takes longer to reach the middle of the vortex.</li>
+    <li>At Re = 1000 the curve stays slightly off the circles even when the flow is steady. That is the error of a 64 × 64 grid, and the next section shows
+      how it shrinks.</li>
+  </ul>
+
+  <!-- ===================================================================== -->
+  <h2 id="results">9. Results</h2>
+  <figure>
+    <img src="../assets/img/projects/cfd_cavity.webp" loading="lazy" alt="Animation of the cavity at Reynolds number 1000 from rest to time 40: coloured fluid layers are wound into a spiral by the growing vortex, vorticity spreads from the lid and the right wall, and the centreline velocity approaches the published steady values" style="width:100%">
+    <figcaption>Start-up at Re = 1000 on 128 × 128 cells. Left: the fluid is coloured by its starting height, so you can see the
+      vortex wind the layers into a spiral and mix them. Middle: vorticity, made at the walls and carried inside by the flow. Right: the
+      centreline velocity moves towards the published steady profile. One time unit is the time the lid needs to travel one box width.</figcaption>
+  </figure>
+  <figure>
+    <img src="../assets/img/projects/cfd_streamlines.png" loading="lazy" alt="Steady streamlines and speed for Re 100, 400 and 1000, with the main vortex and two corner vortices" style="width:100%">
+    <figcaption>Steady flow. Black lines are streamlines of the main vortex, the dot is its centre, and red lines are the weak vortices in the
+      bottom corners, which turn the other way. As Re grows, the main vortex moves from the upper right towards the middle and the corner
+      vortices grow. The line spacing is not uniform: the corner vortices are very weak and would otherwise be invisible.</figcaption>
+  </figure>
+  <figure>
+    <img src="../assets/img/projects/cfd_profiles.png" loading="lazy" alt="Centreline velocity profiles for three Reynolds numbers lying on the published points" style="width:100%">
+    <figcaption>Lines: this solver on 128 × 128 cells. Circles: the tables of Ghia, Ghia and Shin <a class="cite" href="#ref-5">[5]</a>, the
+      standard comparison for this problem. One published point at Re = 400 is far from our curve and also out of line with its own neighbours. It is
+      probably a misprint, so the test leaves it out.</figcaption>
+  </figure>
+  <figure>
+    <img src="../assets/img/projects/cfd_convergence.png" loading="lazy" alt="Error against number of cells on logarithmic axes, with slope minus two, for an exact solution and for the cavity" style="width:100%">
+    <figcaption>A second-order method makes the error four times smaller when the cell size is halved (dotted lines). Left: an exact solution of the
+      full equations, where we measure exactly this. Right: the main vortex of the cavity at Re = 1000 against a spectral benchmark. Here the
+      error falls about 3 to 3.7 times per halving, a little less than four
+      <a class="cite" href="#ref-6">[6]</a><a class="cite" href="#ref-7">[7]</a>.</figcaption>
+  </figure>
+  <div class="tbl-wrap"><table class="results">
+    <tr><th>Main vortex, Re = 1000</th><th>Strength $|\psi|$</th><th>Vorticity $|\omega|$</th><th>Centre $(x, y)$</th></tr>
+    <tr><td>This solver, 32 × 32 cells</td><td class="num">0.10244 (−13.9 %)</td><td class="num">1.8089 (−12.5 %)</td><td class="num">(0.5381, 0.5719)</td></tr>
+    <tr><td>This solver, 64 × 64 cells</td><td class="num">0.11357 (−4.5 %)</td><td class="num">1.9831 (−4.1 %)</td><td class="num">(0.5325, 0.5669)</td></tr>
+    <tr><td>This solver, 128 × 128 cells</td><td class="num">0.11748 (−1.2 %)</td><td class="num">2.0438 (−1.2 %)</td><td class="num">(0.5312, 0.5657)</td></tr>
+    <tr><td>This solver, 256 × 256 cells</td><td class="num">0.11854 (−0.3 %)</td><td class="num">2.0602 (−0.4 %)</td><td class="num">(0.5309, 0.5654)</td></tr>
+    <tr><td><b>Spectral benchmark</b> <a class="cite" href="#ref-6">[6]</a></td><td class="num">0.11894</td><td class="num">2.0678</td><td class="num">(0.5308, 0.5652)</td></tr>
+  </table></div>
+  <p class="meta">$\psi$ is the streamfunction: the amount of fluid circulating between the vortex centre and the wall. The benchmark values are taken from the
+    comparison table of Erturk and co-workers <a class="cite" href="#ref-7">[7]</a>.</p>
+  <div class="callout warn"><p><b>What these results do not show.</b> This is a two-dimensional model of an infinitely deep box. In a real box the end walls
+    and three-dimensional motion change the flow, so agreement with these tables verifies the <em>code</em>, not a prediction for an
+    experiment (<a href="../modelling/validation.html">verification and validation</a>). The two top corners, where the moving lid meets a fixed wall, are also
+    not physical: the velocity jumps there, and the pressure and vorticity grow without limit as the grid is refined.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="tests">10. Step 5: the checks</h2>
+  <p>The actual output of <code>python -m tests.test_cfd</code> (about 30 s):</p>
+  <div class="tbl-wrap"><table class="results">
+    <tr><th>#</th><th>Test</th><th>Measured</th><th>Required</th><th></th></tr>
+    <tr><td>1</td><td><b>Mass balance</b> of every cell after each of 400 steps, Re = 100 and 1000</td>
+      <td class="num">largest |∇·u| = 1.6e-14, 8.4e-15;<br>flow through walls = 0</td><td class="num">&lt; 1e-12; = 0</td><td class="pass">pass</td></tr>
+    <tr><td>2</td><td><b>Pressure solver</b> against a direct solve with the assembled matrix</td>
+      <td class="num">relative difference 3.0e-14</td><td class="num">&lt; 1e-10</td><td class="pass">pass</td></tr>
+    <tr><td>3</td><td><b>Checkerboard</b>: number of pressure patterns that give no force (periodic 8 × 8 grid)</td>
+      <td class="num">staggered 1 (the constant);<br>all at centres 4</td><td class="num">1; 4</td><td class="pass">pass</td></tr>
+    <tr><td>4</td><td><b>Exact solution</b> (Taylor–Green vortex): order of accuracy</td>
+      <td class="num">space 1.99, 2.00;<br>time 2.01, 2.02</td><td class="num">1.9–2.1;<br>1.8–2.4</td><td class="pass">pass</td></tr>
+    <tr><td>5</td><td><b>Centreline velocities</b> against Ghia et al., largest difference as a fraction of the lid speed</td>
+      <td class="num">Re 100 (64²): 0.009<br>Re 400 (64²): 0.008<br>Re 1000 (128²): 0.013</td><td class="num">&lt; 0.02</td><td class="pass">pass</td></tr>
+    <tr><td>6</td><td><b>Main vortex</b> at Re = 1000 against the spectral benchmark, N = 64 and 128</td>
+      <td class="num">order 1.88; extrapolated ψ 0.13 % low</td><td class="num">1.7–2.3; &lt; 0.3 %</td><td class="pass">pass</td></tr>
+    <tr><td>7</td><td><b>Time-step limit</b>: Re = 1, 5 % below and above $h^2/(8\nu)$</td>
+      <td class="num">stable for 2000 steps;<br>blows up after 330</td><td class="num">stable / unstable</td><td class="pass">pass</td></tr>
+  </table></div>
+  <div class="callout"><p><b>Why so many tests?</b> Each one catches a different mistake. Test 1 passes even when the physics is wrong, because any
+    velocity can be made divergence-free. Test 4 uses walls without friction, so it would not notice a wrong lid condition. Test 5 would notice, but
+    its reference data carry errors of about 1 % themselves. Only together do they support the code.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="simple">11. SIMPLE, PISO and projection</h2>
+  <p>Open the manual of a general CFD package and you will meet two other names. They use the same idea: make a
+    velocity, find the pressure that repairs its mass balance, correct. They differ in what they assume and in how often they repeat it
+    <a class="cite" href="#ref-8">[8]</a>.</p>
+  <div class="tbl-wrap"><table>
+    <tr><th></th><th>Projection (this page)</th><th>SIMPLE <a class="cite" href="#ref-9">[9]</a></th><th>PISO <a class="cite" href="#ref-10">[10]</a></th></tr>
+    <tr><td><b>Made for</b></td><td>flows that change in time</td><td>steady flows</td><td>flows that change in time, larger steps</td></tr>
+    <tr><td><b>Velocity guess</b></td><td>explicit, or only viscosity implicit</td><td>implicit, with the old pressure</td><td>implicit, with the old pressure</td></tr>
+    <tr><td><b>Pressure solves</b></td><td>one per step</td><td>one per iteration, hundreds of iterations</td><td>two or more per step</td></tr>
+    <tr><td><b>What is neglected</b></td><td>nothing in our explicit version; a small splitting error when viscosity is implicit</td>
+      <td>how a correction in one cell changes its neighbours</td><td>the same, but the second correction puts most of it back</td></tr>
+    <tr><td><b>Price</b></td><td>small time steps</td><td>needs under-relaxation: only part of each correction is applied</td><td>more work per step</td></tr>
+  </table></div>
+  <p><b>SIMPLE</b> stands for Semi-Implicit Method for Pressure-Linked Equations. It does not follow the flow in time; it repeats predict–solve–correct until
+    nothing changes. Because each correction ignores the neighbours, it overshoots, and <b>under-relaxation</b> keeps it stable. Typical
+    factors are about 0.7 for the velocity and 0.3 for the pressure. When it has converged, the neglected terms are zero, so they do not
+    affect the final answer.</p>
+  <p><b>PISO</b> (Pressure-Implicit with Splitting of Operators) adds a second correction, or more, inside each time step. The result is accurate enough in time that no
+    further iteration is needed.</p>
+  <p>General-purpose codes usually store all variables at the cell centres, because staggered grids are awkward on arbitrary meshes. They remove the
+    checkerboard with Rhie–Chow interpolation instead (see the <a href="../physics/fluid-flow.html#methods">traps</a> on the fluid flow page).</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="run">12. Try it yourself</h2>
+<pre><code>pip install -r requirements.txt
+python -m tests.test_cfd        # the seven checks above, about 30 s
+python -m solvers.run_cfd       # all figures and the animation on this page, about 5 min</code></pre>
+  <p>Or from a Python prompt:</p>
+<pre><code>from solvers import cfd
+flow = cfd.Cavity(64, Re=100)
+flow.run_to_steady()
+print(flow.primary_vortex())      # centre, strength and vorticity of the main vortex
+y, u = flow.u_centreline()        # compare with cfd.GHIA_Y, cfd.GHIA_U[100]</code></pre>
+  <div class="tbl-wrap"><table class="file-table">
+    <tr><th>File</th><th>What it contains</th></tr>
+    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/cfd.py"><code>solvers/cfd.py</code></a></td>
+      <td>divergence, momentum terms, cosine-transform pressure solver, the <code>Cavity</code> class, streamfunction and vorticity, Taylor–Green solution, published benchmark values</td></tr>
+    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/run_cfd.py"><code>solvers/run_cfd.py</code></a></td>
+      <td>the figures: one step in detail, steady flows, profiles, convergence, animation</td></tr>
+    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/tests/test_cfd.py"><code>tests/test_cfd.py</code></a></td>
+      <td>the seven checks (plain asserts, no pytest needed)</td></tr>
+  </table></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="exercises">13. Exercises</h2>
+  <ol>
+    <li><b>Break it.</b> Comment out the pressure correction and print <code>flow.max_divergence()</code>. Then remove only the factor 2 in the ghost value of the
+      lid. Which of the seven tests notice each mistake?</li>
+    <li><b>Two lids.</b> Let the bottom wall move as well, first in the same direction as the lid, then in the opposite one. How many main vortices do you get?</li>
+    <li><b>Implicit viscosity.</b> Treat $\nu\nabla^2\mathbf u$ with Crank–Nicolson. The viscous limit of section 7 disappears. How much faster do you reach the steady
+      state at Re = 100, and is the answer the same? Watch the boundary condition for $\mathbf u^*$ <a class="cite" href="#ref-4">[4]</a>.</li>
+    <li><b>Upwind.</b> Replace the central differences of the convective term with first-order upwinding. Compare the vortex strength at Re = 1000. How large is the extra
+      viscosity you have added (<a href="../methods/fvm.html#advection">hint</a>)?</li>
+    <li><b>Add heat.</b> Carry a temperature with the flow, keep the left wall hot and the right wall cold, stop the lid, and add the buoyancy force to the $v$ equation. You now have
+      natural convection (<a href="../physics/fluid-flow.html#coupling">couplings</a>).</li>
+    <li><b>Write SIMPLE.</b> Solve the steady equations with the algorithm of section 11 on the same staggered grid with the same central differences. It must converge to the same
+      velocities as this solver. Why?</li>
+  </ol>
+  <details><summary>Answer to the last question</summary>
+    <p>At a steady state both methods satisfy the same discrete momentum and mass equations. SIMPLE only takes a different path to them: its
+      neglected terms multiply corrections, and at convergence all corrections are zero. If the two answers differ by more than the convergence tolerance,
+      one of the codes has a bug. That makes it a strong test.</p></details>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Chorin, A. J. (1968). Numerical solution of the Navier–Stokes equations. <i>Mathematics of Computation</i> 22, 745–762.
+      <a href="https://doi.org/10.1090/S0025-5718-1968-0242392-2">doi:10.1090/S0025-5718-1968-0242392-2</a>
+      <span class="why">The original projection method.</span></li>
+    <li id="ref-2">Guermond, J. L., Minev, P. &amp; Shen, J. (2006). An overview of projection methods for incompressible flows. <i>Computer Methods in Applied Mechanics and Engineering</i> 195, 6011–6045.
+      <a href="https://doi.org/10.1016/j.cma.2005.10.010">doi:10.1016/j.cma.2005.10.010</a>
+      <span class="why">The family of projection methods and their splitting errors.</span></li>
+    <li id="ref-3">Harlow, F. H. &amp; Welch, J. E. (1965). Numerical calculation of time-dependent viscous incompressible flow of fluid with free surface. <i>The Physics of Fluids</i> 8, 2182–2189.
+      <a href="https://doi.org/10.1063/1.1761178">doi:10.1063/1.1761178</a>
+      <span class="why">The staggered marker-and-cell grid.</span></li>
+    <li id="ref-4">Kim, J. &amp; Moin, P. (1985). Application of a fractional-step method to incompressible Navier–Stokes equations. <i>Journal of Computational Physics</i> 59, 308–323.
+      <a href="https://doi.org/10.1016/0021-9991(85)90148-2">doi:10.1016/0021-9991(85)90148-2</a>
+      <span class="why">Adams–Bashforth convection with implicit viscosity, and the boundary condition for the predicted velocity.</span></li>
+    <li id="ref-5">Ghia, U., Ghia, K. N. &amp; Shin, C. T. (1982). High-Re solutions for incompressible flow using the Navier–Stokes equations and a multigrid method. <i>Journal of Computational Physics</i> 48, 387–411.
+      <a href="https://doi.org/10.1016/0021-9991(82)90058-4">doi:10.1016/0021-9991(82)90058-4</a>
+      <span class="why">The centreline velocity tables used in test 5 and in the live demo.</span></li>
+    <li id="ref-6">Botella, O. &amp; Peyret, R. (1998). Benchmark spectral results on the lid-driven cavity flow. <i>Computers &amp; Fluids</i> 27, 421–433.
+      <a href="https://doi.org/10.1016/S0045-7930(98)00002-4">doi:10.1016/S0045-7930(98)00002-4</a>
+      <span class="why">The very accurate vortex data at Re = 1000 used in test 6.</span></li>
+    <li id="ref-7">Erturk, E., Corke, T. C. &amp; Gökçöl, C. (2005). Numerical solutions of 2-D steady incompressible driven cavity flow at high Reynolds numbers. <i>International Journal for Numerical Methods in Fluids</i> 48, 747–774.
+      <a href="https://doi.org/10.1002/fld.953">doi:10.1002/fld.953</a>
+      <span class="why">Table 1 collects the Re = 1000 vortex data of many authors, the spectral values included.</span></li>
+    <li id="ref-8">Ferziger, J. H., Perić, M. &amp; Street, R. L. (2020). <i>Computational Methods for Fluid Dynamics</i> (4th ed.). Springer.
+      <a href="https://doi.org/10.1007/978-3-319-99693-6">doi:10.1007/978-3-319-99693-6</a>
+      <span class="why">Textbook treatment of SIMPLE, PISO and fractional-step methods, staggered and co-located grids.</span></li>
+    <li id="ref-9">Patankar, S. V. &amp; Spalding, D. B. (1972). A calculation procedure for heat, mass and momentum transfer in three-dimensional parabolic flows. <i>International Journal of Heat and Mass Transfer</i> 15, 1787–1806.
+      <a href="https://doi.org/10.1016/0017-9310(72)90054-3">doi:10.1016/0017-9310(72)90054-3</a>
+      <span class="why">The origin of SIMPLE.</span></li>
+    <li id="ref-10">Issa, R. I. (1986). Solution of the implicitly discretised fluid flow equations by operator-splitting. <i>Journal of Computational Physics</i> 62, 40–65.
+      <a href="https://doi.org/10.1016/0021-9991(86)90099-9">doi:10.1016/0021-9991(86)90099-9</a>
+      <span class="why">PISO.</span></li>
+  </ol>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* ---------- Widget: lid-driven cavity, the algorithm of solvers/cfd.py ----------
+   Staggered grid, Adams-Bashforth 2 + central differences, pressure by a cosine transform.
+   For N = 64 the transform is done with plain matrix products, which is fast enough and needs no library. */
+(function () {
+  const root = document.getElementById("cav");
+  if (!root) return;
+  const $ = id => document.getElementById(id);
+  const N = 64, M = N + 1, h = 1 / N;
+  const GY = [0, .0547, .0625, .0703, .1016, .1719, .2813, .4531, .5, .6172, .7344, .8516, .9531, .9609, .9688, .9766, 1];
+  const GU = {
+    100: [0, -.03717, -.04192, -.04775, -.06434, -.10150, -.15662, -.21090, -.20581, -.13641, .00332, .23151, .68717, .73722, .78871, .84123, 1],
+    400: [0, -.08186, -.09266, -.10338, -.14612, -.24299, -.32726, -.17119, -.11477, .02135, .16256, .29093, .55892, .61756, .68439, .75837, 1],
+    1000: [0, -.18109, -.20196, -.22220, -.29730, -.38289, -.27805, -.10648, -.06080, .05702, .18719, .33304, .46604, .51117, .57492, .65928, 1]
+  };
+  // u: (N+1) x N at i*N+j,  v: N x (N+1) at i*M+j,  p: N x N at i*N+j   (i along x, j along y)
+  const u = new Float64Array(M * N), v = new Float64Array(N * M), p = new Float64Array(N * N);
+  let ru = new Float64Array(M * N), rv = new Float64Array(N * M), ou = new Float64Array(M * N), ov = new Float64Array(N * M);
+  const ucc = new Float64Array(N * N), vcc = new Float64Array(N * N), uv = new Float64Array(M * M);
+  const C = new Float64Array(N * N), Ct = new Float64Array(N * N), lam = new Float64Array(N);
+  for (let k = 0; k < N; k++) {
+    lam[k] = (2 * Math.cos(Math.PI * k / N) - 2) / (h * h);
+    for (let i = 0; i < N; i++) { const c = Math.sqrt((k ? 2 : 1) / N) * Math.cos(Math.PI * k * (i + 0.5) / N); C[k * N + i] = c; Ct[i * N + k] = c; }
+  }
+  const A1 = new Float64Array(N * N), A2 = new Float64Array(N * N);
+  function mul(a, b, out) {                          // out = a b, N x N
+    out.fill(0);
+    for (let i = 0; i < N; i++) for (let k = 0; k < N; k++) {
+      const s = a[i * N + k], r = k * N, o = i * N;
+      for (let j = 0; j < N; j++) out[o + j] += s * b[r + j];
+    }
+  }
+  function solvePressure(dt) {                       // lap p = div(u) / dt, dp/dn = 0, mean(p) = 0
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++)
+      p[i * N + j] = ((u[(i + 1) * N + j] - u[i * N + j]) + (v[i * M + j + 1] - v[i * M + j])) / (h * dt);
+    mul(C, p, A1); mul(A1, Ct, A2);
+    for (let k = 0; k < N; k++) for (let l = 0; l < N; l++) A2[k * N + l] = k + l ? A2[k * N + l] / (lam[k] + lam[l]) : 0;
+    mul(Ct, A2, A1); mul(A1, C, p);
+  }
+  let Re = 400, nu = 1 / 400, dt = 0.001, t = 0, steps = 0, rate = 0, noP = false, colour = "speed", resets = 0;
+
+  // values with one ghost row: walls at rest, lid at speed 1
+  const U = (i, j) => j < 0 ? -u[i * N] : j >= N ? 2 - u[i * N + N - 1] : u[i * N + j];
+  const V = (i, j) => i < 0 ? -v[j] : i >= N ? -v[(N - 1) * M + j] : v[i * M + j];
+  function rhs() {
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      ucc[i * N + j] = 0.5 * (u[i * N + j] + u[(i + 1) * N + j]);
+      vcc[i * N + j] = 0.5 * (v[i * M + j] + v[i * M + j + 1]);
+    }
+    for (let i = 0; i < M; i++) for (let j = 0; j < M; j++) uv[i * M + j] = 0.25 * (U(i, j - 1) + U(i, j)) * (V(i - 1, j) + V(i, j));
+    const a = nu / (h * h);
+    for (let i = 1; i < N; i++) for (let j = 0; j < N; j++) {
+      const k = i * N + j;
+      ru[k] = (ucc[k - N] * ucc[k - N] - ucc[k] * ucc[k] + uv[i * M + j] - uv[i * M + j + 1]) / h
+        + a * (u[k + N] + u[k - N] + U(i, j + 1) + U(i, j - 1) - 4 * u[k]);
+    }
+    for (let i = 0; i < N; i++) for (let j = 1; j < N; j++) {
+      const k = i * M + j, c = i * N + j;
+      rv[k] = (vcc[c - 1] * vcc[c - 1] - vcc[c] * vcc[c] + uv[i * M + j] - uv[(i + 1) * M + j]) / h
+        + a * (V(i + 1, j) + V(i - 1, j) + v[k + 1] + v[k - 1] - 4 * v[k]);
+    }
+  }
+  const prev = new Float64Array(M * N);
+  function step(measure) {
+    if (measure) prev.set(u);
+    rhs();
+    const a = steps ? 1.5 : 1, b = steps ? 0.5 : 0;
+    for (let i = 1; i < N; i++) for (let j = 0; j < N; j++) { const k = i * N + j; u[k] += dt * (a * ru[k] - b * ou[k]); }
+    for (let i = 0; i < N; i++) for (let j = 1; j < N; j++) { const k = i * M + j; v[k] += dt * (a * rv[k] - b * ov[k]); }
+    if (!noP) {
+      solvePressure(dt);
+      const s = dt / h;
+      for (let i = 1; i < N; i++) for (let j = 0; j < N; j++) u[i * N + j] -= s * (p[i * N + j] - p[(i - 1) * N + j]);
+      for (let i = 0; i < N; i++) for (let j = 1; j < N; j++) v[i * M + j] -= s * (p[i * N + j] - p[i * N + j - 1]);
+    }
+    let x = ru; ru = ou; ou = x; x = rv; rv = ov; ov = x;
+    steps++; t += dt;
+    if (measure) { rate = 0; for (let k = 0; k < u.length; k++) rate = Math.max(rate, Math.abs(u[k] - prev[k])); rate /= dt; }
+  }
+  function maxDiv() {
+    let m = 0;
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++)
+      m = Math.max(m, Math.abs((u[(i + 1) * N + j] - u[i * N + j] + v[i * M + j + 1] - v[i * M + j]) / h));
+    return m;
+  }
+
+  // ---- tracer dots ----
+  const NP = 420, px = new Float64Array(NP), py = new Float64Array(NP);
+  function seed() { let s = 12345; const r = () => (s = s * 16807 % 2147483647) / 2147483647; for (let k = 0; k < NP; k++) { px[k] = 0.01 + 0.98 * r(); py[k] = 0.01 + 0.98 * r(); } }
+  const lin = (f, i, j, ni, nj, w) => {
+    i = Math.max(0, Math.min(ni - 1.001, i)); j = Math.max(0, Math.min(nj - 1.001, j));
+    const a = Math.floor(i), b = Math.floor(j), x = i - a, y = j - b, k = a * w + b;
+    return (1 - x) * ((1 - y) * f[k] + y * f[k + 1]) + x * ((1 - y) * f[k + w] + y * f[k + w + 1]);
+  };
+  function moveDots(T) {
+    for (let k = 0; k < NP; k++) {
+      const a = lin(u, px[k] / h, py[k] / h - 0.5, M, N, N), b = lin(v, px[k] / h - 0.5, py[k] / h, N, M, M);
+      px[k] = Math.max(0.003, Math.min(0.997, px[k] + T * a)); py[k] = Math.max(0.003, Math.min(0.997, py[k] + T * b));
+    }
+  }
+
+  // ---- drawing ----
+  const W = 420, H = 440, L = 16, TOP = 34, S = 388;
+  const ga = Site.setupCanvas($("cav-a"), W, H), gb = Site.setupCanvas($("cav-b"), W, H);
+  const off = document.createElement("canvas"); off.width = off.height = N;
+  const og = off.getContext("2d"), img = og.createImageData(N, N);
+  function drawFlow() {
+    let bad = false;
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const a = 0.5 * (u[i * N + j] + u[(i + 1) * N + j]), b = 0.5 * (v[i * M + j] + v[i * M + j + 1]);
+      if (!(Math.abs(a) + Math.abs(b) < 50)) bad = true;
+      let c;
+      if (colour === "speed") c = Site.colormap(0.95 * Math.hypot(a, b));
+      else if (colour === "p") c = Site.diverging(p[i * N + j] * 6);
+      else {
+        const dv = (V(i + 1, j) + V(i + 1, j + 1) - V(i - 1, j) - V(i - 1, j + 1)) / (4 * h), du = (U(i, j + 1) + U(i + 1, j + 1) - U(i, j - 1) - U(i + 1, j - 1)) / (4 * h);
+        c = Site.diverging((dv - du) / 6);
+      }
+      const k = 4 * ((N - 1 - j) * N + i);
+      img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = 255;
+    }
+    og.putImageData(img, 0, 0);
+    ga.clearRect(0, 0, W, H);
+    ga.imageSmoothingEnabled = true; ga.drawImage(off, L, TOP, S, S);
+    ga.fillStyle = colour === "speed" ? "rgba(255,255,255,.85)" : "rgba(29,35,48,.6)";
+    for (let k = 0; k < NP; k++) { ga.beginPath(); ga.arc(L + px[k] * S, TOP + (1 - py[k]) * S, 1.6, 0, 6.3); ga.fill(); }
+    ga.strokeStyle = "#1d2330"; ga.lineWidth = 2; ga.strokeRect(L, TOP, S, S);
+    ga.fillStyle = "#1d2330"; ga.font = "600 14px system-ui, sans-serif"; ga.textAlign = "center"; ga.textBaseline = "middle";
+    ga.fillText("lid moves this way  ⟶", W / 2, 17);
+    return bad;
+  }
+  function drawProfile() {
+    const x0 = 46, y0 = TOP, w = W - x0 - 14, hh = S - 18, X = a => x0 + (a + 0.5) / 1.6 * w, Y = b => y0 + (1 - b) * hh;
+    gb.clearRect(0, 0, W, H); gb.font = "13px system-ui, sans-serif"; gb.lineWidth = 1; gb.textBaseline = "middle";
+    gb.strokeStyle = "#e8e5dd"; gb.fillStyle = "#4b5468";
+    for (const a of [-0.5, 0, 0.5, 1]) { gb.beginPath(); gb.moveTo(X(a), Y(0)); gb.lineTo(X(a), Y(1)); gb.stroke(); gb.textAlign = "center"; gb.fillText(String(a).replace("-", "−"), X(a), Y(0) + 14); }
+    for (const b of [0, 0.5, 1]) { gb.beginPath(); gb.moveTo(X(-0.5), Y(b)); gb.lineTo(X(1.1), Y(b)); gb.stroke(); gb.textAlign = "right"; gb.fillText(String(b), x0 - 7, Y(b)); }
+    gb.textAlign = "center"; gb.fillText("horizontal velocity u / lid speed", x0 + w / 2, H - 8);
+    gb.textAlign = "left"; gb.fillText("height y", 6, 14);
+    gb.strokeStyle = "#2f6db5"; gb.lineWidth = 2.2; gb.beginPath(); gb.moveTo(X(0), Y(0));
+    for (let j = 0; j < N; j++) gb.lineTo(X(Math.max(-0.5, Math.min(1.1, u[N / 2 * N + j]))), Y((j + 0.5) * h));
+    gb.lineTo(X(1), Y(1)); gb.stroke();
+    gb.strokeStyle = "#1d2330"; gb.fillStyle = "#fff"; gb.lineWidth = 1.4;
+    GY.forEach((y, k) => { gb.beginPath(); gb.arc(X(GU[Re][k]), Y(y), 4, 0, 6.3); gb.fill(); gb.stroke(); });
+    const ly = Y(0.42), lx = X(0.36);
+    gb.beginPath(); gb.arc(lx + 8, ly, 4, 0, 6.3); gb.fill(); gb.stroke();
+    gb.strokeStyle = "#2f6db5"; gb.lineWidth = 2.2; gb.beginPath(); gb.moveTo(lx, ly + 22); gb.lineTo(lx + 16, ly + 22); gb.stroke();
+    gb.fillStyle = "#1d2330"; gb.textAlign = "left"; gb.fillText("published, steady flow", lx + 24, ly); gb.fillText("this solver, now", lx + 24, ly + 22);
+  }
+  function difference() {
+    let m = 0;
+    for (let k = 1; k < GY.length - 1; k++) {
+      const s = GY[k] / h - 0.5, j = Math.floor(s), f = s - j, at = q => q >= N ? 2 - u[N / 2 * N + N - 1] : u[N / 2 * N + q];
+      m = Math.max(m, Math.abs((1 - f) * at(j) + f * at(j + 1) - GU[Re][k]));
+    }
+    return m;
+  }
+  function report() {
+    const d = maxDiv(), steady = rate < 2e-3 && t > 5;
+    let s = "Re = " + Re + "   time t = " + t.toFixed(1) + "   steps = " + steps + "   Δt = " + dt.toFixed(4) +
+      "\nmass balance: largest |∇·u| = " + d.toExponential(1) + (noP ? "   ← fluid is piling up and disappearing" : "   (round-off: every cell is in balance)");
+    if (noP) s += "\nno pressure: the flow cannot turn at the right wall, so no vortex forms";
+    else s += "\n" + (steady ? "steady" : "still developing") + ": fastest change |∂u/∂t| = " + rate.toExponential(1) +
+      "\nlargest difference from the published profile: " + (100 * difference()).toFixed(1) + " % of the lid speed" + (steady ? "" : " (compare when steady)");
+    if (resets) s += "\nthe run blew up and was restarted " + resets + "×";
+    $("cav-read").textContent = s;
+  }
+  function init() {
+    nu = 1 / Re; dt = 0.8 * Math.min(h * h / (8 * nu), 0.5 * h);
+    for (const a of [u, v, p, ru, rv, ou, ov]) a.fill(0);
+    t = 0; steps = 0; rate = 1; seed();
+  }
+  function show() {
+    root.querySelectorAll("[data-re]").forEach(b => { const s = +b.dataset.re === Re; b.classList.toggle("primary", s); b.setAttribute("aria-pressed", s); });
+    root.querySelectorAll("[data-col]").forEach(b => { const s = b.dataset.col === colour; b.classList.toggle("primary", s); b.setAttribute("aria-pressed", s); });
+    const q = $("cav-nop"); q.classList.toggle("primary", noP); q.setAttribute("aria-pressed", noP); q.textContent = noP ? "Pressure step skipped: turn it back on" : "Skip the pressure step";
+    if (drawFlow()) { resets++; init(); drawFlow(); }
+    drawProfile(); report();
+  }
+
+  let visible = false, raf = 0, spf = 6;
+  function loop() {
+    raf = 0;
+    if (!visible) return;
+    const t0 = performance.now();
+    const cap = Math.max(1, Math.round(0.06 / dt));                  // at most 0.06 time units per frame, so the motion stays readable
+    const n = Math.min(spf, cap);
+    for (let s = 0; s < n; s++) { step(s === n - 1); moveDots(dt); }
+    const ms = performance.now() - t0;
+    spf = Math.max(1, Math.min(60, Math.round(n * 14 / Math.max(ms, 0.5))));
+    show();
+    raf = requestAnimationFrame(loop);
+  }
+  root.querySelectorAll("[data-re]").forEach(b => b.addEventListener("click", () => { Re = +b.dataset.re; resets = 0; init(); show(); }));
+  root.querySelectorAll("[data-col]").forEach(b => b.addEventListener("click", () => { colour = b.dataset.col; show(); }));
+  $("cav-nop").addEventListener("click", () => { noP = !noP; resets = 0; init(); show(); });
+  $("cav-reset").addEventListener("click", () => { resets = 0; init(); show(); });
+  init(); show();
+  Site.whenVisible(root, () => { visible = true; if (!raf) raf = requestAnimationFrame(loop); }, () => { visible = false; });
+})();
+</script>
+</body>
+</html>

@@ -364,7 +364,8 @@
     <div class="card"><span class="band" style="background:var(--c-fvm)"></span><h3><a href="../methods/fvm.html">Finite volume</a></h3>
       <p>The workhorse of CFD (OpenFOAM, Fluent, STAR-CCM+): exact conservation of mass and momentum per cell, any polyhedral
         mesh, robust upwind-biased convection. Incompressible solvers couple pressure and velocity by SIMPLE/PISO
-        (pressure-correction) or projection methods <a class="cite" href="#ref-7">[7]</a>.</p></div>
+        (pressure-correction) or projection methods <a class="cite" href="#ref-7">[7]</a>. Build one yourself:
+        <a href="../projects/cfd-solver.html">Project 6</a>.</p></div>
     <div class="card"><span class="band" style="background:var(--c-fem)"></span><h3><a href="../methods/fem.html">Finite element</a></h3>
       <p>Natural for Stokes flow, complex geometry, fluid–structure interaction and adaptive meshes. Needs either
         inf-sup-stable element pairs (Taylor–Hood: quadratic velocity, linear pressure) or stabilisation (SUPG/PSPG)
@@ -385,7 +386,8 @@
       FVM) a "checkerboard" pressure that alternates from node to node produces zero discrete gradient: the solver cannot
       see it, and the pressure fills with oscillations. The discrete spaces must satisfy the inf-sup (Ladyzhenskaya–Babuška–Brezzi)
       condition, or be stabilised: staggered grids, Rhie–Chow interpolation of face velocities in collocated FVM
-      <a class="cite" href="#ref-10">[10]</a>, Taylor–Hood elements or PSPG in FEM.</li>
+      <a class="cite" href="#ref-10">[10]</a>, Taylor–Hood elements or PSPG in FEM. A drawing of the checkerboard is in
+      <a href="../projects/cfd-solver.html#grid">Project 6</a>.</li>
     <li><strong>Convection-dominated instability</strong>
       Central differencing of $(\mathbf u\cdot\nabla)\mathbf u$ produces wiggles when the cell Reynolds (Péclet) number
       $Uh/\nu$ exceeds 2. First-order upwinding cures this by adding numerical viscosity $\approx Uh/2$, which can exceed

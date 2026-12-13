@@ -56,6 +56,7 @@
     { id: "p-pf", href: "projects/phase-field-solver.html", title: "3 · Phase-field solver", section: "projects" },
     { id: "p-nlfem", href: "projects/nonlinear-fem.html", title: "4 · Nonlinear FEM", section: "projects" },
     { id: "p-frac", href: "projects/coupled-fracture.html", title: "5 · Coupled fracture", section: "projects" },
+    { id: "p-cfd", href: "projects/cfd-solver.html", title: "6 · CFD solver", section: "projects" },
     { id: "map", href: "map.html", title: "Levels & physics × methods", section: "map" },
   ];
 

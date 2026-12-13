@@ -201,7 +201,8 @@
         knows its owner and neighbour cell, its area vector $\mathbf S_f$ and the vector $\mathbf d$ joining the two centres.
         The diffusive flux $-k\nabla u\cdot\mathbf S_f\approx -k\,|\mathbf S_f|\,(u_N-u_P)/|\mathbf d|$ is exact only when
         $\mathbf d\parallel\mathbf S_f$; skewed meshes add a <b>non-orthogonal correction</b> using the cell gradient.
-        Incompressible flow solvers add pressure–velocity coupling (SIMPLE/PISO with Rhie–Chow interpolation <a class="cite" href="#ref-6">[6]</a>).</p></div>
+        Incompressible flow solvers add pressure–velocity coupling (SIMPLE/PISO with Rhie–Chow interpolation <a class="cite" href="#ref-6">[6]</a>);
+        <a href="../projects/cfd-solver.html#simple">Project 6</a> explains how these differ.</p></div>
     <div class="card"><h3>Godunov methods &amp; Riemann solvers</h3>
       <p>For non-linear conservation laws (Euler equations, shallow water) the face sees two different states,
         $u_L$ and $u_R$. Godunov's idea: solve this local <b>Riemann problem</b> (a jump between two constant states)
