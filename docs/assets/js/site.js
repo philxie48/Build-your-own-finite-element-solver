@@ -95,6 +95,8 @@
       <p class="contact-line"><a href="${root}contact.html"${current === "contact" ? ' aria-current="page"' : ""}>Contact</a>
         <span>Researcher: DuoDuo</span>
         <span>Assistant's email: <a href="mailto:bxiework65@gmail.com">bxiework65@gmail.com</a></span></p>
+      <p class="accuracy-note">This is a learning resource and may contain mistakes. Check the cited sources before using anything here
+        for real design or research. Found an error? Please <a href="mailto:bxiework65@gmail.com">email us</a>.</p>
       Simulation Encyclopedia — from electrons to engineering parts. Interactive demos run in your browser;
       the reference solvers are in the <code>solvers/</code> folder of the repository.
     </div></footer>`;
