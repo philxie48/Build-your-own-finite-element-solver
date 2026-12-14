@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solid mechanics — displacement, strain, stress — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  details { margin: .5em 0; } details summary { cursor: pointer; font-weight: 600; }
+  .tbl-wrap { overflow-x: auto; }
+  .controls select { font: inherit; font-size: .86rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .fig-svg { width: 100%; max-width: 700px; display: block; margin: 0 auto; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .kir-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .8rem; color: var(--ink-soft); margin-top: 6px; align-items: center; }
+  .kir-bar { display: inline-block; width: 120px; height: 10px; border-radius: 3px; vertical-align: middle; margin: 0 6px; border: 1px solid var(--line); }
+</style>
+</head>
+<body data-root="../" data-page="ph-solid">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-phys)">Physics · Fields</div>
+  <h1>Solid mechanics: displacement, strain and stress</h1>
+  <p class="lede">Solid mechanics describes how a solid body deforms and carries load. The unknown is the displacement field.
+    Its gradient gives the strain, a material law turns strain into stress, and the balance of momentum makes the stresses carry
+    the loads. Linear elasticity is the simplest case and the base of every structural code. Plasticity, viscoelasticity and damage
+    are added when the material yields, creeps or softens. This page collects the laws, typical material numbers, the PDE types and
+    their solvers, stress concentrations, waves, and the traps that make finite-element stresses wrong.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#field">The fields: displacement, strain, stress</a></li>
+    <li><a href="#balance">Balance of momentum</a></li>
+    <li><a href="#constitutive">Material laws</a></li>
+    <li><a href="#pde">The PDE: static, dynamic, concentrated</a></li>
+    <li><a href="#bc">Boundary and initial conditions</a></li>
+    <li><a href="#demo">Live: a hole in a plate; yielding under thermal cycles</a></li>
+<li><a href="#showcase">Showcase: elastic waves scattering off a hole</a></li>
+    <li><a href="#methods">Numerical methods and traps</a></li>
+    <li><a href="#coupling">Couplings to other fields</a></li>
+    <li><a href="#scales">Scales, and where plasticity comes from</a></li>
+    <li><a href="#bracket">In the bracket</a></li>
+    <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="field">1. The fields: displacement, strain and stress</h2>
+  <p>The primary unknown is the <b>displacement</b> $\mathbf u(\mathbf x,t)$, a <b>vector field</b> in metres: how far each material
+    point has moved from its reference position. Two derived <b>tensor fields</b> do the physics:</p>
+  <ul>
+    <li><b>Strain</b>, dimensionless and symmetric, measures the change of shape and size. For small displacement gradients it is
+      $\boldsymbol\varepsilon = \tfrac12(\nabla\mathbf u + \nabla\mathbf u^{\mathsf T})$: the diagonal entries are stretches, the off-diagonal
+      ones half the change of a right angle. Rigid rotations produce no strain only approximately. With rotations beyond a few degrees,
+      or strains beyond a few per cent, use the deformation gradient $\mathbf F = \mathbf I + \nabla\mathbf u$ and a finite strain
+      such as Green–Lagrange $\mathbf E = \tfrac12(\mathbf F^{\mathsf T}\mathbf F - \mathbf I)$ (see
+      <a href="../modelling/choosing-equations.html#kinematics">Choosing the equations: kinematics</a>, where a rotating strap shows the
+      fake stress a small-strain model invents).</li>
+    <li><b>Stress</b> $\boldsymbol\sigma$ (Cauchy stress, in Pa, usually quoted in MPa = N/mm²) is the force per unit area that
+      neighbouring material exerts across a surface: the traction on a plane with normal $\mathbf n$ is $\mathbf t = \boldsymbol\sigma\mathbf n$.
+      It is symmetric, so in 3D it has six independent components (three in 2D).</li>
+  </ul>
+  <figure>
+    <svg class="fig-svg" viewBox="0 0 700 250" role="img" aria-label="Left: a square grid of material points before (dashed) and after (solid) deformation, with displacement arrows. Right: a small square element with normal stresses sigma-xx and sigma-yy and shear stress tau-xy on its faces.">
+      <defs>
+        <marker id="sm-ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2f5bd3"/></marker>
+        <marker id="sm-ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#c4532f"/></marker>
+      </defs>
+      <!-- undeformed grid -->
+      <g fill="none" stroke="#8a92a3" stroke-dasharray="4 3">
+        <rect x="40" y="50" width="150" height="150"/>
+        <path d="M90 50V200M140 50V200M40 100H190M40 150H190"/>
+      </g>
+      <!-- deformed grid: stretched in x, sheared -->
+      <g fill="none" stroke="#1d2330" stroke-width="1.6">
+        <path d="M60 205 L250 195 L270 50 L80 60 Z"/>
+        <path d="M123 202 L143 57 M187 199 L207 54 M67 157 L257 147 M73 108 L263 99"/>
+      </g>
+      <path d="M190 200 L246 196" stroke="#2f5bd3" stroke-width="2" marker-end="url(#sm-ar)"/>
+      <path d="M190 50 L266 50" stroke="#2f5bd3" stroke-width="2" marker-end="url(#sm-ar)"/>
+      <path d="M40 50 L76 59" stroke="#2f5bd3" stroke-width="2" marker-end="url(#sm-ar)"/>
+      <text x="160" y="232" text-anchor="middle" font-size="12" fill="#4b5468">dashed: reference · solid: deformed · arrows: u</text>
+      <!-- stress element -->
+      <rect x="470" y="75" width="100" height="100" fill="#f2f0ea" stroke="#1d2330" stroke-width="1.6"/>
+      <path d="M570 125 h55" stroke="#c4532f" stroke-width="2.4" marker-end="url(#sm-ar2)"/>
+      <path d="M470 125 h-55" stroke="#c4532f" stroke-width="2.4" marker-end="url(#sm-ar2)"/>
+      <path d="M520 75 v-45" stroke="#c4532f" stroke-width="2.4" marker-end="url(#sm-ar2)"/>
+      <path d="M520 175 v45" stroke="#c4532f" stroke-width="2.4" marker-end="url(#sm-ar2)"/>
+      <path d="M578 160 v-70" stroke="#2f5bd3" stroke-width="2" marker-end="url(#sm-ar)"/>
+      <path d="M462 90 v70" stroke="#2f5bd3" stroke-width="2" marker-end="url(#sm-ar)"/>
+      <path d="M485 67 h70" stroke="#2f5bd3" stroke-width="2" marker-end="url(#sm-ar)"/>
+      <path d="M555 183 h-70" stroke="#2f5bd3" stroke-width="2" marker-end="url(#sm-ar)"/>
+      <text x="632" y="129" font-size="14" fill="#c4532f" font-style="italic">σxx</text>
+      <text x="528" y="32" font-size="14" fill="#c4532f" font-style="italic">σyy</text>
+      <text x="586" y="100" font-size="14" fill="#2f5bd3" font-style="italic">τxy</text>
+      <text x="520" y="242" text-anchor="middle" font-size="12" fill="#4b5468">stress on a small element: normal (red) and shear (blue)</text>
+    </svg>
+    <figcaption>Displacement is a vector per point; strain and stress are symmetric tensors per point.</figcaption>
+  </figure>
+
+  <!-- ===================================================================== -->
+  <h2 id="balance">2. The balance law: linear momentum</h2>
+  <p>For any part $V$ of the body, the rate of change of momentum equals the surface tractions plus the body force $\rho\mathbf b$
+    (gravity, inertial forces in a rotating frame, magnetic forces):</p>
+  $$\frac{d}{dt}\int_V \rho\,\dot{\mathbf u}\,dV = \oint_{\partial V}\boldsymbol\sigma\mathbf n\,dA + \int_V\rho\,\mathbf b\,dV
+    \quad\Longrightarrow\quad \rho\,\ddot{\mathbf u} = \nabla\cdot\boldsymbol\sigma + \rho\,\mathbf b .$$
+  <p>Balance of angular momentum makes $\boldsymbol\sigma$ symmetric. In the <b>static</b> (quasi-static) case the inertia term is dropped,
+    $\nabla\cdot\boldsymbol\sigma + \rho\mathbf b = \mathbf 0$. This is valid when the load changes slowly compared with the time an elastic
+    wave needs to cross the body (<a href="#waves">section 4</a>). In integral (weak) form, the same law is the principle of virtual work
+    that the <a href="../methods/fem.html#weak">finite element method</a> discretises. Mass balance is automatic in a Lagrangian description,
+    and the energy balance is the <a href="heat.html#balance">heat equation</a>. The general structure, balance + kinematics + material
+    law, is laid out on <a href="../modelling/choosing-equations.html#balance">Choosing the equations</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="constitutive">3. Material laws</h2>
+  <h3>Linear elasticity: Hooke's law</h3>
+  <p>For small strains and stresses below yield, the stress is linear in the strain, $\boldsymbol\sigma = \mathbb C:\boldsymbol\varepsilon$.
+    For an <b>isotropic</b> material two constants suffice:</p>
+  $$\boldsymbol\sigma = \lambda\,(\mathrm{tr}\,\boldsymbol\varepsilon)\,\mathbf I + 2\mu\,\boldsymbol\varepsilon,\qquad
+    \boldsymbol\varepsilon = \frac{1+\nu}{E}\,\boldsymbol\sigma - \frac{\nu}{E}\,(\mathrm{tr}\,\boldsymbol\sigma)\,\mathbf I,$$
+  $$\mu = G = \frac{E}{2(1+\nu)},\qquad K = \frac{E}{3(1-2\nu)},\qquad \lambda = \frac{E\nu}{(1+\nu)(1-2\nu)} .$$
+  <p>$E$ is Young's modulus (uniaxial stiffness), $\nu$ Poisson's ratio (lateral contraction), $G$ the shear modulus, $K$ the bulk modulus
+    and $\lambda$ Lamé's first parameter. For the bracket's aluminium ($E = 70$ GPa, $\nu = 0.33$): $G = 26.3$ GPa, $K = 68.6$ GPa,
+    $\lambda = 51.1$ GPa. As $\nu\to\tfrac12$ the bulk modulus becomes infinite: the material is incompressible (rubber, and the plastic
+    flow of metals). This limit is the origin of <a href="#methods">volumetric locking</a>.</p>
+  <p><b>Anisotropy.</b> In general $\mathbb C$ has 21 independent constants. Orthotropic materials (wood, rolled sheet, fibre laminates) have 9,
+    transversely isotropic ones (unidirectional composites) 5, and cubic crystals 3 ($C_{11}, C_{12}, C_{44}$). A single aluminium crystal is
+    nearly isotropic (Zener ratio $2C_{44}/(C_{11}-C_{12})\approx1.2$), copper is strongly anisotropic (≈ 3.2). A random polycrystal averages
+    this out, which is why $E$ and $\nu$ are enough for engineering metals.</p>
+
+  <h3>Thermal strain</h3>
+  <p>Temperature changes add a stress-free strain, $\boldsymbol\varepsilon = \boldsymbol\varepsilon^{el} + \alpha\,\Delta T\,\mathbf I$, so
+    $\boldsymbol\sigma = \mathbb C:(\boldsymbol\varepsilon - \alpha\Delta T\,\mathbf I)$. Free expansion gives no stress. Full constraint
+    gives $-E\alpha\Delta T$ for a bar held in one direction, $-E\alpha\Delta T/(1-\nu)$ for a plate held in its plane, and
+    $-E\alpha\Delta T/(1-2\nu)$ for a block held in all three directions. The temperature field comes from the
+    <a href="heat.html">heat equation</a>.</p>
+
+  <h3 id="plasticity">Plasticity</h3>
+  <p>Beyond the yield stress, metals deform permanently. The small-strain theory <a class="cite" href="#ref-3">[3]</a> has four ingredients:</p>
+  <ol class="steps">
+    <li><strong>Additive split</strong>$\boldsymbol\varepsilon = \boldsymbol\varepsilon^{e} + \boldsymbol\varepsilon^{p}$; the stress depends on the elastic part only, $\boldsymbol\sigma = \mathbb C:\boldsymbol\varepsilon^e$.</li>
+    <li><strong>Yield surface</strong>The elastic domain is $f(\boldsymbol\sigma,\dots)\le0$. For metals the standard choice is <b>von Mises</b> (J2):
+      $f = \sigma_\text{vM} - \sigma_y$, with $\sigma_\text{vM} = \sqrt{\tfrac32\,\mathbf s:\mathbf s}$ and $\mathbf s$ the deviatoric stress. Hydrostatic pressure
+      does not cause yield. Tresca (maximum shear) is the slightly more conservative alternative. Soils, concrete and polymers need
+      pressure-dependent surfaces (Drucker–Prager, Mohr–Coulomb).</li>
+    <li><strong>Hardening</strong>The surface changes with plastic strain. <b>Isotropic</b> hardening expands it ($\sigma_y$ grows with the
+      accumulated plastic strain). <b>Kinematic</b> hardening moves it (a back stress), which reproduces the Bauschinger effect: after
+      yielding in tension, the material yields earlier in compression. Cyclic loading, as in the bracket, needs kinematic hardening.</li>
+    <li><strong>Flow rule and consistency</strong>Associative flow: the plastic strain rate is normal to the yield surface,
+      $\dot{\boldsymbol\varepsilon}^p = \dot\gamma\,\partial f/\partial\boldsymbol\sigma = \dot\gamma\,\tfrac32\,\mathbf s/\sigma_\text{vM}$, which is volume-preserving.
+      The multiplier obeys the loading–unloading (Kuhn–Tucker) conditions $\dot\gamma\ge0$, $f\le0$, $\dot\gamma f = 0$. Numerically each
+      Gauss point is updated by a <b>return mapping</b> (radial return for J2) with a consistent tangent for Newton's method
+      <a class="cite" href="#ref-3">[3]</a>.</li>
+  </ol>
+  <p>Where yielding physically comes from (dislocations, slip systems, grains) is summarised in
+    <a href="#plasticity-microstructure">section 10</a>.</p>
+
+  <h3>Viscoelasticity, creep and damage (briefly)</h3>
+  <p><b>Viscoelastic</b> materials (polymers, biological tissue, asphalt) have memory:
+    $\boldsymbol\sigma(t) = \int_0^t \mathbb G(t-s):\dot{\boldsymbol\varepsilon}(s)\,ds$, with a relaxation modulus usually fitted as a Prony
+    series of exponentials. Above roughly 0.4 of the absolute melting temperature, metals <b>creep</b> (aluminium at 120 °C is just
+    there). The ratio of relaxation time to loading time, the Deborah number, decides whether this matters.
+    <b>Damage</b> models degrade the stiffness, $\boldsymbol\sigma = (1-D)\,\mathbb C:\boldsymbol\varepsilon$ with $0\le D\le1$, to represent
+    distributed micro-cracking. Because they <b>soften</b>, they need a length scale (nonlocal, gradient or
+    <a href="phase-field.html#fracture">phase-field</a> regularisation <a class="cite" href="#ref-6">[6]</a>), or the result depends on the mesh
+    (<a href="#methods">section 8</a>).</p>
+
+  <h3>Typical material values</h3>
+  <div class="tbl-wrap"><table>
+    <tr><th>Material</th><th class="num">$E$ GPa</th><th class="num">$\nu$</th><th class="num">yield MPa</th><th class="num">$\rho$ kg/m³</th>
+      <th class="num">$\alpha$ 10⁻⁶/K</th><th class="num">$E\alpha\cdot100$ K, MPa</th><th>Source, note</th></tr>
+    <tr><td>Structural steel S355</td><td class="num">210</td><td class="num">0.30</td><td class="num">355 (min.)</td><td class="num">7 850</td><td class="num">12</td><td class="num">252</td>
+      <td>EN 1993-1-1 <a class="cite" href="#ref-10">[10]</a>; $E$, $\nu$ nearly the same for all steels</td></tr>
+    <tr><td>Aluminium 6061-T6</td><td class="num">69</td><td class="num">0.33</td><td class="num">276</td><td class="num">2 700</td><td class="num">23.6</td><td class="num">163</td>
+      <td><a class="cite" href="#ref-9">[9]</a>; the bracket uses $E = 70$ GPa, $\alpha = 23\times10^{-6}$, 275 MPa</td></tr>
+    <tr><td>Titanium Ti-6Al-4V (annealed)</td><td class="num">114</td><td class="num">0.34</td><td class="num">≈ 880</td><td class="num">4 430</td><td class="num">8.6</td><td class="num">98</td>
+      <td><a class="cite" href="#ref-9">[9]</a>; high strength, low $E\alpha$</td></tr>
+    <tr><td>Copper (annealed, C11000)</td><td class="num">117</td><td class="num">0.34</td><td class="num">≈ 70</td><td class="num">8 940</td><td class="num">17</td><td class="num">199</td>
+      <td><a class="cite" href="#ref-9">[9]</a>; yields far below $E\alpha\cdot100$ K</td></tr>
+    <tr><td>Concrete C30/37</td><td class="num">33</td><td class="num">0.2</td><td class="num">30 (comp.), 2.9 (tens.)</td><td class="num">≈ 2 400</td><td class="num">10</td><td class="num">33</td>
+      <td>EN 1992-1-1 <a class="cite" href="#ref-10">[10]</a>; cracks in tension long before 33 MPa</td></tr>
+    <tr><td>Polycarbonate (typical)</td><td class="num">2.3</td><td class="num">0.37</td><td class="num">≈ 60</td><td class="num">1 200</td><td class="num">≈ 68</td><td class="num">16</td>
+      <td><a class="cite" href="#ref-11">[11]</a>; viscoelastic, $E$ depends on time and temperature</td></tr>
+  </table></div>
+  <p class="meta">Room-temperature, typical or minimum specified values; real batches and grades differ. The column $E\alpha\cdot100$ K is the stress in a
+    fully held bar heated by 100 K. Compare it with the yield column to see which materials yield or crack under thermal cycling.</p>
+  <div class="callout"><p><b>Validity of linear elasticity.</b> Strains small enough that $\boldsymbol\varepsilon$ is linear in $\nabla\mathbf u$ and rotations small
+    (otherwise use finite strain, see <a href="../projects/nonlinear-fem.html">the nonlinear FEM project</a>); stress below yield everywhere
+    that matters; loading slow compared with the waves but fast compared with creep; and a body much larger than its microstructure
+    (grains, fibres, aggregate) so that one $\mathbb C$ represents the material.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="pde">4. The PDE: static, dynamic, concentrated</h2>
+  <p>With isotropic Hooke's law the momentum balance becomes the <b>Navier–Cauchy equation</b> for the displacement:</p>
+  $$\rho\,\ddot{\mathbf u} = (\lambda+\mu)\,\nabla(\nabla\cdot\mathbf u) + \mu\,\nabla^2\mathbf u + \rho\,\mathbf b .$$
+  <div class="grid grid-2">
+    <div class="card"><span class="band" style="background:var(--c-phys)"></span>
+      <h3>Static: an elliptic system</h3>
+      <p>Without inertia it is a coupled <b>elliptic</b> system (a vector cousin of Poisson's equation). Every point feels every load instantly,
+        and the solution is smooth inside the body; singular only at sharp re-entrant corners, crack tips and point loads. Discretised, it gives a
+        symmetric positive-definite stiffness matrix once rigid-body motion is suppressed. Sparse direct solvers or
+        <a href="../methods/linear-algebra.html#krylov">conjugate gradients</a> with <a href="../methods/linear-algebra.html#multigrid">algebraic
+        multigrid</a> solve it. <b>Saint-Venant's principle</b>: the detail of how a load is applied matters only within a distance comparable to
+        the loaded region.</p></div>
+    <div class="card"><span class="band" style="background:var(--c-cont)"></span>
+      <h3>Dynamic: a hyperbolic system</h3>
+      <p>With inertia it is <b>hyperbolic</b>: disturbances travel at finite speeds as elastic waves (<a href="#waves">below</a>), and energy is
+        conserved without damping. Explicit time stepping must respect the Courant limit $\Delta t\lesssim h/c_P$. Implicit
+        <a href="../methods/time-integration.html#newmark">Newmark</a>-type schemes are used for structural vibration.</p></div>
+  </div>
+  <h3>Characteristic scales and the numbers that decide the regime</h3>
+  <div class="tbl-wrap"><table>
+    <tr><th>Number</th><th>Definition</th><th>Decides</th><th>Bracket</th></tr>
+    <tr><td>Strain level</td><td>$\sigma/E$</td><td>linear kinematics if ≪ 1 %</td><td>$425/70\,000\approx0.6$ % peak at the hole: small strain</td></tr>
+    <tr><td>Yield ratio</td><td>$K_t\,\sigma_\text{nom}/\sigma_y$</td><td>elastic or plastic</td><td>$425/275\approx1.5$: plastic at the hole</td></tr>
+    <tr><td>Inertia ratio</td><td>$t_\text{wave}/t_\text{load} = (L/c)/t_\text{load}$</td><td>static or dynamic</td><td>$20\ \mu\text{s}/600\ \text{s}\approx3\times10^{-8}$: static</td></tr>
+    <tr><td>Deborah</td><td>$\tau_\text{relax}/t_\text{load}$</td><td>elastic, viscoelastic or creeping</td><td>creep: “check later” over 22 000 hot holds</td></tr>
+    <tr><td>Poisson's ratio</td><td>$\nu$ (or $K/G$)</td><td>compressible or (nearly) incompressible</td><td>0.33: compressible elastically, incompressible plastic flow</td></tr>
+    <tr><td>Slenderness</td><td>$\sigma/\sigma_\text{cr}$</td><td>whether buckling must be checked</td><td>$\sigma_\text{cr}\approx580$ MPa (clamped ends) vs ≤ 160 MPa: no buckling</td></tr>
+  </table></div>
+  <p>How these groups come out of a nondimensionalised thermo-elastic model is shown on
+    <a href="../modelling/simplifying.html#thermoelastic">Simplifying</a>.</p>
+
+  <h3 id="waves">Elastic waves</h3>
+  <p>Taking the divergence and the curl of the Navier–Cauchy equation separates two wave types <a class="cite" href="#ref-1">[1]</a>:
+    <b>P waves</b> (longitudinal, change of volume) and <b>S waves</b> (transverse, shear, no volume change). Along a thin bar the
+    longitudinal wave is slower than a P wave because the bar can contract sideways:</p>
+  $$c_P = \sqrt{\frac{\lambda+2\mu}{\rho}},\qquad c_S = \sqrt{\frac{\mu}{\rho}},\qquad c_0 = \sqrt{\frac{E}{\rho}}\ \ (\text{thin bar}).$$
+  <div class="tbl-wrap"><table>
+    <tr><th>Material</th><th class="num">$c_P$ m/s</th><th class="num">$c_S$ m/s</th><th class="num">$c_0$ m/s</th><th>Transit of 0.1 m</th></tr>
+    <tr><td>Aluminium ($E = 70$ GPa, $\nu = 0.33$, 2700 kg/m³)</td><td class="num">6 200</td><td class="num">3 120</td><td class="num">5 090</td><td>≈ 20 µs</td></tr>
+    <tr><td>Steel ($E = 210$ GPa, $\nu = 0.30$, 7850 kg/m³)</td><td class="num">6 000</td><td class="num">3 210</td><td class="num">5 170</td><td>≈ 20 µs</td></tr>
+  </table></div>
+  <p>Surface (Rayleigh) waves travel at a little over $0.9\,c_S$. Waves are what impact, crash, ultrasonic testing, seismology and
+    vibration analysis are about. For slowly loaded parts they are simply absent. The
+    <a href="../levels/continuum.html#wave-demo">continuum page</a> contrasts a wave with diffusion.</p>
+
+  <h3 id="concentration">Stress concentration</h3>
+  <p>Geometry, not just load, sets the peak stress. A circular hole in a large plate under uniaxial stress $S$ raises the stress at its edge
+    to $3S$. This is the <b>Kirsch</b> solution <a class="cite" href="#ref-1">[1]</a>, explored live below. An elliptical hole
+    with semi-axes $a$ (across the load) and $b$ gives $K_t = 1 + 2a/b$. As $b\to0$ it becomes a crack, where the elastic stress is infinite and
+    fracture mechanics takes over (<a href="../projects/coupled-fracture.html">coupled fracture project</a>). In a strip of finite width $W$,
+    Heywood's formula gives the net-section factor $K_{t,n} = 2 + (1 - d/W)^3$ <a class="cite" href="#ref-2">[2]</a>. For the bracket ($d/W = 8/30$)
+    that is 2.39, or $2.39/(1 - 8/30)\approx3.27\approx3.3$ referred to the gross section. A sharp <b>re-entrant corner</b> has no finite $K_t$ at
+    all: for a 90° notch (270° of material) the linear-elastic stress grows like $r^{-0.46}$.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="bc">5. Boundary and initial conditions</h2>
+  <div class="tbl-wrap"><table>
+    <tr><th>Type</th><th>Mathematics</th><th>Physical meaning</th><th>Examples and cautions</th></tr>
+    <tr><td><b>Dirichlet</b></td><td>$\mathbf u = \bar{\mathbf u}$ on $\Gamma_u$</td><td>prescribed displacement</td>
+      <td>clamps, supports, symmetry planes ($u_n = 0$). A fully fixed face is stiffer than any real clamp.</td></tr>
+    <tr><td><b>Neumann</b></td><td>$\boldsymbol\sigma\mathbf n = \bar{\mathbf t}$ on $\Gamma_t$</td><td>prescribed traction</td>
+      <td>pressure, distributed loads, free surfaces ($\bar{\mathbf t} = \mathbf 0$). A point force on a continuum gives an infinite stress.</td></tr>
+    <tr><td><b>Robin</b> (spring)</td><td>$\boldsymbol\sigma\mathbf n = -\mathbf k_s(\mathbf u - \mathbf u_0)$</td><td>elastic support</td>
+      <td>foundations, bolted joints, the stiffness of the rest of a machine. Often the honest choice between “fixed” and “free”.</td></tr>
+    <tr><td>Contact</td><td>gap $g\ge0$, pressure $p\ge0$, $p\,g = 0$; Coulomb friction</td><td>unilateral, nonlinear</td>
+      <td>bolts in holes, press fits, gears. Needs penalty, Lagrange-multiplier or augmented methods.</td></tr>
+    <tr><td>Periodic</td><td>$\mathbf u(\mathbf x + \mathbf L) = \mathbf u(\mathbf x) + \bar{\boldsymbol\varepsilon}\mathbf L$</td><td>repeating unit cell</td>
+      <td>homogenisation of composites and microstructures (<a href="../methods/multiscale-coupling.html#homogenisation">RVEs</a>)</td></tr>
+  </table></div>
+  <p>A static problem needs enough Dirichlet conditions to remove the 6 rigid-body motions (3 in 2D); otherwise the stiffness matrix is
+    singular. Dynamic problems also need initial displacement and velocity. A residual stress (welding, forming) enters as an initial stress
+    state. Where the boundary is placed, and how stiff a “fixed” support really is, often decides the answer more than the material law.
+    This is discussed on <a href="../modelling/parameters-and-data.html#bcs">BCs, parameters &amp; data</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="demo">6. Live: a hole in a plate, and yielding under thermal cycles</h2>
+  <p>The first widget evaluates the exact Kirsch solution for a circular hole of radius $a$ in an infinite plate. One far-field principal
+    stress $S$ acts at angle $\beta$ to the $x$ axis and a second one, $\lambda S$, acts perpendicular to it. The two uniaxial solutions
+    are superposed. Colours show the chosen stress component divided by $|S|$; the crosses show the principal directions, with arm lengths
+    proportional to the principal stresses, so you can follow the stress trajectories bending around the hole.</p>
+  <div class="widget" id="kir">
+    <p class="widget-title">Stress around a circular hole (Kirsch, infinite plate, plane stress)</p>
+    <p class="widget-sub">Uniaxial ($\lambda = 0$): the peak is $3S$ at the two points where the hole edge is parallel to the load, and $-S$ at the
+      points facing the load. Equibiaxial ($\lambda = 1$): 2 everywhere on the edge. Pure shear ($\lambda = -1$): 4. Turn $\beta$ and the peaks
+      follow the load.</p>
+    <div class="widget-row">
+      <div><canvas id="kir-map" class="light"></canvas></div>
+      <div><canvas id="kir-plot" class="light"></canvas></div>
+    </div>
+    <div class="kir-legend"><span id="kir-leg-lo"></span><span class="kir-bar" id="kir-bar"></span><span id="kir-leg-hi"></span>
+      <span>· crosses: principal stresses (long arm = larger magnitude) · ● peak hoop stress</span></div>
+    <div class="controls">
+      <label>show <select id="kir-comp">
+        <option value="sxx">σ_xx</option>
+        <option value="syy">σ_yy</option>
+        <option value="sxy">τ_xy</option>
+        <option value="s1" selected>σ₁ (max principal)</option>
+        <option value="vm">von Mises</option>
+      </select></label>
+      <label>load angle β <input type="range" id="kir-beta" min="0" max="180" step="1" value="0"><output id="kir-beta-out"></output></label>
+      <label>biaxiality λ <input type="range" id="kir-lam" min="-1" max="1" step="0.05" value="0"><output id="kir-lam-out"></output></label>
+      <label>far-field S <input type="range" id="kir-S" min="-200" max="200" step="1" value="100"><output id="kir-S-out"></output></label>
+    </div>
+    <div class="controls">
+      <button class="btn" id="kir-p1">Uniaxial tension</button>
+      <button class="btn" id="kir-p2">Equibiaxial</button>
+      <button class="btn" id="kir-p3">Pure shear</button>
+      <button class="btn" id="kir-p4">Bracket, hot (compression along the strap)</button>
+    </div>
+    <div class="readout" id="kir-readout"></div>
+  </div>
+  <p><b>What the formulas are.</b> For uniaxial $S$ along $\theta = 0$, in polar coordinates around the hole <a class="cite" href="#ref-1">[1]</a>:</p>
+  $$\begin{aligned}
+    \sigma_{rr} &= \tfrac S2\Big(1-\tfrac{a^2}{r^2}\Big) + \tfrac S2\Big(1-\tfrac{4a^2}{r^2}+\tfrac{3a^4}{r^4}\Big)\cos2\theta,\\
+    \sigma_{\theta\theta} &= \tfrac S2\Big(1+\tfrac{a^2}{r^2}\Big) - \tfrac S2\Big(1+\tfrac{3a^4}{r^4}\Big)\cos2\theta,\qquad
+    \sigma_{r\theta} = -\tfrac S2\Big(1+\tfrac{2a^2}{r^2}-\tfrac{3a^4}{r^4}\Big)\sin2\theta .
+  \end{aligned}$$
+  <p>On the edge, $\sigma_{\theta\theta}(a,\theta) = S(1 - 2\cos2\theta)$. With the second stress added this becomes
+    $S\big[(1-2\cos2\theta') + \lambda(1+2\cos2\theta')\big]$ with $\theta' = \theta - \beta$, whose maximum is $(3-\lambda)S$, so
+    $K_t = 3 - \lambda$. The solution is independent of $E$ and $\nu$ (in 2D), and has no length scale except $a$: a 1 mm hole and a 1 m
+    hole give the same $K_t$. A NumPy check of the same superposition confirms the far field to $10^{-8}$, a traction-free hole edge to
+    $10^{-15}$, pointwise equilibrium $\partial_j\sigma_{ij} = 0$ to $10^{-10}$ (finite differences), $K_t = 3, 2, 4, 2.5$ for
+    $\lambda = 0, 1, -1, 0.5$, and the classical decay $1 + \tfrac12(a/r)^2 + \tfrac32(a/r)^4$ along the ligament.</p>
+
+  <p>The second widget follows the material point at the edge of the bracket's hole through thermal cycles. It is treated as a 1D
+    <b>elastic–perfectly-plastic</b> element whose total strain is imposed by the elastic surroundings: the mechanical strain is
+    $-K_t f\alpha\Delta T(t)$, the “linear rule” (for a perfectly plastic material Neuber's rule gives the same stresses and only larger strains).
+    Each step is a 1D return mapping: trial stress $E(\varepsilon - \varepsilon^p)$, and if $|\sigma| \gt \sigma_y$ the excess becomes plastic strain.</p>
+  <div class="widget" id="epp">
+    <p class="widget-title">Elastic–perfectly-plastic hole edge under thermal cycling</p>
+    <p class="widget-sub">Three heat–cool cycles 20 → 20 + ΔT → 20 °C, aluminium $E = 70$ GPa, $\alpha = 23\times10^{-6}$/K. With the bracket's numbers the
+      edge yields in compression on the first heating and is left in tension when cold, then cycles elastically (shakedown). Raise $K_t$ or
+      $f$ until the elastic range exceeds $2\sigma_y$: then it yields in tension on every cooling too (reversed plasticity, low-cycle fatigue).</p>
+    <div class="widget-row">
+      <div><canvas id="epp-loop" class="light"></canvas></div>
+      <div><canvas id="epp-time" class="light"></canvas></div>
+    </div>
+    <div class="controls">
+      <label>$K_t$ <input type="range" id="epp-kt" min="1" max="4" step="0.05" value="3.3"><output id="epp-kt-out"></output></label>
+      <label>restraint f <input type="range" id="epp-f" min="0" max="1" step="0.01" value="0.8"><output id="epp-f-out"></output></label>
+      <label>ΔT <input type="range" id="epp-dt" min="0" max="200" step="5" value="100"><output id="epp-dt-out"></output></label>
+      <label>yield σ_y <input type="range" id="epp-sy" min="100" max="500" step="5" value="275"><output id="epp-sy-out"></output></label>
+      <button class="btn" id="epp-reset">Bracket values</button>
+    </div>
+    <div class="readout" id="epp-readout"></div>
+  </div>
+  <div class="callout ok"><p><b>Verified.</b> A Python return-mapping loop with the same rule gives, for $K_t = 3.3$, $f = 0.8$, $\Delta T = 100$ K, $\sigma_y = 275$ MPa:
+    elastic peak 425 MPa, hot −275 MPa, cold +150 MPa, stabilised range 425 MPa, mean −62.5 MPa (compressive, as in
+    <a href="../modelling/parameters-and-data.html">Step 5</a>). Fully held ($f = 1$): cold +256 MPa, still shakedown. Reversed plasticity
+    starts when $K_t f E\alpha\Delta T \gt 2\sigma_y$, i.e. $K_t f \gt 3.42$ for the bracket.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="showcase">7. Showcase: elastic waves scattering off a hole</h2>
+  <p>The widgets above are static. This recorded simulation keeps the inertia term and follows a short pulse of
+    <a href="#waves">elastic waves</a> through an aluminium plate ($E = 70$ GPa, $\nu = 0.33$, $\rho = 2700$ kg/m³, so
+    $c_P = 6198$ m/s and $c_S = 3122$ m/s in plane strain) until it hits a traction-free hole of 20 mm diameter. The source,
+    30 mm to the left of the hole centre, is an explosive line source: equal increments of $\sigma_{xx}$ and $\sigma_{yy}$ with a
+    Ricker-wavelet time history of peak frequency 250 kHz ($\lambda_P = 25$ mm, $\lambda_S = 12.5$ mm at the peak). Such a source
+    radiates P waves only, so <b>every S wave in the movie is created at the hole surface</b> by mode conversion. The equations are the
+    first-order velocity–stress form of the Navier–Cauchy equation,
+    $$\rho\,\dot{\mathbf v} = \nabla\cdot\boldsymbol\sigma,\qquad \dot{\boldsymbol\sigma} = \lambda\,(\nabla\cdot\mathbf v)\,\mathbf I + \mu\,(\nabla\mathbf v + \nabla\mathbf v^{\mathsf T}),$$
+    solved on Virieux's staggered grid <a class="cite" href="#ref-13">[13]</a>: normal stresses at the nodes, $v_x$ and $v_y$ half a cell
+    to the right and above, $\sigma_{xy}$ at the cell centres, leapfrog in time, second order in space and time, stable for
+    $c_P\Delta t/h \le 1/\sqrt2$. The hole is a <b>vacuum</b>: $\lambda = \mu = \rho = 0$ at the nodes inside it, with the density
+    averaged arithmetically onto the velocity points and $\mu$ harmonically onto the shear-stress points, so the traction-free condition
+    is met implicitly by the same formulas everywhere <a class="cite" href="#ref-14">[14]</a><a class="cite" href="#ref-15">[15]</a>.
+    The outer edges carry a 30-cell split-field perfectly matched layer <a class="cite" href="#ref-16">[16]</a>, so the 110 × 80 mm window
+    behaves like part of an unbounded plate. Grid: 881 × 641 nodes, $h = 0.125$ mm (100 points per S wavelength at the peak
+    frequency), $\Delta t = 10.1$ ns ($c_P\Delta t/h = 0.5$), 2975 steps; about 4 minutes in vectorised NumPy.</p>
+  <figure>
+    <img src="../assets/img/physics/showcase_waves.webp" loading="lazy" style="max-width:1282px;width:100%"
+      alt="Animation of elastic waves in an aluminium plate. A blue circular P wave spreads from a source left of a grey circular hole, reflects from the hole and creates orange S waves at its surface; later frames show the slower orange S fronts and the faster blue P fronts leaving the window. Right: receiver traces with the exact solution dashed, and the elastic energy on a log scale falling as waves leave through the absorbing layer.">
+    <figcaption>Left: the P part of the motion, $c_P|\nabla\cdot\mathbf v|$ (blue), and the S part, $c_S|\nabla\times\mathbf v|$ (orange),
+      drawn on the same scale (both equal the particle acceleration of a plane wave). Right, top: $\nabla\cdot\mathbf v$ (blue) and
+      $\nabla\times\mathbf v$ (orange) at the three receivers, each normalised; dashed: the exact direct P pulse. Right, bottom: the
+      elastic energy in the grid. What to look for: (1) The P ring reaches the hole after about 9 µs; it reflects as a P wave and, at
+      the same time, sends out S waves (orange). Nothing orange exists before that. (2) The S fronts run at half the P speed, so P and S
+      separate as they travel. (3) Behind the hole there is a shadow; it is filled by P waves diffracted around the hole and, later,
+      by S waves shed from the hole surface. Receiver R3 sits on the axis, where the S part vanishes by symmetry, so it records P only.
+      (4) The picture is mirror-symmetric about the source–hole axis. (5) The energy first rises and falls with the source (its near field gives the energy back), then the
+      radiated waves carry the rest out through the absorbing layer: $10^{-5}$ of the peak remains at 30 µs. The faint fine ripples near
+      the hole are most likely scattering from its staircase outline on the grid.</figcaption>
+  </figure>
+  <div class="callout ok"><p><b>How we know it is right.</b> The verification runs on smaller grids ($h = 0.25$ mm, 300 kHz) in
+    <a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/tests/test_showcase_waves.py"><code>tests/test_showcase_waves.py</code></a>.
+    (i) <b>Wave speeds:</b> a vertical point force radiates P along its line of action and S across it; cross-correlating the pulses at two
+    distances gives $c_P$ within +0.37 % and $c_S$ within −0.02 %; on the line of action the S wave is zero to $10^{-19}$ (a nodal line of the
+    radiation pattern). (ii) <b>Exact solution:</b> for the explosive source the computed $\nabla\cdot\mathbf v$ at 12 and 30 mm matches the
+    exact 2D solution (the 2D wave Green's function convolved with the source <a class="cite" href="#ref-18">[18]</a>) in shape <em>and</em>
+    absolute amplitude to an L2 misfit of 0.25 % and 0.64 %, and the delay between them to 0.05 %. The exact delay is not
+    $\Delta r/c_P$: a 2D pulse has a tail and changes shape as it spreads. (iii) <b>Energy:</b> without the absorbing layer, and with the
+    hole, the discrete energy $\tfrac12\sum\rho\,\mathbf v^{n-1/2}\cdot\mathbf v^{n+1/2} + \tfrac12\sum\boldsymbol\sigma^n:\mathbf C^{-1}:\boldsymbol\sigma^n$
+    stays constant after the source stops to $2\times10^{-16}$ (relative, over 1240 steps): the vacuum hole neither creates nor destroys
+    energy. With the layer the energy never increases from one step to the next and falls to $3.5\times10^{-7}$ of its value once the
+    waves have left. At $c_P\Delta t/h = 0.75$, just above the stability limit $1/\sqrt2$, the same run blows up (energy $10^{241}$).
+    (iv) <b>Symmetry:</b> with the source on the axis of the hole all five fields are mirror-symmetric (or antisymmetric) to the last bit.
+    In the showcase run itself the direct P pulse travels from R1 to R2 in 2.908 µs against 2.911 µs from the exact solution (−0.13 %);
+    the waveform misfit in that window is 1.6 % and 3.1 %, because waves scattered by the hole begin to overlap it.
+    <b>Limits.</b> The hole is a staircase on the grid, so its free surface is only first-order accurate. For Rayleigh waves on a grid-aligned
+    surface the vacuum formalism needs 15–30 points per minimum wavelength, and many more on inclined surfaces
+    <a class="cite" href="#ref-17">[17]</a>. Here the shortest Rayleigh wavelength (at 2.5× the peak frequency) is about 37 points, so the
+    waves creeping around the hole are qualitatively right, but their speed and amplitude are not verified.
+    Script: <a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/solvers/showcase_waves.py"><code>solvers/showcase_waves.py</code></a>.</p></div>
+  <p>The thin strap of the bracket would carry these in-plane waves in plane stress, where the P speed drops to
+    $\sqrt{E/(\rho(1-\nu^2))}\approx 5.4$ km/s; the plane-strain run models a thick plate or a slice of a long body. Either way the
+    waves cross the strap in about 20 µs, which is why the bracket's mechanics is quasi-static.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="methods">8. Numerical methods and classic traps</h2>
+  <div class="tbl-wrap"><table>
+    <tr><th>Method</th><th>Why for solids</th><th>Typical use</th></tr>
+    <tr><td><a href="../methods/fem.html">Finite elements</a></td><td>the weak form is the principle of virtual work; arbitrary geometry; natural traction conditions</td><td>almost all structural and thermo-mechanical analysis</td></tr>
+    <tr><td><a href="../projects/nonlinear-fem.html">Nonlinear FEM</a> + <a href="../methods/solving-methods.html#newton">Newton</a></td><td>finite strain, plasticity, contact with consistent tangents</td><td>forming, rubber, collapse</td></tr>
+    <tr><td>Explicit FEM (<a href="../methods/time-integration.html#newmark">central difference</a>, lumped mass)</td><td>no global solve; Courant-limited</td><td>crash, impact, drop tests</td></tr>
+    <tr><td><a href="../methods/advanced-discretisation.html#bem">Boundary elements</a></td><td>linear, homogeneous: only the surface is meshed</td><td>cracks in large bodies, infinite domains</td></tr>
+    <tr><td><a href="../methods/advanced-discretisation.html#iga">Isogeometric analysis</a></td><td>exact CAD geometry, smooth basis</td><td>shells, contact</td></tr>
+    <tr><td><a href="../methods/advanced-discretisation.html#spectral">FFT spectral</a></td><td>periodic unit cells on voxel images</td><td>homogenisation of microstructures</td></tr>
+    <tr><td><a href="../methods/meshless-particle.html#mpm">MPM</a>, <a href="../methods/meshless-particle.html#sph">SPH</a>, <a href="../methods/meshless-particle.html#peridynamics">peridynamics</a></td><td>no mesh to tangle; fragmentation</td><td>very large deformation, fracture, impact</td></tr>
+  </table></div>
+  <div class="callout warn"><ul style="margin:0;padding-left:18px">
+    <li><b>Volumetric locking.</b> Low-order, fully integrated elements (linear triangles and tetrahedra above all) cannot represent
+      volume-preserving deformation. Near $\nu = 0.5$, or in plastic flow, they become absurdly stiff. Cures: quadratic elements, B-bar or
+      selective reduced integration, mixed $\mathbf u$–$p$ formulations <a class="cite" href="#ref-4">[4]</a>.</li>
+    <li><b>Shear locking.</b> Linear elements in bending carry spurious shear strain. A cantilever of one layer of 4-node quads is many times
+      too stiff. Use quadratic elements, incompatible modes or several elements through the thickness.</li>
+    <li><b>Hourglassing.</b> Reduced integration cures locking but admits zero-energy modes: the mesh zig-zags without any stress. Needs hourglass
+      control <a class="cite" href="#ref-5">[5]</a>, and checking that the hourglass energy stays small.</li>
+    <li><b>Mesh dependence of softening.</b> With damage or strain-softening plasticity, strain localises into a band one element wide, and the
+      dissipated energy goes to zero as the mesh is refined. Regularise with a length scale (nonlocal, gradient, crack band, phase field)
+      <a class="cite" href="#ref-6">[6]</a>.</li>
+    <li><b>Stress singularities.</b> Sharp re-entrant corners, point loads, point supports and crack tips have infinite elastic stress: refining the
+      mesh raises the peak forever (<a href="../methods/verification.html">a convergence study shows it</a>). Model the real fillet radius, read
+      stresses at a distance, or switch to fracture mechanics.</li>
+    <li><b>Under-resolved concentrations.</b> The hoop stress at a hole drops from $3S$ to about $1.5S$ half a radius from the edge (see the ligament plot).
+      Elements as large as the hole radius underestimate $K_t$ badly. Use several elements per quarter circle and graded rings, and check
+      against Kirsch.</li>
+    <li><b>Rigid-body modes and small-strain rotations.</b> An unconstrained body gives a singular stiffness matrix. A small-strain model of a part
+      that rotates gives fake stresses (<a href="../modelling/choosing-equations.html#kinematics">kinematics</a>).</li>
+  </ul></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="coupling">9. Couplings to other fields</h2>
+  <p>Whether to couple, and one-way or two-way, is decided by estimating the size of each term
+    (<a href="../modelling/coupling.html">Coupling decisions</a>).</p>
+  <div class="tbl-wrap"><table>
+    <tr><th>Coupling</th><th>Term</th><th>Meaning</th><th>Rough size</th><th>Other side</th></tr>
+    <tr><td>heat → solid</td><td>$\boldsymbol\varepsilon^{th} = \alpha\Delta T\,\mathbf I$</td><td>thermal expansion; thermal stress if constrained</td>
+      <td>$E\alpha\Delta T$: 160 MPa (Al), 250 MPa (steel) per 100 K fully held</td><td><a href="heat.html#coupling">heat</a></td></tr>
+    <tr><td>solid → heat</td><td>$-\alpha T\,\mathrm{tr}\,\dot{\boldsymbol\sigma}$; $\beta\,\boldsymbol\sigma:\dot{\boldsymbol\varepsilon}^p$</td><td>thermoelastic effect; plastic work turned into heat</td>
+      <td>≈ 0.5 K per 160 MPa in Al; plastic heating large in machining, crash</td><td><a href="heat.html#coupling">heat</a></td></tr>
+    <tr><td>fluid ↔ solid</td><td>$\boldsymbol\sigma\mathbf n = -p\mathbf n + \boldsymbol\tau\mathbf n$ on the wetted surface</td><td>fluid–structure interaction</td>
+      <td>added mass $\rho_f/\rho_s$ decides staggered vs monolithic</td><td><a href="fluid-flow.html#coupling">fluid flow</a></td></tr>
+    <tr><td>species ↔ solid</td><td>chemical strain $\beta_c\,\Delta c\,\mathbf I$; stress-driven diffusion</td><td>swelling, hydrogen embrittlement, battery electrodes</td>
+      <td>Li in Si: volume change of up to several hundred per cent</td><td><a href="mass-transport.html#coupling">mass transport</a></td></tr>
+    <tr><td>electricity ↔ solid</td><td>piezoelectric $\mathbf D = \mathbf d:\boldsymbol\sigma + \boldsymbol\epsilon\mathbf E$</td><td>sensors, actuators; electrostatic forces</td>
+      <td>PZT: strains ~$10^{-3}$ at kV/mm fields</td><td><a href="electricity.html#coupling">electricity</a></td></tr>
+    <tr><td>magnetism → solid</td><td>Lorentz force $\mathbf j\times\mathbf B$; magnetostriction</td><td>forces on conductors; transformer hum</td>
+      <td>magnetostrictive strain ~$10^{-5}$ (iron) to $10^{-3}$ (Terfenol-D)</td><td><a href="magnetism.html#coupling">magnetism</a></td></tr>
+    <tr><td>damage / phase ↔ solid</td><td>$(1-d)^2\,\psi_e$; eigenstrain of a new phase</td><td>fracture, martensite, precipitates</td>
+      <td>sets where and when cracks run</td><td><a href="phase-field.html#elasticity">phase field</a></td></tr>
+  </table></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="scales">10. Scales, and where plasticity comes from</h2>
+  <p>Continuum solid mechanics (<a href="../levels/continuum.html">continuum level</a>) assumes each material point represents many grains, fibres or
+    aggregate particles. Elasticity remains accurate surprisingly far down, to tens of nanometres, where surface stress and discrete atoms start
+    to matter. Plasticity and fracture are different: they are controlled by defects whose spacing (grains of 10–100 µm, dislocation spacings of
+    µm, crack-initiation sites) may be comparable to the feature that matters. When the critical region is only a few grains across, a
+    homogeneous $\sigma_y$ is no longer a property but an average, and scatter and size effects appear (“smaller is stronger”).</p>
+
+  <h3 id="plasticity-microstructure">Where plasticity comes from</h3>
+  <p>In crystalline metals, permanent deformation is the glide of <b>dislocations</b>, line defects that let crystal planes slip one atomic row at a
+    time <a class="cite" href="#ref-12">[12]</a>. A slip system (a plane and a direction; face-centred cubic metals such as aluminium and copper have
+    12) is activated when the resolved shear stress on it, $\tau = \sigma\cos\phi\cos\lambda$ (Schmid's law), reaches a critical value. Work hardening is
+    the dislocations tangling and multiplying; grain boundaries block them (the Hall–Petch effect: finer grains, higher yield). Three
+    descriptions sit below the continuum yield surface:</p>
+  <div class="tbl-wrap"><table>
+    <tr><th>Model</th><th>Resolves</th><th>Output</th><th>Typical size</th></tr>
+    <tr><td><b>Crystal plasticity FEM</b> <a class="cite" href="#ref-7">[7]</a></td><td>every grain, with its orientation and slip systems; dislocations as densities</td>
+      <td>texture, grain-scale stress and strain hot spots, fatigue initiation sites; calibrated $\sigma_y$ and hardening for the continuum</td>
+      <td>10²–10⁴ grains; <a href="../levels/mesoscale.html#families">mesoscale</a></td></tr>
+    <tr><td><b>Discrete dislocation dynamics</b> <a class="cite" href="#ref-8">[8]</a></td><td>individual dislocation lines moving in an elastic continuum</td>
+      <td>hardening laws, size effects in micropillars and thin films</td><td>µm³ volumes, small strains; <a href="../levels/mesoscale.html#families">mesoscale</a></td></tr>
+    <tr><td><b>Molecular dynamics</b></td><td>atoms</td><td>dislocation core structure, nucleation, mobility, grain-boundary strength</td>
+      <td>10–100 nm, ns; <a href="../levels/atomistic.html">atomistic</a></td></tr>
+  </table></div>
+  <p>Information is usually passed upwards hierarchically (atomistics → dislocation mobility → crystal plasticity → a continuum yield law), as
+    described on <a href="../methods/multiscale-coupling.html">Multiscale coupling</a>. Fatigue cracks in the bracket start in exactly this regime:
+    in persistent slip bands of a few surface grains at the hole, which is why the continuum model ends in an empirical, specimen-calibrated
+    fatigue law (<a href="../modelling/choosing-scale.html">Choosing the scale</a>).</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="bracket">11. In the bracket</h2>
+  <div class="callout idea">
+    <p><b>Solid mechanics carries the question.</b> The bracket's quantity of interest is the cyclic stress–strain at the hole, so this field is the
+      core of the model. Heat (<a href="heat.html#bracket">heat page</a>) only supplies the load. The modelling steps reduce it to
+      2D, plane stress, quasi-static, small-strain thermo-elasto-plasticity:</p>
+    <ul>
+      <li><b>Load:</b> held at both ends, the strap would see $E\alpha\Delta T = 70\,000\times23\times10^{-6}\times100\approx161$ MPa compression when hot.
+        The bolt's fitted-hole slip and the compliance of joint and frame let only a fraction develop: restraint factor $f\approx0.8$, so
+        $\sigma_\text{nom}\approx129$ MPa (<a href="../modelling/parameters-and-data.html">Step 5</a>).</li>
+      <li><b>Concentration:</b> Kirsch gives $K_t = 3$ for an infinite plate; the strap's finite width ($d/W = 8/30$, Heywood) raises it to ≈ 3.3. The
+        <a href="../modelling/problem-to-model.html">problem-to-model</a> step uses this. Elastic peak ≈ 425 MPa (530 MPa if fully held), at the top and
+        bottom of the hole: the points where the hole edge runs parallel to the strap axis. In the Kirsch widget, press “Bracket, hot”.</li>
+      <li><b>Plasticity:</b> 425 MPa exceeds the 275 MPa yield, so the hole edge yields in compression on the first heating and is in tension (≈ +150 MPa in the
+        elastic–perfectly-plastic idealisation) when cold. The elastic range, 425 MPa, is below $2\sigma_y = 550$ MPa, so an elastic–perfectly-plastic
+        edge would shake down. Real aluminium hardens gradually (a Ramberg–Osgood cyclic curve), so a small plastic strain range remains every cycle.
+        Step 5's Neuber estimate uses this, with a compressive mean stress.</li>
+      <li><b>Failure:</b> fatigue cracks start at the peak points and run across the strap, at 90° to its axis. Step 5 estimates a median life of
+        ≈ 1.7×10⁴ cycles, with about a 57 % chance of cracking before the required 22 000.</li>
+      <li><b>Dropped:</b> inertia (wave transit 20 µs against a 600 s warm-up), buckling ($\sigma_\text{cr}\approx580$ MPa), thermoelastic heating.
+        Kept as “check later”: creep at 120 °C, bolt contact details.</li>
+    </ul>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">12. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>Why does a 1 mm hole raise the stress by the same factor 3 as a 100 mm hole?</summary>
+      <p>The infinite-plate problem has only one length, the radius $a$, so stresses can depend only on $r/a$ and $\theta$. The size changes how fast the
+        stress decays away from the edge, and how much material is highly stressed. That is why small notches are less harmful in fatigue than
+        $K_t$ suggests (notch sensitivity), not the peak itself.</p></details>
+    <details><summary>Why does adding a transverse compression (λ = −1, pure shear) raise $K_t$ from 3 to 4?</summary>
+      <p>By superposition: the transverse stress $\lambda S$ acting alone produces $-\lambda S$ at the points where $S$ produces $3S$ (those points face
+        the transverse load). With $\lambda = -1$ that is $+S$ on top of $3S$. Equibiaxial tension ($\lambda = 1$) subtracts instead: $3 - 1 = 2$.</p></details>
+    <details><summary>An FE stress at a sharp internal corner rises from 300 to 410 to 560 MPa on three refinements. Converged?</summary>
+      <p>No. A sharp re-entrant corner is a singularity ($\sigma\sim r^{-0.46}$ for 90°), so the peak never converges. Model the real fillet radius, judge
+        the stress at a physically meaningful distance, or use fracture mechanics.</p></details>
+    <details><summary>A rubber seal ($\nu = 0.499$) meshed with linear tetrahedra barely deforms under load. What is wrong?</summary>
+      <p>Volumetric locking: linear tets cannot deform at nearly constant volume. Use a mixed $\mathbf u$–$p$ (or quadratic, or B-bar) formulation
+        and a hyperelastic law for the large strains.</p></details>
+    <details><summary>In the plasticity widget, at what product $K_t f$ does the bracket's hole edge stop shaking down?</summary>
+      <p>When the elastic range $K_t f E\alpha\Delta T$ exceeds $2\sigma_y$: $K_t f \gt 550/161 = 3.42$. With $K_t = 3.3$ that needs $f \gt 1.04$, impossible
+        for a passive restraint. A bearing bolt that raises $K_t$ above ≈ 3.5 at $f = 1$ would do it.</p></details>
+  </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Timoshenko, S. P. &amp; Goodier, J. N. (1970). <i>Theory of Elasticity</i>, 3rd ed. McGraw-Hill.
+      <span class="why">Plane elasticity, the Kirsch solution in polar coordinates, thermal stresses and elastic waves.</span></li>
+    <li id="ref-2">Pilkey, W. D. &amp; Pilkey, D. F. (2008). <i>Peterson's Stress Concentration Factors</i>, 3rd ed. Wiley.
+      <span class="why">Stress concentration charts and formulas, including Heywood's finite-width formula for a hole in a strip.</span></li>
+    <li id="ref-3">Simo, J. C. &amp; Hughes, T. J. R. (1998). <i>Computational Inelasticity</i>. Springer.
+      <a href="https://doi.org/10.1007/b98904">doi:10.1007/b98904</a>
+      <span class="why">Return mapping, consistent tangents and viscoplasticity in finite element codes.</span></li>
+    <li id="ref-4">Babuška, I. &amp; Suri, M. (1992). On locking and robustness in the finite element method. <i>SIAM Journal on Numerical Analysis</i> 29, 1261–1293.
+      <a href="https://doi.org/10.1137/0729075">doi:10.1137/0729075</a>
+      <span class="why">What locking is mathematically, and which element choices are robust as ν → 1/2.</span></li>
+    <li id="ref-5">Flanagan, D. P. &amp; Belytschko, T. (1981). A uniform strain hexahedron and quadrilateral with orthogonal hourglass control.
+      <i>International Journal for Numerical Methods in Engineering</i> 17, 679–706.
+      <a href="https://doi.org/10.1002/nme.1620170504">doi:10.1002/nme.1620170504</a>
+      <span class="why">The standard hourglass control for reduced-integration elements.</span></li>
+    <li id="ref-6">Pijaudier-Cabot, G. &amp; Bažant, Z. P. (1987). Nonlocal damage theory. <i>Journal of Engineering Mechanics</i> 113, 1512–1533.
+      <a href="https://doi.org/10.1061/(ASCE)0733-9399(1987)113:10(1512)">doi:10.1061/(ASCE)0733-9399(1987)113:10(1512)</a>
+      <span class="why">Why softening damage is mesh-dependent and how a nonlocal length scale cures it.</span></li>
+    <li id="ref-7">Roters, F., Eisenlohr, P., Hantcherli, L., Tjahjanto, D. D., Bieler, T. R. &amp; Raabe, D. (2010). Overview of constitutive laws, kinematics,
+      homogenization and multiscale methods in crystal plasticity finite-element modeling: theory, experiments, applications. <i>Acta Materialia</i> 58, 1152–1211.
+      <a href="https://doi.org/10.1016/j.actamat.2009.10.058">doi:10.1016/j.actamat.2009.10.058</a>
+      <span class="why">The reference review of crystal plasticity FEM.</span></li>
+    <li id="ref-8">Van der Giessen, E. &amp; Needleman, A. (1995). Discrete dislocation plasticity: a simple planar model. <i>Modelling and Simulation in Materials
+      Science and Engineering</i> 3, 689–735.
+      <a href="https://doi.org/10.1088/0965-0393/3/5/008">doi:10.1088/0965-0393/3/5/008</a>
+      <span class="why">The superposition method for discrete dislocations in a finite elastic body.</span></li>
+    <li id="ref-9">ASM International (1990). <i>ASM Handbook, Vol. 2: Properties and Selection: Nonferrous Alloys and Special-Purpose Materials</i>. ASM International.
+      <span class="why">Property data for aluminium 6061-T6, copper and Ti-6Al-4V in the table.</span></li>
+    <li id="ref-10">CEN (2004, 2005). EN 1992-1-1, <i>Eurocode 2: Design of concrete structures — Part 1-1</i>; EN 1993-1-1, <i>Eurocode 3: Design of steel structures — Part 1-1</i>. Brussels: European Committee for Standardization.
+      <span class="why">Design values for concrete (C30/37: $E_{cm}$, $f_{ck}$, $f_{ctm}$, ν, α) and structural steel ($E$, ν, α, ρ, S355 yield).</span></li>
+    <li id="ref-11">Jones, D. R. H. &amp; Ashby, M. F. (2012). <i>Engineering Materials 1: An Introduction to Properties, Applications and Design</i>, 4th ed. Butterworth-Heinemann.
+      <span class="why">Moduli, yield strengths and densities across material classes, including polymers.</span></li>
+    <li id="ref-12">Hull, D. &amp; Bacon, D. J. (2011). <i>Introduction to Dislocations</i>, 5th ed. Butterworth-Heinemann.
+      <span class="why">Dislocations, slip systems, Schmid's law and work hardening: the physics under the yield surface.</span></li>
+    <li id="ref-13">Virieux, J. (1986). P-SV wave propagation in heterogeneous media: velocity-stress finite-difference method.
+      <i>Geophysics</i> 51, 889–901. <a href="https://doi.org/10.1190/1.1442147">doi:10.1190/1.1442147</a>
+      <span class="why">The staggered velocity–stress grid used in the showcase.</span></li>
+    <li id="ref-14">Zahradník, J., Moczo, P. &amp; Hron, F. (1993). Testing four elastic finite-difference schemes for behavior at discontinuities.
+      <i>Bulletin of the Seismological Society of America</i> 83, 107–129.
+      <span class="why">Free surfaces by “vacuum formalism”: zero moduli and near-zero density, the same formulas everywhere.</span></li>
+    <li id="ref-15">Graves, R. W. (1996). Simulating seismic wave propagation in 3D elastic media using staggered-grid finite differences.
+      <i>Bulletin of the Seismological Society of America</i> 86, 1091–1106. <a href="https://doi.org/10.1785/BSSA0860041091">doi:10.1785/BSSA0860041091</a>
+      <span class="why">Effective media parameters on the staggered grid (arithmetic density, harmonic shear modulus).</span></li>
+    <li id="ref-16">Collino, F. &amp; Tsogka, C. (2001). Application of the perfectly matched absorbing layer model to the linear elastodynamic problem
+      in anisotropic heterogeneous media. <i>Geophysics</i> 66, 294–307. <a href="https://doi.org/10.1190/1.1444908">doi:10.1190/1.1444908</a>
+      <span class="why">The split-field PML for velocity–stress schemes.</span></li>
+    <li id="ref-17">Bohlen, T. &amp; Saenger, E. H. (2006). Accuracy of heterogeneous staggered-grid finite-difference modeling of Rayleigh waves.
+      <i>Geophysics</i> 71(4), T109–T115. <a href="https://doi.org/10.1190/1.2213051">doi:10.1190/1.2213051</a>
+      <span class="why">How many grid points per wavelength a vacuum-formalism free surface needs (15–30 when aligned with the grid, far more when not).</span></li>
+    <li id="ref-18">Aki, K. &amp; Richards, P. G. (2002). <i>Quantitative Seismology</i>, 2nd ed. Sausalito: University Science Books.
+      <span class="why">Elastodynamic Green's functions, P and S radiation from point sources, Rayleigh waves.</span></li>
+  </ol>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* ===================== Kirsch: hole in an infinite plate ===================== */
+(function () {
+  const map = document.getElementById("kir-map"), plot = document.getElementById("kir-plot");
+  if (!map || !plot) return;
+  const MW = 420, MH = 420, PW = 420, PH = 420;
+  const cm = Site.setupCanvas(map, MW, MH), cp = Site.setupCanvas(plot, PW, PH);
+  const VIEW = 4.2;                                    // half-width of the view in hole radii
+  const RES = 168;                                     // pixels of the colour field per side
+  const off = document.createElement("canvas"); off.width = RES; off.height = RES;
+  const offCtx = off.getContext("2d"), img = offCtx.createImageData(RES, RES);
+  const compSel = document.getElementById("kir-comp");
+  const readout = document.getElementById("kir-readout");
+  let beta = 0, lam = 0, S = 100, comp = "s1";
+
+  // uniaxial Kirsch field (S = 1 along angle ang) at polar point (r, phi), added into out[0..2] as Cartesian sxx, syy, sxy
+  function addUni(r, phi, ang, s, out) {
+    const a2 = 1 / (r * r), a4 = a2 * a2, th = phi - ang;
+    const c2 = Math.cos(2 * th), s2 = Math.sin(2 * th);
+    const srr = s / 2 * (1 - a2) + s / 2 * (1 - 4 * a2 + 3 * a4) * c2;
+    const stt = s / 2 * (1 + a2) - s / 2 * (1 + 3 * a4) * c2;
+    const srt = -s / 2 * (1 + 2 * a2 - 3 * a4) * s2;
+    const c = Math.cos(phi), sn = Math.sin(phi);
+    out[0] += srr * c * c + stt * sn * sn - 2 * srt * sn * c;
+    out[1] += srr * sn * sn + stt * c * c + 2 * srt * sn * c;
+    out[2] += (srr - stt) * sn * c + srt * (c * c - sn * sn);
+  }
+  const tmp = [0, 0, 0];
+  function field(x, y) {                               // normalised by S (S1 = 1)
+    const r = Math.hypot(x, y), phi = Math.atan2(y, x), b = beta * Math.PI / 180;
+    tmp[0] = tmp[1] = tmp[2] = 0;
+    addUni(r, phi, b, 1, tmp);
+    addUni(r, phi, b + Math.PI / 2, lam, tmp);
+    return tmp;
+  }
+  function principal(sx, sy, txy) {
+    const c = (sx + sy) / 2, R = Math.hypot((sx - sy) / 2, txy);
+    return [c + R, c - R, 0.5 * Math.atan2(2 * txy, sx - sy)];
+  }
+  const sgn = () => (S < 0 ? -1 : 1);
+  function value(sx, sy, txy) {                        // physical sign (multiplied by sign S), in units of |S|
+    const g = sgn();
+    if (comp === "sxx") return g * sx;
+    if (comp === "syy") return g * sy;
+    if (comp === "sxy") return g * txy;
+    if (comp === "vm") return Math.sqrt(sx * sx - sx * sy + sy * sy + 3 * txy * txy);
+    const p = principal(g * sx, g * sy, g * txy); return p[0];
+  }
+  const kt = () => 3 - lam;                            // analytical, |lambda| <= 1
+  function scaleMax() { return comp === "vm" ? Math.max(kt(), 2) : Math.max(kt(), 2); }
+
+  function drawMap() {
+    const vmax = scaleMax(), d = img.data;
+    for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) {
+      const x = -VIEW + (i + 0.5) / RES * 2 * VIEW, y = VIEW - (j + 0.5) / RES * 2 * VIEW;
+      const k = 4 * (j * RES + i);
+      if (x * x + y * y < 1) { d[k] = 255; d[k + 1] = 255; d[k + 2] = 255; d[k + 3] = 255; continue; }
+      const f = field(x, y), v = value(f[0], f[1], f[2]);
+      const col = comp === "vm" ? Site.colormap(v / vmax) : Site.diverging(v / vmax);
+      d[k] = col[0]; d[k + 1] = col[1]; d[k + 2] = col[2]; d[k + 3] = 255;
+    }
+    offCtx.putImageData(img, 0, 0);
+    cm.clearRect(0, 0, MW, MH);
+    cm.imageSmoothingEnabled = true;
+    cm.drawImage(off, 0, 0, MW, MH);
+    const X = x => (x + VIEW) / (2 * VIEW) * MW, Y = y => (VIEW - y) / (2 * VIEW) * MH, px = MW / (2 * VIEW);
+    // hole
+    cm.fillStyle = "#ffffff"; cm.strokeStyle = "#1d2330"; cm.lineWidth = 1.5;
+    cm.beginPath(); cm.arc(X(0), Y(0), px, 0, 2 * Math.PI); cm.fill(); cm.stroke();
+    // principal-stress crosses
+    const n = 12, g = sgn();
+    let smax = 0; const pts = [];
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
+      const x = -VIEW + (a + 0.5) / n * 2 * VIEW, y = -VIEW + (b + 0.5) / n * 2 * VIEW;
+      if (x * x + y * y < 1.35 * 1.35) continue;
+      const f = field(x, y), p = principal(g * f[0], g * f[1], g * f[2]);
+      pts.push([x, y, p]); smax = Math.max(smax, Math.abs(p[0]), Math.abs(p[1]));
+    }
+    const arm = 0.46 * MW / n;
+    for (const [x, y, p] of pts) {
+      const cx = X(x), cy = Y(y);
+      for (const [mag, ang] of [[p[0], p[2]], [p[1], p[2] + Math.PI / 2]]) {
+        const L = arm * Math.abs(mag) / (smax || 1);
+        if (L < 1.2) continue;
+        const dx = L * Math.cos(ang), dy = -L * Math.sin(ang);
+        cm.strokeStyle = "rgba(255,255,255,0.85)"; cm.lineWidth = 3.4;
+        cm.beginPath(); cm.moveTo(cx - dx, cy - dy); cm.lineTo(cx + dx, cy + dy); cm.stroke();
+        cm.strokeStyle = mag >= 0 ? "#1d2330" : "#4b5468"; cm.lineWidth = 1.6;
+        cm.setLineDash(mag >= 0 ? [] : [3, 2]);
+        cm.beginPath(); cm.moveTo(cx - dx, cy - dy); cm.lineTo(cx + dx, cy + dy); cm.stroke();
+        cm.setLineDash([]);
+      }
+    }
+    // peak hoop-stress points (theta = beta +- 90 deg)
+    cm.fillStyle = "#c4532f"; cm.strokeStyle = "#fff"; cm.lineWidth = 1.5;
+    for (const s of [1, -1]) {
+      const t = (beta + 90 * s) * Math.PI / 180;
+      cm.beginPath(); cm.arc(X(Math.cos(t)), Y(Math.sin(t)), 5, 0, 2 * Math.PI); cm.fill(); cm.stroke();
+    }
+    // far-field load arrows on the frame
+    function loadArrow(ang, mag) {
+      if (Math.abs(mag) < 0.02) return;
+      const cx = MW / 2, cy = MH / 2, R = MW / 2 - 16, ux = Math.cos(ang), uy = -Math.sin(ang);
+      const tension = mag * sgn() > 0, len = 12 + 14 * Math.min(1, Math.abs(mag));
+      cm.strokeStyle = tension ? "#c4532f" : "#2f5bd3"; cm.fillStyle = cm.strokeStyle; cm.lineWidth = 3;
+      for (const s of [1, -1]) {
+        const bx = cx + s * R * ux, by = cy + s * R * uy;              // point on the frame
+        const tip = tension ? 1 : -1;                                   // outwards for tension
+        const x0 = bx - s * tip * len * ux * 0.5, y0 = by - s * tip * len * uy * 0.5;
+        const x1 = bx + s * tip * len * ux * 0.5, y1 = by + s * tip * len * uy * 0.5;
+        cm.beginPath(); cm.moveTo(x0, y0); cm.lineTo(x1, y1); cm.stroke();
+        const hx = s * tip * ux, hy = s * tip * uy;
+        cm.beginPath(); cm.moveTo(x1 + 5 * hx, y1 + 5 * hy); cm.lineTo(x1 - 4 * hx - 5 * hy, y1 - 4 * hy + 5 * hx); cm.lineTo(x1 - 4 * hx + 5 * hy, y1 - 4 * hy - 5 * hx); cm.closePath(); cm.fill();
+      }
+    }
+    const b = beta * Math.PI / 180;
+    loadArrow(b, 1); loadArrow(b + Math.PI / 2, lam);
+    cm.fillStyle = "#1d2330"; cm.font = "12px sans-serif"; cm.textAlign = "left";
+    cm.fillText("view: ±" + VIEW.toFixed(1) + " a", 8, MH - 8);
+    // legend
+    document.getElementById("kir-leg-lo").textContent = comp === "vm" ? "0" : (-vmax).toFixed(1) + "|S|";
+    document.getElementById("kir-leg-hi").textContent = "+" + vmax.toFixed(1) + "|S|";
+    const stops = [];
+    for (let k = 0; k <= 10; k++) { const t = k / 10, c = comp === "vm" ? Site.colormap(t) : Site.diverging(2 * t - 1); stops.push(`rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`); }
+    document.getElementById("kir-bar").style.background = `linear-gradient(90deg, ${stops.join(",")})`;
+  }
+
+  function drawPlot() {
+    cp.clearRect(0, 0, PW, PH);
+    const g = sgn();
+    // panel A: hoop stress around the edge
+    const A = { x0: 50, x1: PW - 12, y0: 30, y1: 188 };
+    const B = { x0: 50, x1: PW - 12, y0: 250, y1: 380 };
+    function frame(P, title, ymin, ymax, yt, xlab, xt) {
+      cp.strokeStyle = "#cfcabd"; cp.lineWidth = 1; cp.strokeRect(P.x0, P.y0, P.x1 - P.x0, P.y1 - P.y0);
+      cp.fillStyle = "#1d2330"; cp.font = "bold 12px sans-serif"; cp.textAlign = "left"; cp.fillText(title, P.x0, P.y0 - 9);
+      cp.font = "11px sans-serif"; cp.fillStyle = "#4b5468";
+      const Yv = v => P.y1 - (v - ymin) / (ymax - ymin) * (P.y1 - P.y0);
+      cp.textAlign = "right";
+      for (const v of yt) { cp.fillText(v.toString(), P.x0 - 4, Yv(v) + 4); cp.strokeStyle = v === 0 ? "#b8b3a6" : "#eeebe3"; cp.beginPath(); cp.moveTo(P.x0 + 1, Yv(v)); cp.lineTo(P.x1 - 1, Yv(v)); cp.stroke(); }
+      cp.textAlign = "center";
+      for (const [v, lab] of xt) cp.fillText(lab, P.x0 + v * (P.x1 - P.x0), P.y1 + 14);
+      cp.fillText(xlab, (P.x0 + P.x1) / 2, P.y1 + 30);
+      return Yv;
+    }
+    const YA = frame(A, "Hoop stress on the hole edge, σθθ/|S|", -4.6, 4.6, [-4, -2, 0, 2, 4], "angle θ around the hole (from the x axis)",
+      [[0, "0°"], [0.25, "90°"], [0.5, "180°"], [0.75, "270°"], [1, "360°"]]);
+    const hoop = th => { const f = field(Math.cos(th), Math.sin(th)); const c = Math.cos(th), s = Math.sin(th); return g * (f[0] * s * s + f[1] * c * c - 2 * f[2] * s * c); };
+    let best = -1e9, bestTh = 0, worst = 1e9;
+    cp.strokeStyle = "#c4532f"; cp.lineWidth = 2.2; cp.beginPath();
+    for (let k = 0; k <= 360; k++) {
+      const th = k * Math.PI / 180, v = hoop(th);
+      if (Math.abs(v) > best) { best = Math.abs(v); bestTh = k; }
+      worst = Math.min(worst, v);
+      const x = A.x0 + k / 360 * (A.x1 - A.x0), y = YA(Math.max(-4.3, Math.min(4.3, v)));
+      if (k === 0) cp.moveTo(x, y); else cp.lineTo(x, y);
+    }
+    cp.stroke();
+    // panel B: stress along the ligament perpendicular to S1 (theta = beta + 90 deg), component along S1
+    const YB = frame(B, "Along the line ⟂ to S through the hole: σ∥S / S", -1.4, 4.4, [-1, 0, 1, 2, 3, 4], "distance from the centre r/a",
+      [[0, "1"], [0.25, "2"], [0.5, "3"], [0.75, "4"], [1, "5"]]);
+    const b = beta * Math.PI / 180, ux = Math.cos(b), uy = Math.sin(b), vx = -uy, vy = ux;
+    cp.strokeStyle = "#2f5bd3"; cp.lineWidth = 2.2; cp.beginPath();
+    for (let k = 0; k <= 200; k++) {
+      const r = 1 + 4 * k / 200, f = field(r * vx, r * vy);
+      const v = f[0] * ux * ux + 2 * f[2] * ux * uy + f[1] * uy * uy;       // ratio to S (sign-free)
+      const x = B.x0 + k / 200 * (B.x1 - B.x0), y = YB(Math.max(-1.2, Math.min(4.2, v)));
+      if (k === 0) cp.moveTo(x, y); else cp.lineTo(x, y);
+    }
+    cp.stroke();
+    // uniaxial reference 1 + 1/2 (a/r)^2 + 3/2 (a/r)^4
+    cp.setLineDash([5, 4]); cp.strokeStyle = "#8a92a3"; cp.lineWidth = 1.4; cp.beginPath();
+    for (let k = 0; k <= 200; k++) {
+      const r = 1 + 4 * k / 200, v = 1 + 0.5 / (r * r) + 1.5 / Math.pow(r, 4);
+      const x = B.x0 + k / 200 * (B.x1 - B.x0), y = YB(Math.max(-1.2, Math.min(4.2, v)));
+      if (k === 0) cp.moveTo(x, y); else cp.lineTo(x, y);
+    }
+    cp.stroke(); cp.setLineDash([]);
+    cp.fillStyle = "#8a92a3"; cp.font = "11px sans-serif"; cp.textAlign = "right";
+    cp.fillText("dashed: uniaxial Kirsch, 1 + 0.5(a/r)² + 1.5(a/r)⁴", B.x1 - 4, B.y0 + 14);
+    return { best, bestTh, worst };
+  }
+
+  function update() {
+    drawMap();
+    const r = drawPlot();
+    // von Mises peak on the edge
+    let vm = 0;
+    for (let k = 0; k < 360; k++) { const t = k * Math.PI / 180, f = field(Math.cos(t), Math.sin(t)); vm = Math.max(vm, Math.sqrt(f[0] * f[0] - f[0] * f[1] + f[1] * f[1] + 3 * f[2] * f[2])); }
+    const peak = (3 - lam) * S;
+    const bracket = Math.abs(S + 129) < 1.5 && Math.abs(lam) < 1e-9 && (beta === 0 || beta === 180);
+    readout.innerHTML =
+      `K_t = max|σθθ|/|S| = <b>${r.best.toFixed(3)}</b> (formula 3 − λ = ${(3 - lam).toFixed(2)}) at θ = ${r.bestTh}° · ` +
+      `peak hoop stress ${peak >= 0 ? "+" : ""}${peak.toFixed(0)} MPa · peak von Mises on the edge ${(vm * Math.abs(S)).toFixed(0)} MPa<br>` +
+      `far field: σ₁ = ${S.toFixed(0)} MPa at β = ${beta}°, σ₂ = λS = ${(lam * S).toFixed(0)} MPa · ` +
+      `finite width (uniaxial, Heywood, d/W = 8/30): K_t ≈ 3.27 → ${(3.27 * S).toFixed(0)} MPa` +
+      (bracket ? `<br><b>Bracket, hot:</b> S = −f·EαΔT = −0.8 × 161 ≈ −129 MPa along the strap → −${(3 * 129).toFixed(0)} MPa (infinite plate), ≈ −${(3.27 * 129).toFixed(0)} MPa with the finite-width K_t ≈ 3.3, at the top and bottom of the hole: above the 275 MPa yield.` : "");
+  }
+
+  Site.bindRange(document.getElementById("kir-beta"), document.getElementById("kir-beta-out"), v => v + "°", v => { beta = v; update(); });
+  Site.bindRange(document.getElementById("kir-lam"), document.getElementById("kir-lam-out"), v => (v >= 0 ? " " : "") + v.toFixed(2), v => { lam = Math.round(v * 100) / 100; update(); });
+  Site.bindRange(document.getElementById("kir-S"), document.getElementById("kir-S-out"), v => v + " MPa", v => { S = v === 0 ? 1 : v; update(); });
+  compSel.addEventListener("change", () => { comp = compSel.value; update(); });
+  function preset(b, l, s) {
+    const set = (id, v) => { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event("input")); };
+    set("kir-beta", b); set("kir-lam", l); set("kir-S", s);
+  }
+  document.getElementById("kir-p1").addEventListener("click", () => preset(0, 0, 100));
+  document.getElementById("kir-p2").addEventListener("click", () => preset(0, 1, 100));
+  document.getElementById("kir-p3").addEventListener("click", () => preset(45, -1, 100));
+  document.getElementById("kir-p4").addEventListener("click", () => { compSel.value = "sxx"; comp = "sxx"; preset(0, 0, -129); });
+  update();
+})();
+
+/* ===================== Elastic–perfectly-plastic hole edge under thermal cycles ===================== */
+(function () {
+  const cL = document.getElementById("epp-loop"), cT = document.getElementById("epp-time");
+  if (!cL || !cT) return;
+  const W = 400, H = 300;
+  const gl = Site.setupCanvas(cL, W, H), gt = Site.setupCanvas(cT, W, H);
+  const E = 70000, AL = 23e-6, NC = 3, NS = 120;          // MPa, 1/K, cycles, samples per half cycle
+  const ids = ["kt", "f", "dt", "sy"], P = { kt: 3.3, f: 0.8, dt: 100, sy: 275 };
+  const readout = document.getElementById("epp-readout");
+
+  function simulate() {
+    let ep = 0; const out = [];
+    for (let c = 0; c < NC; c++) {
+      for (let half = 0; half < 2; half++) {
+        for (let k = (c === 0 && half === 0) ? 0 : 1; k <= NS; k++) {
+          const s = k / NS, T = P.dt * (half === 0 ? s : 1 - s);
+          const em = -P.kt * P.f * AL * T;                // imposed mechanical strain at the notch root (linear rule)
+          let sig = E * (em - ep);                          // elastic trial
+          if (Math.abs(sig) > P.sy) { ep += (Math.abs(sig) - P.sy) / E * Math.sign(sig); sig = P.sy * Math.sign(sig); }   // return mapping
+          out.push({ t: c + (half + s) / 2, T, em, sig, cyc: c });
+        }
+      }
+    }
+    return out;
+  }
+  function axes(g, x0, x1, y0, y1, title, xlab) {
+    g.strokeStyle = "#cfcabd"; g.lineWidth = 1; g.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    g.fillStyle = "#1d2330"; g.font = "bold 12px sans-serif"; g.textAlign = "left"; g.fillText(title, x0, y0 - 9);
+    g.font = "11px sans-serif"; g.fillStyle = "#4b5468"; g.textAlign = "center"; g.fillText(xlab, (x0 + x1) / 2, y1 + 30);
+  }
+  function ticks(m) {                                    // round tick values inside +-m
+    const raw = m / 2.2, p = Math.pow(10, Math.floor(Math.log10(raw))), st = [1, 2, 2.5, 5, 10].map(k => k * p).find(k => k >= raw);
+    const out = []; for (let v = -Math.floor(m / st) * st; v <= m + 1e-9; v += st) out.push(v); return out;
+  }
+  const cycCol = ["rgba(196,83,47,0.45)", "rgba(196,83,47,0.75)", "#c4532f"];
+  function draw() {
+    const d = simulate();
+    const peakE = P.kt * P.f * E * AL * P.dt;
+    const smax = Math.max(P.sy, peakE, 50) * 1.12;
+    const emax = Math.max(1e-4, P.kt * P.f * AL * P.dt) * 1.08;
+    // ---- loop: sigma vs mechanical strain ----
+    gl.clearRect(0, 0, W, H);
+    const L = { x0: 52, x1: W - 12, y0: 28, y1: H - 46 };
+    axes(gl, L.x0, L.x1, L.y0, L.y1, "Stress–strain at the hole edge", "mechanical strain (%)");
+    const XL = e => L.x1 - (-e) / emax * (L.x1 - L.x0), YL = s => (L.y0 + L.y1) / 2 - s / smax * (L.y1 - L.y0) / 2;
+    gl.font = "11px sans-serif"; gl.fillStyle = "#4b5468"; gl.textAlign = "right";
+    for (const v of ticks(smax)) gl.fillText(v.toFixed(0), L.x0 - 4, YL(v) + 4);
+    gl.textAlign = "center";
+    for (const f of [0, 0.5, 1]) { const e = -f * emax / 1.08; gl.fillText((e * 100).toFixed(2), XL(e), L.y1 + 14); }
+    gl.strokeStyle = "#b8b3a6"; gl.beginPath(); gl.moveTo(L.x0, YL(0)); gl.lineTo(L.x1, YL(0)); gl.stroke();
+    gl.setLineDash([5, 4]); gl.strokeStyle = "#7b4bc4"; gl.lineWidth = 1.2;
+    for (const s of [P.sy, -P.sy]) { gl.beginPath(); gl.moveTo(L.x0, YL(s)); gl.lineTo(L.x1, YL(s)); gl.stroke(); }
+    gl.strokeStyle = "#8a92a3"; gl.beginPath(); gl.moveTo(XL(0), YL(0)); gl.lineTo(XL(-P.kt * P.f * AL * P.dt), YL(-peakE)); gl.stroke();
+    gl.setLineDash([]);
+    for (let c = 0; c < NC; c++) {
+      gl.strokeStyle = cycCol[c]; gl.lineWidth = c === NC - 1 ? 2.4 : 1.8; gl.beginPath();
+      let first = true;
+      for (const p of d) if (p.cyc === c) { const x = XL(p.em), y = YL(p.sig); if (first) { gl.moveTo(x, y); first = false; } else gl.lineTo(x, y); }
+      gl.stroke();
+    }
+    gl.fillStyle = "#7b4bc4"; gl.textAlign = "left"; gl.fillText("+σ_y", L.x0 + 4, YL(P.sy) - 4); gl.fillText("−σ_y", L.x0 + 4, YL(-P.sy) + 13);
+    gl.fillStyle = "#8a92a3"; gl.fillText("elastic", XL(-P.kt * P.f * AL * P.dt * 0.55) + 6, YL(-peakE * 0.55) + 14);
+    // ---- time history ----
+    gt.clearRect(0, 0, W, H);
+    const Q = { x0: 52, x1: W - 12, y0: 28, y1: H - 46 };
+    axes(gt, Q.x0, Q.x1, Q.y0, Q.y1, "Stress over three heat–cool cycles", "cycle");
+    const XT = t => Q.x0 + t / NC * (Q.x1 - Q.x0), YT = s => (Q.y0 + Q.y1) / 2 - s / smax * (Q.y1 - Q.y0) / 2;
+    gt.font = "11px sans-serif"; gt.fillStyle = "#4b5468"; gt.textAlign = "right";
+    for (const v of ticks(smax)) gt.fillText(v.toFixed(0), Q.x0 - 4, YT(v) + 4);
+    gt.textAlign = "center";
+    for (let c = 0; c <= NC; c++) gt.fillText(String(c), XT(c), Q.y1 + 14);
+    gt.strokeStyle = "#b8b3a6"; gt.beginPath(); gt.moveTo(Q.x0, YT(0)); gt.lineTo(Q.x1, YT(0)); gt.stroke();
+    gt.setLineDash([5, 4]); gt.strokeStyle = "#7b4bc4"; gt.lineWidth = 1.2;
+    for (const s of [P.sy, -P.sy]) { gt.beginPath(); gt.moveTo(Q.x0, YT(s)); gt.lineTo(Q.x1, YT(s)); gt.stroke(); }
+    gt.strokeStyle = "#8a92a3"; gt.beginPath();
+    d.forEach((p, k) => { const x = XT(p.t), y = YT(-P.kt * P.f * E * AL * p.T); if (k === 0) gt.moveTo(x, y); else gt.lineTo(x, y); });
+    gt.stroke(); gt.setLineDash([]);
+    gt.strokeStyle = "#c4532f"; gt.lineWidth = 2.4; gt.beginPath();
+    d.forEach((p, k) => { const x = XT(p.t), y = YT(p.sig); if (k === 0) gt.moveTo(x, y); else gt.lineTo(x, y); });
+    gt.stroke();
+    // shaded hot halves
+    gt.fillStyle = "rgba(217,130,43,0.08)";
+    for (let c = 0; c < NC; c++) gt.fillRect(XT(c + 0.25), Q.y0, XT(0.5) - XT(0), Q.y1 - Q.y0);
+    gt.fillStyle = "#d9822b"; gt.textAlign = "center"; gt.font = "10px sans-serif";
+    for (let c = 0; c < NC; c++) gt.fillText("hot", XT(c + 0.5), Q.y0 + 12);
+    // ---- readout ----
+    const last = d.filter(p => p.cyc === NC - 1);
+    let hi = -1e9, lo = 1e9; for (const p of last) { hi = Math.max(hi, p.sig); lo = Math.min(lo, p.sig); }
+    const cold = last[last.length - 1].sig, hot = last.reduce((m, p) => p.T > m.T ? p : m, last[0]).sig;
+    const dEp = Math.max(0, peakE - 2 * P.sy) / E;
+    let verdict;
+    if (peakE <= P.sy + 1e-9) verdict = "elastic: never yields";
+    else if (peakE <= 2 * P.sy + 1e-9) verdict = "yields on the first heating only, then cycles elastically (elastic shakedown)";
+    else verdict = `reversed plasticity every cycle: plastic strain range ${(dEp * 100).toFixed(3)} % per cycle → low-cycle fatigue`;
+    readout.innerHTML =
+      `elastic peak K_t·f·EαΔT = <b>${peakE.toFixed(0)} MPa</b> vs σ_y = ${P.sy} MPa and 2σ_y = ${2 * P.sy} MPa → ${verdict}<br>` +
+      `stabilised cycle: hot ${nz(hot.toFixed(0))} MPa, cold ${cold >= 0.5 ? "+" : ""}${nz(cold.toFixed(0))} MPa, range ${(hi - lo).toFixed(0)} MPa, mean ${nz(((hi + lo) / 2).toFixed(1))} MPa`;
+  }
+  function nz(t) { return /^-0(\.0+)?$/.test(t) ? t.slice(1) : t; }
+  const fmt = { kt: v => v.toFixed(2), f: v => v.toFixed(2), dt: v => v + " K", sy: v => v + " MPa" };
+  for (const id of ids) Site.bindRange(document.getElementById("epp-" + id), document.getElementById("epp-" + id + "-out"), fmt[id], v => { P[id] = v; draw(); });
+  document.getElementById("epp-reset").addEventListener("click", () => {
+    const v = { kt: 3.3, f: 0.8, dt: 100, sy: 275 };
+    for (const id of ids) { const el = document.getElementById("epp-" + id); el.value = v[id]; el.dispatchEvent(new Event("input")); }
+  });
+  draw();
+})();
+</script>
+</body>
+</html>

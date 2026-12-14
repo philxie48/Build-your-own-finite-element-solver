@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coupling decisions — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  /* anchor KaTeX's hidden MathML to its formula so it cannot widen the page from inside scroll boxes */
+  .katex { position: relative; }
+  .fig-card { padding: 10px; }
+  .fig-card svg { width: 100%; height: auto; display: block; }
+  .ctab td:first-child { font-weight: 600; white-space: nowrap; }
+  details { margin: .5em 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .lesson { border: 1px solid var(--line); border-left: 5px solid #b3261e; background: var(--panel); border-radius: 10px; padding: 6px 18px 10px; margin: 1.2em 0; }
+  .lesson h3 { margin-top: .6em; }
+  .num-grid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .num-grid .card { padding: 12px 16px; }
+  .num-grid .card h3 { font-size: 1rem; margin: 0 0 .3em; }
+  .num-grid .card p { font-size: .92rem; margin: .3em 0; }
+  /* coupling estimator */
+  .ce-top { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 8px; font-size: .9rem; }
+  .ce-top label.pair { flex: 1 1 320px; min-width: 0; display: flex; gap: 6px; align-items: center; }
+  .ce-top select { font: inherit; font-size: .88rem; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); flex: 1 1 auto; min-width: 0; width: 100%; }
+  .ce-presets { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+  .ce-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 860px) { .ce-grid { grid-template-columns: 1fr; } }
+  .ce-sl { display: grid; gap: 6px; font-size: .86rem; }
+  .ce-sl label { display: grid; grid-template-columns: 150px 1fr 78px; gap: 8px; align-items: center; color: var(--ink-soft); }
+  .ce-sl input[type=range] { width: 100%; min-width: 0; accent-color: var(--c-model); }
+  .ce-sl output { font-family: var(--mono); font-size: .8rem; color: var(--ink); text-align: right; }
+  @media (max-width: 480px) { .ce-sl label { grid-template-columns: 1fr 84px; } .ce-sl label input { grid-column: 1 / -1; grid-row: 2; } }
+  .ce-dir { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; font-size: .86rem; }
+  .ce-dir .hd { font-weight: 700; color: var(--ink); }
+  .ce-dir .fx { font-family: var(--mono); font-size: .78rem; color: var(--ink-soft); margin: 3px 0; overflow-wrap: anywhere; }
+  .meter { position: relative; height: 12px; border-radius: 6px; background: linear-gradient(90deg, #eaf6ee 0%, #eaf6ee var(--thr), #fbefe9 var(--thr), #fbefe9 100%); border: 1px solid var(--line); margin: 6px 0 2px; }
+  .meter .bar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--c-model); border-radius: 6px; opacity: .75; }
+  .meter .thr { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #1d2330; }
+  .meter-scale { display: flex; justify-content: space-between; font-size: .7rem; color: var(--ink-faint); }
+  .verdict { padding: 8px 12px; border-radius: 8px; font-size: .92rem; margin-top: 4px; }
+  .verdict.drop { background: #eaf6ee; border-left: 4px solid #2e9a4f; }
+  .verdict.one { background: #eef2fc; border-left: 4px solid #2f5bd3; }
+  .verdict.stag { background: #fff6e5; border-left: 4px solid #e0a12f; }
+  .verdict.mono { background: #fbefe9; border-left: 4px solid #c4532f; }
+  .ce-note { font-size: .84rem; color: var(--ink-soft); margin-top: 8px; }
+</style>
+</head>
+<body data-root="../" data-page="m-coupling">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-model)">Modelling · Step 6</div>
+  <h1>Coupling decisions</h1>
+  <p class="lede">When two physics share a part, each can appear in the other's equations. Including a coupling term costs
+    something — iterations, a bigger system, more parameters — and an unnecessary or wrong one can poison the whole model.
+    The rule of this step: <b>estimate every coupling term's magnitude before you include it</b>, then choose the cheapest
+    solution strategy that the numbers allow — one-way, two-way staggered, or monolithic.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#what">What a coupling is</a></li>
+    <li><a href="#strategies">One-way, staggered, monolithic</a></li>
+    <li><a href="#estimate">Estimate before you include</a></li>
+    <li><a href="#bracket">The bracket's couplings</a></li>
+    <li><a href="#lesson">A real lesson: 17 orders of magnitude</a></li>
+    <li><a href="#live">Live: coupling strength estimator</a></li>
+    <li><a href="#practice">Staggered vs monolithic in practice</a></li>
+    <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References and further reading</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="what">1. What a coupling is</h2>
+  <p>Two fields are <b>coupled</b> when one appears in the equation of the other. In the bracket's equations of
+    <a href="choosing-equations.html">Step 3</a> the temperature $T$ enters the mechanics through the thermal strain
+    $\alpha(T - T_0)\mathbf I$; the displacement could enter the heat equation through thermoelastic heating and plastic
+    dissipation. Each such term has a <b>direction</b> (who influences whom) and a <b>strength</b> (how much it changes the
+    receiving field compared with everything else in that field's equation).</p>
+  <ul>
+    <li><b>One-way</b> A → B: B needs A, but A does not need B. Solve A, then B. No iteration.</li>
+    <li><b>Two-way</b> A ⇄ B: each needs the other. Either iterate between separate solvers (<b>staggered</b>, also called
+      partitioned) or solve one combined system (<b>monolithic</b>).</li>
+    <li><b>Through properties</b> (e.g. $E(T)$, $\sigma_e(T)$): still a coupling with a direction. $E(T)$ makes mechanics
+      depend on temperature — one-way, as long as mechanics does not change the temperature.</li>
+  </ul>
+
+  <!-- ===================================================================== -->
+  <h2 id="strategies">2. One-way, staggered, monolithic</h2>
+  <figure>
+    <div class="card fig-card"><svg viewBox="0 0 900 300" role="img" aria-label="Three coupling strategies: one-way sequence, staggered iteration loop, and a single monolithic block system">
+      <defs>
+        <marker id="cp-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d2330"/></marker>
+        <marker id="cp-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c4532f"/></marker>
+      </defs>
+      <g font-family="Segoe UI, system-ui, sans-serif">
+        <!-- one-way -->
+        <text x="140" y="26" text-anchor="middle" font-size="14" font-weight="700" fill="#1d2330">One-way (sequential)</text>
+        <rect x="70" y="50" width="140" height="44" rx="8" fill="#fff" stroke="#c4532f" stroke-width="2"/>
+        <text x="140" y="70" text-anchor="middle" font-size="13" font-weight="700" fill="#c4532f">heat solve</text>
+        <text x="140" y="86" text-anchor="middle" font-size="11" fill="#4b5468">T at t₁, t₂, … t_N</text>
+        <line x1="140" y1="96" x2="140" y2="140" stroke="#1d2330" stroke-width="1.8" marker-end="url(#cp-a)"/>
+        <text x="148" y="123" font-size="11" fill="#4b5468">T(x, t) as a load</text>
+        <rect x="70" y="144" width="140" height="44" rx="8" fill="#fff" stroke="#d9822b" stroke-width="2"/>
+        <text x="140" y="164" text-anchor="middle" font-size="13" font-weight="700" fill="#d9822b">mechanics solve</text>
+        <text x="140" y="180" text-anchor="middle" font-size="11" fill="#4b5468">u, σ at each step</text>
+        <text x="140" y="222" text-anchor="middle" font-size="12" fill="#2e9a4f" font-weight="600">cheapest; no iteration</text>
+        <text x="140" y="240" text-anchor="middle" font-size="11.5" fill="#4b5468">valid if B → A is negligible</text>
+        <text x="140" y="258" text-anchor="middle" font-size="11.5" fill="#4b5468">the bracket</text>
+        <!-- staggered -->
+        <text x="450" y="26" text-anchor="middle" font-size="14" font-weight="700" fill="#1d2330">Two-way, staggered</text>
+        <rect x="320" y="70" width="120" height="44" rx="8" fill="#fff" stroke="#c4532f" stroke-width="2"/>
+        <text x="380" y="90" text-anchor="middle" font-size="13" font-weight="700" fill="#c4532f">solve A</text>
+        <text x="380" y="106" text-anchor="middle" font-size="11" fill="#4b5468">with B frozen</text>
+        <rect x="460" y="70" width="120" height="44" rx="8" fill="#fff" stroke="#d9822b" stroke-width="2"/>
+        <text x="520" y="90" text-anchor="middle" font-size="13" font-weight="700" fill="#d9822b">solve B</text>
+        <text x="520" y="106" text-anchor="middle" font-size="11" fill="#4b5468">with new A</text>
+        <path d="M440 84 L458 84" stroke="#1d2330" stroke-width="1.8" marker-end="url(#cp-a)"/>
+        <path d="M520 116 C520 168, 380 168, 380 118" fill="none" stroke="#c4532f" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#cp-r)"/>
+        <text x="450" y="180" text-anchor="middle" font-size="11.5" fill="#c4532f">changed more than tol? repeat</text>
+        <text x="450" y="200" text-anchor="middle" font-size="12" fill="#1d2330">error shrinks by the loop gain g per pass</text>
+        <text x="450" y="222" text-anchor="middle" font-size="12" fill="#e0a12f" font-weight="600">reuses existing single-physics solvers</text>
+        <text x="450" y="240" text-anchor="middle" font-size="11.5" fill="#4b5468">slow or divergent when g → 1</text>
+        <text x="450" y="258" text-anchor="middle" font-size="11.5" fill="#4b5468">busbar with σ<tspan baseline-shift="sub" font-size="8">e</tspan>(T)</text>
+        <!-- monolithic -->
+        <text x="760" y="26" text-anchor="middle" font-size="14" font-weight="700" fill="#1d2330">Two-way, monolithic</text>
+        <rect x="660" y="50" width="200" height="120" rx="10" fill="#fff" stroke="#4652c9" stroke-width="2"/>
+        <path d="M684 72 h-6 v52 h6 M780 72 h6 v52 h-6" fill="none" stroke="#1d2330" stroke-width="1.6"/>
+        <g font-family="Cambria, Georgia, serif" font-size="16" font-style="italic">
+          <text x="688" y="92" fill="#1d2330">K</text><text x="700" y="96" font-size="10" font-style="normal" fill="#1d2330">AA</text>
+          <text x="738" y="92" fill="#c4532f">K</text><text x="750" y="96" font-size="10" font-style="normal" fill="#c4532f">AB</text>
+          <text x="688" y="116" fill="#c4532f">K</text><text x="700" y="120" font-size="10" font-style="normal" fill="#c4532f">BA</text>
+          <text x="738" y="116" fill="#1d2330">K</text><text x="750" y="120" font-size="10" font-style="normal" fill="#1d2330">BB</text>
+        </g>
+        <text x="794" y="104" font-size="12" fill="#1d2330">[ΔA; ΔB]</text>
+        <text x="760" y="150" text-anchor="middle" font-size="11.5" fill="#4b5468">one Newton system, all fields</text>
+        <text x="760" y="200" text-anchor="middle" font-size="12" fill="#1d2330">off-diagonal blocks = coupling terms</text>
+        <text x="760" y="222" text-anchor="middle" font-size="12" fill="#4652c9" font-weight="600">robust for strong coupling</text>
+        <text x="760" y="240" text-anchor="middle" font-size="11.5" fill="#4b5468">bigger system, harder preconditioning</text>
+        <text x="760" y="258" text-anchor="middle" font-size="11.5" fill="#4b5468">artery wall + blood, adiabatic shear</text>
+      </g>
+    </svg></div>
+    <figcaption>Three ways to solve two coupled physics. The choice follows from two numbers: is each direction of the
+      coupling significant, and how large is the loop gain when both are?</figcaption>
+  </figure>
+  <table>
+    <tr><th></th><th>One-way</th><th>Two-way staggered</th><th>Monolithic</th></tr>
+    <tr><td>Solves per step</td><td>1 per field</td><td>several per field (until converged)</td><td>1 combined Newton solve</td></tr>
+    <tr><td>Software</td><td>any two codes, file hand-over</td><td>two codes + a coupling driver</td><td>one code with all physics and the cross-derivatives</td></tr>
+    <tr><td>When it works</td><td>back-coupling negligible</td><td>loop gain clearly below 1</td><td>always (if Newton converges)</td></tr>
+    <tr><td>Typical failure</td><td>silently ignores a real feedback</td><td>slow convergence, divergence (added-mass, thermal runaway)</td><td>cost, ill-conditioned system</td></tr>
+  </table>
+  <p>The numerical details — fixed-point iteration, relaxation, Newton on the block system — are in
+    <a href="../methods/solving-methods.html">nonlinear solvers &amp; coupling</a>; the same choices between scales (a
+    micro-model feeding a macro-model, once or iteratively) are discussed in <a href="../methods/multiscale-coupling.html">multiscale coupling</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="estimate">3. Estimate before you include</h2>
+  <ol class="steps">
+    <li><strong>Write the coupling term</strong>in the receiving equation, with its physical mechanism (thermal strain,
+      Joule heat, latent heat, pressure on a wall…). No mechanism, no term.</li>
+    <li><strong>Scale it</strong>with the magnitudes of your problem (the scales of <a href="simplifying.html">Step 4</a>).</li>
+    <li><strong>Compare</strong>with the dominant term of the same equation. The ratio $r_{A\to B}$ is the fraction of field
+      B's response that is caused by A.</li>
+    <li><strong>Do it for both directions</strong>and form the <b>loop gain</b> $g$ — how much a disturbance in A comes back to A
+      after a trip through B. Roughly $g\approx r_{A\to B}\,r_{B\to A}$ when $r$ are fractions of the response.</li>
+    <li><strong>Decide</strong>$r$ below your accuracy target → drop the direction; one direction left → one-way; both
+      significant and $g$ well below 1 → staggered; $g$ near or above 1 → monolithic (and if $g \ge 1$ the
+      <em>physics</em> may itself be unstable).</li>
+  </ol>
+  <div class="callout warn"><p><b>Units are not magnitudes.</b> A coupling term with the right units passes every dimensional
+    check of Step 3 — and can still be smaller than the rounding error of the term next to it. The lesson in Section 5 is
+    exactly that.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="bracket">4. The bracket's couplings</h2>
+  <div class="grid num-grid">
+    <div class="card"><span class="band" style="background:var(--c-cont)"></span><h3>Temperature → stress (thermal strain)</h3>
+      <p>Thermal strain $\alpha\Delta T = 2.3\times10^{-3}$; fully constrained it gives $E\alpha\Delta T \approx 160$ MPa.
+        The only other stresses — self-weight ≈ 0.16 MPa, preload far from the hole — are a thousand times smaller.
+        $r_{T\to u}\approx 1$: <b>this coupling is the load</b>. Keep.</p></div>
+    <div class="card"><span class="band" style="background:var(--c-model)"></span><h3>Stress → temperature (thermoelastic heating)</h3>
+      $$\Delta T_\text{te} = \frac{\alpha T_0\,\Delta\sigma}{\rho c} = \frac{23\times10^{-6}\times343\times160\times10^6}{2.43\times10^6}\approx 0.5\ \text{K}$$
+      <p>vs the 100 K swing: $r_{u\to T}\approx 0.005$ — the coupling number $\delta$ of Step 4 <a class="cite" href="#ref-1">[1]</a>. <b>Drop.</b></p></div>
+    <div class="card"><span class="band" style="background:var(--c-fvm)"></span><h3>Plastic work → temperature</h3>
+      <p>On the first heating the hole edge yields by about $(425 - 275)/70\,000\approx 2.1\times10^{-3}$. With 90 % of plastic
+        work turned into heat <a class="cite" href="#ref-2">[2]</a>: $0.9\times275\ \text{MPa}\times2.1\times10^{-3}/2.43\times10^6\ \text{J/(m}^3\text{K)}\approx 0.2$ K, in a
+        millimetre-sized zone that conducts it away in well under a second. <b>Drop.</b></p></div>
+    <div class="card"><span class="band" style="background:var(--c-atom)"></span><h3>Contact and friction at the bolt</h3>
+      <p>Not a coupling between fields but a strong nonlinearity inside mechanics: stick, slip through the fitted bolt's
+        0.02 mm clearance, then bearing. It decides the restraint factor $f$, the top bar of Step 5's tornado. (With a
+        standard 0.2 mm clearance hole the strap would slip almost the whole free expansion, and $f$ would drop to about 0.1.) Contact conductance also
+        depends on contact pressure ($u\to T$ at the joint), but the pressure is set by the 10 kN preload, which the thermal
+        load barely changes. <b>Check later</b>, with a contact model.</p></div>
+  </div>
+  <div class="callout ok"><p><b>Decision for the bracket: one-way $T\to\mathbf u$.</b> Solve the heat problem for one cycle
+    (or several, until periodic), store $T(\mathbf x, t)$, then run the mechanics load steps reading that temperature. The
+    heat solve does not even need to be repeated when the mechanical model changes (adding contact, changing the
+    hardening law) — a practical bonus of one-way coupling.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="lesson">5. A real lesson: 17 orders of magnitude</h2>
+  <div class="lesson">
+    <h3>The model</h3>
+    <p>A team modelled cracks growing in a current-carrying metal joint with a phase-field fracture model coupled to electric
+      conduction. To make the current “help” the crack, the crack driving force was given an extra <b>electric energy</b>
+      term $\tfrac12\varepsilon_0 E^2$ next to the elastic energy. The units were right (J/m³), the code ran, the cracks grew.
+      The term had been added without an estimate.</p>
+    <h3>The estimate</h3>
+    <p>Current density $j = 10^8$ A/m² (high, but typical of fine interconnects), conductivity $\sigma_e = 8.7\times10^6$ S/m,
+      fracture energy $G_c = 4000$ J/m², phase-field length $\ell = 12.5$ µm. In a phase-field model the elastic energy
+      density must reach the order of $G_c/(2\ell)$ to drive damage <a class="cite" href="#ref-3">[3]</a>:</p>
+    $$E = \frac{j}{\sigma_e} = \frac{10^8}{8.7\times10^6}\approx 11.5\ \text{V/m},\qquad
+      \tfrac12\varepsilon_0E^2 = \tfrac12\times8.854\times10^{-12}\times11.5^2 \approx 5.9\times10^{-10}\ \text{J/m}^3,$$
+    $$\frac{G_c}{2\ell} = \frac{4000}{2\times12.5\times10^{-6}} = 1.6\times10^{8}\ \text{J/m}^3
+      \quad\Rightarrow\quad \frac{\tfrac12\varepsilon_0E^2}{G_c/2\ell}\approx 3.7\times10^{-18}.$$
+    <p>The electric term was about <b>17 orders of magnitude</b> smaller than the fracture resistance it was supposed to
+      compete with — below the floating-point resolution of the sum ($\approx 10^{-16}$ relative). Physically this is no
+      surprise: inside a conductor, charge relaxes in $\varepsilon_0/\sigma_e\approx10^{-18}$ s, the field is tiny, and the
+      field energy is irrelevant.</p>
+    <h3>The second problem: it depended on the choice of zero volts</h3>
+    <p>As implemented, the term was evaluated from the electric <em>potential</em> itself rather than only from its gradient.
+      But the potential is defined only up to a constant (a <b>gauge</b> choice: which terminal you call 0 V). Shifting it
+      changes nothing physical — yet it changed the computed driving force. (Correctly evaluated from the field,
+      $\tfrac12\varepsilon_0|\nabla\varphi|^2$ is unaffected by such a shift. The bug was in using $\varphi$ itself.) Any term that depends on an arbitrary
+      reference is not physics. Invariance tests are cheap: add a constant to the potential (or a rigid motion to the
+      displacement, or an offset to the temperature scale in kelvin vs °C where only differences matter) and check that the
+      answer does not move.</p>
+    <h3>The fix</h3>
+    <p>Replace the meaningless back-coupling by a justified <b>one-way</b> coupling: damage reduces the conductivity,
+      $\sigma_e(d) = (1-d)^2\sigma_{e,0}$ (plus a small residual for stability), the current redistributes around the crack and
+      crowds at its tip — and nothing feeds back to the crack <em>until a real mechanism is modelled with its own
+      estimate</em>. Candidates: <b>Joule heating</b>, $j^2/\sigma_e = (10^8)^2/8.7\times10^6\approx 1.1\times10^9$ W/m³, which
+      heats the crowded region, causing thermal stress that does drive cracks; or <b>electromigration</b>, the electron wind
+      moving atoms and opening voids. Both have a real mechanism and a non-negligible size, which the field energy does not.</p>
+  </div>
+  <div class="callout idea"><p><b>Take-aways.</b> (1) Dimensional consistency is necessary, not sufficient. (2) Every coupling
+    term needs a mechanism and a magnitude. (3) Test invariances: results must not depend on gauges, reference frames or
+    units. (4) One-way with a sound mechanism beats two-way with a made-up one.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="live">6. Live: coupling strength estimator</h2>
+  <div class="widget" id="ce">
+    <p class="widget-title">Coupling strength estimator</p>
+    <p class="widget-sub">Pick a pair of fields, set the physical parameters, and read the estimated strength of each
+      direction (bars, log scale, against your drop threshold) and the loop gain. The verdict picks the cheapest valid
+      strategy. All formulas are order-of-magnitude estimates; they are shown under each bar.</p>
+    <div class="ce-top">
+      <label class="pair">Fields: <select id="ce-pair" aria-label="pair of coupled fields"></select></label>
+      <label>drop threshold <input type="range" id="ce-thr" min="-3" max="-1" step="0.05" value="-2" style="width:110px;accent-color:var(--c-model)"><output id="ce-thr-out" style="font-family:var(--mono);font-size:.82rem"></output></label>
+    </div>
+    <div class="ce-presets" id="ce-presets"></div>
+    <div class="ce-grid">
+      <div class="ce-sl" id="ce-sl"></div>
+      <div>
+        <div class="ce-dir" id="ce-fwd"></div>
+        <div class="ce-dir" id="ce-back"></div>
+        <canvas id="ce-conv" class="light"></canvas>
+      </div>
+    </div>
+    <div class="verdict" id="ce-verdict"></div>
+    <div class="ce-note" id="ce-out"></div>
+  </div>
+  <p>Things to try: in <b>thermal ⇄ mechanical</b>, notice that the back ratio is the coupling number
+    $\delta = E\alpha^2T_0/(\rho c)$ — independent of $\Delta T$; in <b>current ⇄ temperature</b>, raise the current density of
+    the busbar until the loop gain reaches 1 — that is thermal runaway, a real instability, not a numerical one; in
+    <b>fluid ⇄ wall</b>, compare the artery (light wall, dense fluid: added-mass ratio ≈ 6) with a steel pipe.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="practice">7. Staggered vs monolithic in practice</h2>
+  <ul>
+    <li><b>Loop gain sets the iteration count.</b> A staggered (fixed-point) iteration reduces the coupling error by a factor
+      $\approx g$ per pass, so reaching a tolerance $\epsilon$ takes $\ln\epsilon/\ln g$ passes: 7 passes for $g = 0.13$
+      and $\epsilon = 10^{-6}$, about 130 passes for $g = 0.9$ <a class="cite" href="#ref-4">[4]</a>. Monolithic Newton converges
+      quadratically once it is close to the solution: typically 3–5 iterations whatever the value of $g$, but each one is a
+      bigger solve.</li>
+    <li><b>Relaxation helps.</b> Under-relaxing the update ($A \leftarrow A + \omega\,\Delta A$, with $\omega$ fixed or chosen
+      adaptively by Aitken's method <a class="cite" href="#ref-5">[5]</a>) or quasi-Newton acceleration can make a staggered scheme converge even when $g$ is close
+      to or above 1 — at the price of more passes.</li>
+    <li><b>Added mass.</b> In fluid–structure interaction with a light wall and a dense, incompressible fluid, the
+      fluid's inertia acts like extra wall mass of order $\rho_f R/(\rho_s h)$ times the wall's own. When this ratio is of
+      order 1 or more, simple staggered schemes are unconditionally unstable — no time step is small enough
+      <a class="cite" href="#ref-6">[6]</a>. Blood flow in
+      arteries is the classic case; monolithic or strongly relaxed partitioned schemes are required.</li>
+    <li><b>Time scales matter too.</b> If one field is much faster (electrical vs thermal), solve it quasi-statically inside
+      each step of the slow one; coupling with very different time scales is a classic multirate problem.</li>
+  </ul>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">8. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>The bracket uses $E(T)$ and $\sigma_y(T)$. Does that make the coupling two-way?</summary>
+      <p>No. Temperature-dependent mechanical properties are still a $T\to\mathbf u$ influence. It becomes two-way only if
+        mechanics changes the temperature (thermoelastic heating, plastic dissipation, contact conductance) by an amount that
+        matters — and we estimated those at ≤ 0.5 %.</p></details>
+    <details><summary>For a copper busbar at 2 A/mm² the loop gain is ≈ 0.13. How many staggered passes for a $10^{-6}$ tolerance?</summary>
+      <p>$\ln(10^{-6})/\ln(0.13)\approx 13.8/2.04 \approx 7$. Cheap enough — staggered is fine.</p></details>
+    <details><summary>Why is a loop gain ≥ 1 in the current ⇄ temperature pair a physical, not a numerical, problem?</summary>
+      <p>At fixed current the Joule heat grows with the resistance, which grows with temperature: $\Delta T = \Delta T_0(1 + \beta\Delta T)$
+        gives $\Delta T = \Delta T_0/(1 - \beta\Delta T_0)$, which has no positive solution when $\beta\Delta T_0 \ge 1$. The wire
+        has no steady state — it runs away (until it melts or something else limits it). A solver that fails to converge here is
+        telling the truth.</p></details>
+    <details><summary>A colleague adds a magnetic-pressure term $B^2/(2\mu_0)$ to the bracket “to be complete”. What do you ask first?</summary>
+      <p>“Where does the field come from, and how big is it?” With no current in the bracket, $B$ is the Earth's field,
+        ~50 µT: $B^2/2\mu_0 \approx 10^{-3}$ Pa, versus 160 MPa — 11 orders of magnitude. No mechanism of any size, no term.</p></details>
+    <details><summary>How do you test a coupled code for a gauge error like the one in Section 5?</summary>
+      <p>Run it twice with the potential's reference shifted by a constant (e.g. ground at 0 V vs 100 V). Every physical output —
+        current, heat, crack path — must be identical to solver tolerance.</p></details>
+  </div>
+
+  <h2 id="next">What comes next</h2>
+  <p>The model is complete: equations, simplifications, data and couplings. Before anyone may use its answer, we must show
+    that the code solves the equations correctly and that the equations describe the real bracket:
+    <a href="validation.html">Step 7: Verification and validation →</a></p>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Biot, M. A. (1956). Thermoelasticity and irreversible thermodynamics. <i>Journal of Applied Physics</i> 27,
+      240–253. <a href="https://doi.org/10.1063/1.1722351">doi:10.1063/1.1722351</a>
+      <span class="why">Coupled thermoelasticity: the thermoelastic heating term estimated in Section 4.</span></li>
+    <li id="ref-2">Taylor, G. I. &amp; Quinney, H. (1934). The latent energy remaining in a metal after cold working.
+      <i>Proceedings of the Royal Society of London A</i> 143, 307–326.
+      <a href="https://doi.org/10.1098/rspa.1934.0004">doi:10.1098/rspa.1934.0004</a>
+      <span class="why">The measurement behind “about 90 % of plastic work becomes heat”.</span></li>
+    <li id="ref-3">Miehe, C., Hofacker, M. &amp; Welschinger, F. (2010). A phase field model for rate-independent crack
+      propagation: robust algorithmic implementation based on operator splits. <i>Computer Methods in Applied Mechanics and
+      Engineering</i> 199, 2765–2778. <a href="https://doi.org/10.1016/j.cma.2010.04.011">doi:10.1016/j.cma.2010.04.011</a>
+      <span class="why">Phase-field fracture with a history field compared against $G_c/\ell$: the scale used in Section 5.</span></li>
+    <li id="ref-4">Felippa, C. A., Park, K. C. &amp; Farhat, C. (2001). Partitioned analysis of coupled mechanical systems.
+      <i>Computer Methods in Applied Mechanics and Engineering</i> 190, 3247–3270.
+      <a href="https://doi.org/10.1016/S0045-7825(00)00391-1">doi:10.1016/S0045-7825(00)00391-1</a>
+      <span class="why">Review of staggered (partitioned) versus monolithic solution of coupled problems.</span></li>
+    <li id="ref-5">Küttler, U. &amp; Wall, W. A. (2008). Fixed-point fluid–structure interaction solvers with dynamic relaxation.
+      <i>Computational Mechanics</i> 43, 61–72. <a href="https://doi.org/10.1007/s00466-008-0255-5">doi:10.1007/s00466-008-0255-5</a>
+      <span class="why">Aitken relaxation for staggered coupling iterations.</span></li>
+    <li id="ref-6">Causin, P., Gerbeau, J.-F. &amp; Nobile, F. (2005). Added-mass effect in the design of partitioned algorithms
+      for fluid–structure problems. <i>Computer Methods in Applied Mechanics and Engineering</i> 194, 4506–4527.
+      <a href="https://doi.org/10.1016/j.cma.2004.12.005">doi:10.1016/j.cma.2004.12.005</a>
+      <span class="why">Why explicit staggered FSI is unstable for light walls and dense fluids, whatever the time step.</span></li>
+  </ol>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* ===================== Coupling strength estimator ===================== */
+(function () {
+  const root = document.getElementById("ce");
+  if (!root) return;
+  const $ = id => document.getElementById(id);
+  const EPS0 = 8.854e-12;
+  const fmt = x => {
+    if (!isFinite(x)) return "∞";
+    if (x === 0) return "0";
+    const a = Math.abs(x);
+    if (a >= 1e4 || a < 1e-2) { const e = Math.floor(Math.log10(a)); return (x / Math.pow(10, e)).toFixed(1) + "e" + e; }
+    if (a >= 100) return x.toFixed(0);
+    if (a >= 10) return x.toFixed(1);
+    return x.toPrecision(2);
+  };
+  // parameter spec: [id, label, unit, lo, hi, log]
+  const PAIRS = {
+    thermo: {
+      name: "Thermal ⇄ mechanical (thermal strain / thermoelastic heating)",
+      A: "temperature T", B: "displacement u",
+      params: [["dT", "temperature swing ΔT", "K", -1, 3, 1], ["al", "expansion α", "1/K", -6, -3, 1], ["E", "Young's modulus E", "Pa", 6, 12, 1],
+        ["so", "other mech. stress", "MPa", -2, 3, 1], ["rc", "heat capacity ρc", "J/(m³K)", 5, 7, 1], ["T0", "abs. temperature T₀", "K", 1.5, 3.2, 1]],
+      presets: {
+        "The bracket": { dT: 100, al: 23e-6, E: 70e9, so: 0.16, rc: 2.43e6, T0: 343 },
+        "Vibrating steel part, 1 K ambient drift": { dT: 1, al: 12e-6, E: 210e9, so: 300, rc: 3.8e6, T0: 293 },
+      },
+      calc(p) {
+        const sth = p.E * p.al * p.dT / 1e6;                    // MPa
+        const rf = sth / (sth + p.so);
+        const dTte = p.al * p.T0 * (sth + p.so) * 1e6 / p.rc;
+        const rb = dTte / p.dT;
+        return {
+          rf, rb, g: rf * rb,
+          ftxt: `thermal stress EαΔT = ${fmt(sth)} MPa vs other stress ${fmt(p.so)} MPa → r = EαΔT/(EαΔT + σ_other)`,
+          btxt: `thermoelastic ΔT = αT₀Δσ/(ρc) = ${fmt(dTte)} K vs ΔT = ${fmt(p.dT)} K → r = ${fmt(rb)}` + (p.so < 0.01 * sth ? ` (≈ δ = Eα²T₀/ρc = ${fmt(p.E * p.al * p.al * p.T0 / p.rc)})` : ""),
+          note: rb > 0.01 && rf < 0.01 ? "Mechanical stress cycles create measurable temperature swings — the principle of thermoelastic stress analysis, where an infrared camera maps stress from millikelvin signals." : "",
+        };
+      },
+    },
+    plastic: {
+      name: "Mechanical → thermal (plastic dissipation) ⇄ thermal softening",
+      A: "displacement / plastic strain", B: "temperature T",
+      params: [["sf", "flow stress σ", "MPa", 1, 3.3, 1], ["ep", "plastic strain per event", "–", -5, 1, 1], ["rc", "heat capacity ρc", "J/(m³K)", 5, 7, 1],
+        ["te", "event duration", "s", -6, 4, 1], ["lz", "plastic zone size", "m", -5, -1, 1], ["a", "diffusivity a", "m²/s", -7, -3, 1],
+        ["dto", "other ΔT in the zone", "K", -2, 3, 1], ["soft", "softening dσ/σ per K", "%/K", -3, 0, 1]],
+      presets: {
+        "Bracket hole, first heating": { sf: 275, ep: 2.1e-3, rc: 2.43e6, te: 600, lz: 1e-3, a: 6.2e-5, dto: 100, soft: 0.1 },
+        "High-speed forming (steel)": { sf: 300, ep: 1, rc: 3.8e6, te: 1e-3, lz: 5e-3, a: 1.2e-5, dto: 1, soft: 0.1 },
+        "Adiabatic shear (titanium impact)": { sf: 1000, ep: 2, rc: 2.35e6, te: 1e-5, lz: 1e-4, a: 7e-6, dto: 1, soft: 0.15 },
+      },
+      calc(p) {
+        const dTad = 0.9 * p.sf * 1e6 * p.ep / p.rc;
+        const keep = 1 / (1 + p.a * p.te / (p.lz * p.lz));
+        const dT = dTad * keep;
+        const rf = dT / (dT + p.dto);
+        const rb = p.soft / 100 * dT;
+        return {
+          rf, rb, g: rf * rb, runaway: rb * rf >= 1 ? "adiabatic shear band: softening outruns hardening and the deformation localises" : null,
+          ftxt: `adiabatic ΔT = 0.9σε_p/(ρc) = ${fmt(dTad)} K; fraction kept 1/(1 + a·t/L²) = ${fmt(keep)} → ΔT = ${fmt(dT)} K vs other ${fmt(p.dto)} K`,
+          btxt: `flow stress drops by ${fmt(p.soft)} %/K × ${fmt(dT)} K → r = ${fmt(rb)}`,
+          note: "",
+        };
+      },
+    },
+    joule: {
+      name: "Electrical ⇄ thermal (Joule heating / resistance rises with T)",
+      A: "potential V (current)", B: "temperature T",
+      params: [["j", "current density j", "A/m²", 3, 10, 1], ["se", "conductivity σₑ", "S/m", 3, 8, 1], ["s", "volume/surface V/A", "m", -5, -1, 1],
+        ["h", "cooling h", "W/(m²K)", 0, 5, 1], ["be", "temp. coeff. β", "1/K", -5, -2, 1], ["dto", "other ΔT", "K", -2, 3, 1]],
+      presets: {
+        "Copper busbar, 2 A/mm²": { j: 2e6, se: 5.8e7, s: 5e-3, h: 10, be: 0.0039, dto: 5 },
+        "Nichrome heating wire": { j: 1e7, se: 9e5, s: 2.5e-4, h: 50, be: 1e-4, dto: 5 },
+        "The bracket (stray current)": { j: 1e3, se: 2.5e7, s: 2.5e-3, h: 10, be: 0.004, dto: 100 },
+      },
+      calc(p) {
+        const q = p.j * p.j / p.se;
+        const dTJ = q * p.s / p.h;
+        const rf = dTJ / (dTJ + p.dto);
+        const rb = p.be * dTJ;
+        const g = rb;                                           // extra heat returned per unit of Joule temperature rise: β·ΔT_J
+        return {
+          rf, rb, g, runaway: g >= 1 ? "thermal runaway: at fixed current, ΔT = ΔT₀/(1 − βΔT₀) has no steady solution" : null,
+          ftxt: `Joule heat j²/σₑ = ${fmt(q)} W/m³; lumped rise q·(V/A)/h = ${fmt(dTJ)} K vs other ${fmt(p.dto)} K`,
+          btxt: `resistance rises by β·ΔT = ${fmt(rb)} → current redistributes, heat changes by the same fraction`,
+          note: "The lumped estimate assumes the conductor is uniform in temperature (small Biot number); add q·s²/(2k) for the internal rise.",
+        };
+      },
+    },
+    fracture: {
+      name: "Electric field → crack driving force ⇄ damage → conductivity",
+      A: "potential V", B: "damage (crack) field d",
+      params: [["j", "current density j", "A/m²", 3, 10, 1], ["se", "conductivity σₑ", "S/m", 5, 8, 1], ["gc", "fracture energy G_c", "J/m²", 0, 5, 1],
+        ["ell", "phase-field length ℓ", "m", -7, -3, 1], ["dl", "conductivity lost when broken", "fraction", -2, 0, 1]],
+      presets: {
+        "The lesson (Section 5)": { j: 1e8, se: 8.7e6, gc: 4000, ell: 12.5e-6, dl: 1 },
+      },
+      calc(p) {
+        const E = p.j / p.se, we = 0.5 * EPS0 * E * E, wc = p.gc / (2 * p.ell);
+        const rf = we / wc, rb = p.dl;
+        return {
+          rf, rb, g: rf * rb, forward: "electric field energy → crack", back: "damage → conductivity",
+          ftxt: `E = j/σₑ = ${fmt(E)} V/m; ½ε₀E² = ${fmt(we)} J/m³ vs G_c/(2ℓ) = ${fmt(wc)} J/m³ → ${Math.log10(wc / we).toFixed(1)} orders smaller`,
+          btxt: `a broken zone loses ${fmt(100 * p.dl)} % of its conductivity: the current must flow around the crack`,
+          note: `Worth estimating instead: Joule heating j²/σₑ = ${fmt(p.j * p.j / p.se)} W/m³ (→ temperature → thermal stress → crack), and electromigration.`,
+        };
+      },
+    },
+    fsi: {
+      name: "Fluid pressure ⇄ elastic tube wall (fluid–structure interaction)",
+      A: "fluid pressure p", B: "wall displacement",
+      params: [["rf", "fluid density ρ_f", "kg/m³", 0, 3.3, 1], ["rs", "wall density ρ_s", "kg/m³", 2, 4, 1], ["R", "tube radius R", "m", -3, 0, 1],
+        ["hw", "wall thickness h", "m", -4, -1, 1], ["E", "wall modulus E", "Pa", 4, 12, 1], ["p", "pressure amplitude p", "Pa", 2, 7, 1]],
+      presets: {
+        "Artery with pulsing blood": { rf: 1060, rs: 1100, R: 3e-3, hw: 5e-4, E: 5e5, p: 5000 },
+        "Steel water pipe, 10 bar": { rf: 1000, rs: 7850, R: 0.05, hw: 5e-3, E: 2.1e11, p: 1e6 },
+      },
+      calc(p) {
+        const rb = p.p * p.R / (p.E * p.hw);
+        const ma = p.rf * p.R / (p.rs * p.hw);
+        return {
+          rf: 1, rb, g: ma, gname: "added-mass ratio ρ_f R/(ρ_s h)",
+          ftxt: "the fluid pressure is the wall's load → r = 1",
+          btxt: `wall strain pR/(Eh) = ${fmt(rb)}: the radius (and the flow area, 2×) changes by that fraction`,
+          note: `Added-mass ratio ρ_f R/(ρ_s h) = ${fmt(ma)}: the fluid moving with the wall acts like ${fmt(ma)}× the wall's own mass. This, not the product of the ratios, decides whether a staggered scheme is stable.`,
+        };
+      },
+    },
+  };
+
+  const sel = $("ce-pair"), slBox = $("ce-sl"), preBox = $("ce-presets");
+  Object.keys(PAIRS).forEach(k => { const o = document.createElement("option"); o.value = k; o.textContent = PAIRS[k].name; sel.appendChild(o); });
+  let inputs = {};
+  const cv = $("ce-conv"), CW = 420, CH = 170, ctx = Site.setupCanvas(cv, CW, CH);
+
+  function build(key) {
+    const P = PAIRS[key];
+    slBox.innerHTML = ""; inputs = {};
+    P.params.forEach(([id, label, unit, lo, hi]) => {
+      const lab = document.createElement("label");
+      lab.innerHTML = `<span>${label} <span class="meta">[${unit}]</span></span><input type="range" min="${lo}" max="${hi}" step="0.001" aria-label="${label}"><output></output>`;
+      slBox.appendChild(lab);
+      const inp = lab.querySelector("input");
+      inputs[id] = { inp, out: lab.querySelector("output") };
+      inp.addEventListener("input", update);
+    });
+    preBox.innerHTML = "";
+    Object.keys(P.presets).forEach((name, i) => {
+      const b = document.createElement("button"); b.className = "btn" + (i === 0 ? " primary" : ""); b.textContent = name;
+      b.addEventListener("click", () => { preBox.querySelectorAll("button").forEach(x => x.classList.toggle("primary", x === b)); load(P.presets[name]); });
+      preBox.appendChild(b);
+    });
+    load(P.presets[Object.keys(P.presets)[0]]);
+  }
+  function load(vals) { Object.keys(vals).forEach(id => { inputs[id].inp.value = Math.log10(vals[id]); }); update(); }
+
+  const LMIN = -20, LMAX = 2;
+  const pos = r => 100 * (Math.min(Math.max(Math.log10(Math.max(r, 1e-30)), LMIN), LMAX) - LMIN) / (LMAX - LMIN);
+  function dirBox(el, title, r, txt, thr) {
+    const sig = r >= thr;
+    el.innerHTML = `<div class="hd">${title}: r = ${fmt(r)} — ${sig ? "<span style='color:#a2401f'>significant</span>" : "<span style='color:#1f7a3c'>negligible</span>"}</div>` +
+      `<div class="meter" style="--thr:${pos(thr)}%"><div class="bar" style="width:${pos(r)}%"></div><div class="thr" style="left:${pos(thr)}%"></div></div>` +
+      `<div class="meter-scale"><span>10⁻²⁰</span><span>10⁻¹⁵</span><span>10⁻¹⁰</span><span>10⁻⁵</span><span>1</span></div>` +
+      `<div class="fx">${txt}</div>`;
+  }
+  function conv(g, mode) {
+    ctx.clearRect(0, 0, CW, CH); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, CW, CH);
+    const L = 46, R = CW - 10, T = 22, B = CH - 28, K = 20;
+    const X = k => L + k / K * (R - L);
+    const Yl = le => T + (2 - Math.max(-10, Math.min(2, le))) / 12 * (B - T);
+    ctx.strokeStyle = "#e2ded4"; ctx.lineWidth = 1;
+    for (let e = 2; e >= -10; e -= 2) { ctx.beginPath(); ctx.moveTo(L, Yl(e)); ctx.lineTo(R, Yl(e)); ctx.stroke(); }
+    ctx.fillStyle = "#4b5468"; ctx.font = "10.5px Segoe UI, system-ui, sans-serif"; ctx.textAlign = "right";
+    for (let e = 2; e >= -10; e -= 4) ctx.fillText("1e" + e, L - 4, Yl(e) + 3);
+    ctx.textAlign = "center"; for (let k = 0; k <= K; k += 5) ctx.fillText(k, X(k), B + 13);
+    ctx.fillText("coupling iteration", (L + R) / 2, B + 25);
+    ctx.textAlign = "left"; ctx.fillStyle = "#1d2330"; ctx.font = "bold 11px Segoe UI, system-ui, sans-serif";
+    ctx.fillText("coupling error per iteration", L, 13);
+    ctx.strokeStyle = "#8a92a3"; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(L, Yl(-6)); ctx.lineTo(R, Yl(-6)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#8a92a3"; ctx.font = "10px Segoe UI, system-ui, sans-serif"; ctx.textAlign = "right"; ctx.fillText("tolerance 1e-6", R, Yl(-6) - 3);
+    if (mode === "none") { ctx.fillStyle = "#4b5468"; ctx.textAlign = "center"; ctx.font = "12px Segoe UI, system-ui, sans-serif"; ctx.fillText("no coupling iterations needed", (L + R) / 2, (T + B) / 2); return; }
+    // staggered: e_k = g^k
+    ctx.strokeStyle = "#e0a12f"; ctx.lineWidth = 2.2; ctx.beginPath();
+    for (let k = 0; k <= K; k++) { const le = k * Math.log10(Math.max(g, 1e-30)); const x = X(k), y = Yl(le); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke();
+    // monolithic Newton: quadratic
+    ctx.strokeStyle = "#4652c9"; ctx.lineWidth = 2.2; ctx.beginPath();
+    let le = 0; for (let k = 0; k <= 5; k++) { const x = X(k), y = Yl(le); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); le = 2 * le - 1; }   // quadratic: digits double
+    ctx.stroke();
+    ctx.font = "11px Segoe UI, system-ui, sans-serif"; ctx.textAlign = "left";
+    ctx.fillStyle = "#b07800"; ctx.fillText("staggered (g = " + fmt(g) + ")", X(6), T + 10);
+    ctx.fillStyle = "#4652c9"; ctx.fillText("monolithic Newton", X(6), T + 24);
+  }
+
+  function update() {
+    const key = sel.value, P = PAIRS[key];
+    const p = {};
+    Object.keys(inputs).forEach(id => { p[id] = Math.pow(10, +inputs[id].inp.value); inputs[id].out.textContent = fmt(p[id]); });
+    const thr = Math.pow(10, +$("ce-thr").value);
+    $("ce-thr-out").textContent = (100 * thr).toFixed(thr < 0.01 ? 2 : 1) + " %";
+    const r = P.calc(p);
+    dirBox($("ce-fwd"), "Forward " + (r.forward || P.A + " → " + P.B), r.rf, r.ftxt, thr);
+    dirBox($("ce-back"), "Back " + (r.back || P.B + " → " + P.A), r.rb, r.btxt, thr);
+    const fs = r.rf >= thr, bs = r.rb >= thr;
+    const v = $("ce-verdict");
+    let mode = "none";
+    if (!fs && !bs) { v.className = "verdict drop"; v.innerHTML = "<b>Drop the coupling</b> — both directions are below the threshold: solve the two physics independently (or drop one altogether)."; }
+    else if (fs !== bs) {
+      v.className = "verdict one";
+      const from = fs ? (r.forward || P.A + " → " + P.B) : (r.back || P.B + " → " + P.A);
+      v.innerHTML = `<b>One-way coupling: ${from}.</b> Solve the source field first, pass it on, no iteration. Drop the other direction and write the assumption down.`;
+    } else if (fs && bs) {
+      const g = r.g;
+      const n = g < 1 ? Math.ceil(Math.log(1e-6) / Math.log(Math.max(g, 1e-12))) : Infinity;
+      if (g < 0.5) { mode = "stag"; v.className = "verdict stag"; v.innerHTML = `<b>Two-way, staggered.</b> Loop gain${r.gname ? " (" + r.gname + ")" : ""} g ≈ ${fmt(g)}: a fixed-point iteration between the two solvers converges in about ${n} pass${n === 1 ? "" : "es"} to 10⁻⁶.`; }
+      else { mode = "mono"; v.className = "verdict mono"; v.innerHTML = `<b>Two-way, monolithic</b> (or strongly relaxed partitioned). Loop gain${r.gname ? " (" + r.gname + ")" : ""} g ≈ ${fmt(g)}: ${g < 1 ? `staggered would need ~${n} passes` : "a plain staggered scheme diverges"}.` + (r.runaway ? ` <b>Physics warning:</b> ${r.runaway} — a transient model is required.` : ""); }
+    }
+    conv(r.g, mode);
+    $("ce-out").textContent = r.note || "";
+  }
+  sel.addEventListener("change", () => build(sel.value));
+  $("ce-thr").addEventListener("input", update);
+  build("thermo");
+})();
+</script>
+</body>
+</html>

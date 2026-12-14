@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact: DuoDuo — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="assets/css/site.css">
+<style>
+  .profile { display: grid; grid-template-columns: 320px 1fr; gap: 36px; align-items: center; margin: 8px 0 44px; }
+  .profile img { width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 16px; box-shadow: var(--shadow); display: block; }
+  .profile h1 { margin: 4px 0 2px; }
+  .role { color: var(--ink-soft); font-size: 1.1rem; margin: 0 0 18px; }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 20px 0 0; padding-top: 18px; border-top: 1px solid var(--line); }
+  .facts dt { color: var(--ink-soft); }
+  .facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .photos { display: grid; grid-template-columns: repeat(6, 1fr); gap: 24px 20px; }
+  .photos figure { margin: 0; grid-column: span 2; }
+  .photos figure.half { grid-column: span 3; }
+  .photos img { width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 12px; display: block; }
+  .photos .half img { aspect-ratio: 4 / 3; }
+  .photos figcaption { margin-top: 10px; font-size: .95rem; color: var(--ink-soft); text-align: left; }
+  .photos figcaption b { display: block; color: var(--ink); font-size: 1.02rem; }
+  @media (max-width: 760px) {
+    .profile { grid-template-columns: 1fr; gap: 20px; }
+    .profile img { max-width: 320px; }
+    .photos { grid-template-columns: 1fr; }
+    .photos figure, .photos figure.half { grid-column: auto; }
+  }
+</style>
+</head>
+<body data-root="./" data-page="contact">
+<div id="site-nav"></div>
+
+<main class="page">
+  <section class="profile">
+    <img src="assets/img/contact/duoduo-portrait.webp" width="901" height="1200"
+         alt="Portrait of DuoDuo, a grey tabby cat with green eyes, looking straight into the camera">
+    <div>
+      <h1>DuoDuo</h1>
+      <p class="role">Researcher</p>
+      <p>DuoDuo studies how things fall off tables, how long a sunny spot stays warm, and whether a box is a valid
+        boundary condition. She reads every result with the same expression, and has never accepted a figure
+        without axis labels.</p>
+      <p>She does not answer email herself. Questions, corrections and ideas for the encyclopedia go to her
+        assistant, who types.</p>
+      <dl class="facts">
+        <dt>Assistant's email</dt><dd><a href="mailto:bxiework65@gmail.com">bxiework65@gmail.com</a></dd>
+      </dl>
+    </div>
+  </section>
+
+  <h2 id="work-and-life">Work and life</h2>
+  <div class="photos">
+    <figure>
+      <img src="assets/img/contact/duoduo-critical-reading.webp" width="900" height="1200" loading="lazy"
+           alt="DuoDuo close to the camera with narrowed eyes, looking sceptically to one side">
+      <figcaption><b>Critical reading</b>The authors say the mesh was “sufficiently fine”. She would like to see the
+        convergence study.</figcaption>
+    </figure>
+    <figure>
+      <img src="assets/img/contact/duoduo-meerkat.webp" width="901" height="1200" loading="lazy"
+           alt="DuoDuo seen from behind, standing upright on her hind legs on a striped bed like a meerkat">
+      <figcaption><b>Cosplay: meerkat</b>Standing guard on two legs. The tail is the third support, so the problem is
+        well posed.</figcaption>
+    </figure>
+    <figure>
+      <img src="assets/img/contact/duoduo-stairs.webp" width="901" height="1200" loading="lazy"
+           alt="DuoDuo standing on a step of a wooden staircase between two turned balusters, looking down at the camera">
+      <figcaption><b>Peer review</b>Standing one step above the authors, she has read the paper and has a few comments.</figcaption>
+    </figure>
+    <figure class="half">
+      <img src="assets/img/contact/duoduo-scratcher.webp" width="1200" height="901" loading="lazy"
+           alt="DuoDuo lying on her side on an oval cardboard scratcher on a wooden floor">
+      <figcaption><b>Relaxation to steady state</b>All transients have decayed. No further change is expected before
+        dinner.</figcaption>
+    </figure>
+    <figure class="half">
+      <img src="assets/img/contact/duoduo-office-hours.webp" width="901" height="1200" loading="lazy" style="object-position: 50% 6%"
+           alt="DuoDuo resting on blue and white striped bedding, looking attentively at the camera">
+      <figcaption><b>Office hours</b>Held on the bed, every evening. Bring a question, or a snack.</figcaption>
+    </figure>
+  </div>
+</main>
+<div id="site-footer"></div>
+<script src="assets/js/site.js"></script>
+</body>
+</html>

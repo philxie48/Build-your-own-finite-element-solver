@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Electronic-structure methods — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .82rem; color: var(--ink-soft); margin-top: 6px; }
+  .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+  .legend i.dash { background: repeating-linear-gradient(90deg, #8a92a3 0 5px, transparent 5px 9px) !important; }
+  .readout.pre { white-space: pre-wrap; }
+  .controls select { font: inherit; font-size: .86rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .controls label.off { opacity: .4; }
+  .usedat { font-size: .92rem; color: var(--ink-soft); }
+  .usedat b { color: var(--ink); margin-right: 4px; }
+  .pc h3 { margin: .1em 0 .4em; font-size: 1.02rem; }
+  .pc ul { margin: 0; padding-left: 18px; }
+  .pc.plus h3 { color: #2e9a4f; } .pc.minus h3 { color: #c4532f; }
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; }
+  .sw { font-size: .92rem; }
+  details { margin: .5em 0; } details summary { cursor: pointer; font-weight: 600; }
+  .tbl-wrap { overflow-x: auto; }
+  /* canvases of different aspect ratio side by side: grow in proportion to their width/height so heights match */
+  .widget-row > #pw-bands { flex: 1.3 1 312px; } .widget-row > #pw-conv { flex: 1.05 1 252px; }
+  .widget-row > #tb-bands { flex: 1.47 1 350px; } .widget-row > #tb-dos { flex: .79 1 190px; }
+  /* KaTeX's hidden MathML copy is absolutely positioned; anchor it so it cannot widen the page on phones */
+  .katex { position: relative; }
+</style>
+</head>
+<body data-root="../" data-page="electronic-methods">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-elec)">Methods · Electronic-structure methods</div>
+  <h1>Electronic-structure methods: basis sets, models and the SCF loop</h1>
+  <p class="lede">Every Kohn–Sham DFT (or Hartree–Fock) code solves the same kind of problem: find the lowest eigenstates of a
+    one-electron Hamiltonian $\hat H[n]$ that itself depends on the density $n$ built from those eigenstates. What distinguishes
+    codes is <b>how the orbitals are represented</b> — plane waves, atom-centred functions, real-space grids, or a minimal
+    parametrised tight-binding basis — and <b>how the self-consistency loop is driven to convergence</b>. This page explains
+    each choice, its cost and its traps, with live models you can push around.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#planewaves">Plane waves + pseudopotentials</a></li>
+    <li><a href="#lcao">Localised bases (LCAO, Gaussians)</a></li>
+    <li><a href="#realspace">Real-space grids</a></li>
+    <li><a href="#tightbinding">Tight-binding</a></li>
+    <li><a href="#scf">SCF mixing</a></li>
+    <li><a href="#compare">Comparison table</a></li>
+    <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References</a></li>
+  </ol></div>
+
+  <div class="callout">New to DFT? Start at the <a href="../levels/electronic.html">electronic level page</a>: it derives the
+    Kohn–Sham equations, has a live <a href="../levels/electronic.html#one-electron">1D Schrödinger solver</a> and an
+    <a href="../levels/electronic.html#scf">SCF-loop toy</a>, and a <a href="../levels/electronic.html#see-the-electrons">3D viewer of real DFT electron densities</a>. Every method below is a way to turn
+    $\big[-\tfrac12\nabla^2+v_{\text{eff}}[n]\big]\psi_i=\varepsilon_i\psi_i$ into matrices.</div>
+
+  <!-- ===================================================================== -->
+  <h2 id="planewaves">1. Plane waves + pseudopotentials</h2>
+  <p><b>The idea.</b> In a crystal the potential is periodic, $v(\mathbf r+\mathbf R)=v(\mathbf r)$. <b>Bloch's theorem</b> then says
+    each eigenstate is a plane wave times a lattice-periodic function, and a periodic function is a Fourier series over the
+    reciprocal-lattice vectors $\mathbf G$:</p>
+  <div class="eqbox">$$\psi_{n\mathbf k}(\mathbf r)=e^{i\mathbf k\cdot\mathbf r}u_{n\mathbf k}(\mathbf r)=\sum_{\mathbf G}c_{n,\mathbf k+\mathbf G}\,e^{i(\mathbf k+\mathbf G)\cdot\mathbf r},\qquad
+    H_{\mathbf G\mathbf G'}(\mathbf k)=\tfrac12|\mathbf k+\mathbf G|^2\delta_{\mathbf G\mathbf G'}+v(\mathbf G-\mathbf G').$$</div>
+  <p>The kinetic energy is diagonal, the potential couples plane waves that differ by a Fourier component of $v$. The basis is
+    truncated at a <b>cut-off energy</b>: keep all $\mathbf G$ with $\tfrac12|\mathbf k+\mathbf G|^2\lt E_{\text{cut}}$. One number
+    controls completeness — like the mesh size $h$ in FEM, but with spectral (very fast) convergence for smooth potentials.
+    The catch: the true potential $-Z/r$ near a nucleus is anything but smooth, and core orbitals oscillate wildly. Hence
+    <b>pseudopotentials</b>: replace nucleus + core electrons by a smooth effective potential that reproduces the valence
+    electrons outside a core radius (norm-conserving, ultrasoft, or the PAW method, which also reconstructs the all-electron
+    wavefunction).</p>
+  <ol class="steps">
+    <li><strong>Pseudopotentials</strong>choose one per element, generated with the <em>same</em> XC functional you will use.</li>
+    <li><strong>Cut-off</strong>converge $E_{\text{cut}}$: the quantity you need (energy difference, force, stress) should change by
+      &lt; 1 meV/atom. Number of plane waves $N_{\text{PW}}\approx\Omega\,k_{\text{cut}}^3/(6\pi^2)$, $k_{\text{cut}}=\sqrt{2E_{\text{cut}}}$.</li>
+    <li><strong>k-points</strong>sample the Brillouin zone on a Monkhorst–Pack grid <a class="cite" href="#ref-2">[2]</a>; converge its density (metals need far more
+      points, plus smearing of the Fermi surface).</li>
+    <li><strong>Apply H without building it</strong>$\hat T\psi$ is a multiplication in $\mathbf G$-space, $v\psi$ a multiplication in real
+      space; FFTs switch between them in $O(N\log N)$. Iterative eigensolvers (Davidson, LOBPCG, RMM-DIIS) need only $H\psi$.</li>
+    <li><strong>SCF</strong>occupy the lowest bands, build $n(\mathbf r)$, update $v_{\text{eff}}$, mix (section 5), repeat. Then forces and
+      stress by Hellmann–Feynman — free of basis corrections because plane waves do not move with the atoms.</li>
+  </ol>
+
+  <div class="widget" id="pw">
+    <p class="widget-title">Band structure of a 1D crystal in a plane-wave basis</p>
+    <p class="widget-sub">A periodic potential (lattice constant $a=1$, units $\hbar=m=1$) diagonalised at every $k$ with
+      $N_{\text{PW}}$ plane waves. Dashed: free-electron parabolas folded into the zone. Increase the potential strength and watch
+      gaps open at the zone centre and boundary ($\approx2|V_G|$). Right: the potential as the basis sees it (top) and the
+      convergence of the lowest energy with basis size (bottom) — smooth potentials converge exponentially, a square well only
+      algebraically.</p>
+    <div class="widget-row">
+      <canvas id="pw-bands" class="light"></canvas>
+      <canvas id="pw-conv" class="light"></canvas>
+    </div>
+    <div class="controls">
+      <label>Potential
+        <select id="pw-pot">
+          <option value="cos">cosine  −2V₀cos(2πx/a)</option>
+          <option value="gauss">Gaussian wells</option>
+          <option value="kp">square wells (Kronig–Penney)</option>
+        </select></label>
+      <label>strength V₀ <input type="range" id="pw-V" min="0" max="12" step="0.1" value="2"><output id="pw-V-out"></output></label>
+      <label id="pw-w-lab">well width (FWHM / a) <input type="range" id="pw-w" min="0.05" max="0.6" step="0.01" value="0.25"><output id="pw-w-out"></output></label>
+      <label><span>plane waves N<sub>PW</sub></span> <input type="range" id="pw-N" min="1" max="31" step="2" value="9"><output id="pw-N-out"></output></label>
+    </div>
+    <div class="readout pre" id="pw-readout"></div>
+  </div>
+  <p class="usedat"><b>Used at:</b> <span class="tag elec">Electronic</span> (periodic solids, surfaces in slabs, ab-initio MD) — the source of most DFT data passed up to <span class="tag atom">Atomistic</span></p>
+  <div class="grid grid-2 sw">
+    <div class="card pc plus"><h3>Strengths</h3><ul>
+      <li>One convergence parameter ($E_{\text{cut}}$), systematically improvable, no basis-set superposition error.</li>
+      <li>Basis independent of atom positions: clean forces and stresses (no Pulay forces).</li>
+      <li>FFTs make $H\psi$ fast; mature, extremely well-tested codes.</li></ul></div>
+    <div class="card pc minus"><h3>Weaknesses</h3><ul>
+      <li>Fills all space evenly: vacuum (surfaces, molecules) costs as much as matter.</li>
+      <li>Needs pseudopotentials; core-level properties require PAW reconstruction.</li>
+      <li>Periodic by construction: charged or isolated systems need corrections and big cells; cost $O(N^3)$.</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> (1) <b>Pulay stress</b>: at fixed $E_{\text{cut}}$ the number of plane waves changes with
+    cell volume, so the basis is less complete for bigger cells — equations of state and relaxations need a higher cut-off
+    (~1.3× the energy-converged value). (2) Mixing pseudopotentials from different families or functionals. (3) Converging the
+    total energy instead of the quantity you need — energy differences converge much faster than absolute energies. (4) Too few
+    k-points for a metal gives noisy forces and charge sloshing.</div>
+  <p class="sw"><b>Typical software:</b> VASP, Quantum ESPRESSO, ABINIT, CASTEP, CP2K (Gaussian + plane-wave), JDFTx, PWDFT.jl / DFTK.jl, Qbox.<br>
+    <b>Links:</b> <a href="../levels/electronic.html#basis">basis sets &amp; pseudopotentials (level page)</a> · <a href="#realspace">real-space alternative</a> ·
+    <a href="#scf">SCF mixing</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="lcao">2. Localised bases: LCAO, Gaussians, numerical orbitals</h2>
+  <p><b>The idea.</b> Chemistry says molecular orbitals look like combinations of atomic orbitals. So expand in a <em>few</em>
+    atom-centred functions $\phi_\mu$ — a linear combination of atomic orbitals (LCAO):</p>
+  <div class="eqbox">$$\psi_i(\mathbf r)=\sum_\mu C_{\mu i}\,\phi_\mu(\mathbf r)\quad\Longrightarrow\quad \mathbf H\mathbf C=\mathbf S\mathbf C\boldsymbol\varepsilon,\qquad
+    H_{\mu\nu}=\langle\phi_\mu|\hat H|\phi_\nu\rangle,\ \ S_{\mu\nu}=\langle\phi_\mu|\phi_\nu\rangle .$$</div>
+  <p>Because the functions overlap, the eigenproblem is <em>generalised</em> (overlap matrix $\mathbf S\ne\mathbf I$). The exact
+    hydrogen-like (Slater) shape $e^{-\zeta r}$ makes multi-centre integrals hard; <b>Gaussians</b> $e^{-\alpha r^2}$ have analytic
+    integrals (the product of two Gaussians is a Gaussian), so quantum chemistry builds each orbital from contracted Gaussians.
+    Solid-state codes like SIESTA and FHI-aims use <b>numerical atomic orbitals</b> on radial grids, strictly cut off at a radius.</p>
+  <ol class="steps">
+    <li><strong>Choose a basis family</strong>minimal (STO-3G) → split-valence (6-31G*) → correlation-consistent cc-pVXZ (X = D, T, Q, 5) or def2-SVP/TZVP; numerical: SZ, DZP, “tight”.</li>
+    <li><strong>Integrals</strong>overlap, kinetic, nuclear attraction and (for HF/hybrids) electron-repulsion integrals; analytic for Gaussians via the Boys function, numerical grids for XC.</li>
+    <li><strong>Solve</strong>$\mathbf H\mathbf C=\mathbf S\mathbf C\boldsymbol\varepsilon$ by orthogonalising ($\mathbf S^{-1/2}$ or Cholesky) and diagonalising, inside the SCF loop.</li>
+    <li><strong>Converge the basis</strong>repeat with D, T, Q-zeta bases and extrapolate to the complete-basis-set (CBS) limit.</li>
+    <li><strong>Correct for BSSE</strong>for interaction energies use the Boys–Bernardi counterpoise correction <a class="cite" href="#ref-3">[3]</a> (each fragment computed in the full dimer basis).</li>
+  </ol>
+  <figure>
+    <img src="../assets/img/methods/elec_gaussian_basis.png" alt="Hydrogen 1s orbital expanded in s-type Gaussians" style="width:100%">
+    <figcaption>The hydrogen 1s orbital from variationally optimised s-Gaussians (computed with analytic integrals). One Gaussian
+      misses the energy by 76 mHa; three get within 3 mHa; six to about 0.05 mHa. Gaussians can never reproduce the cusp at the
+      nucleus, but energies converge quickly because they are variational.</figcaption>
+  </figure>
+  <p><b>Basis-set superposition error (BSSE)</b>: in a dimer A···B, fragment A can “borrow” B's basis functions to improve its own
+    description, artificially lowering the dimer energy and overbinding. <b>Linear scaling</b>: localised functions make $\mathbf H$ and
+    $\mathbf S$ sparse; with Kohn's “nearsightedness” <a class="cite" href="#ref-10">[10]</a> the density matrix decays with distance (exponentially in insulators), so
+    $O(N)$ methods (ONETEP, CONQUEST, SIESTA order-N, CP2K) can treat $10^4$–$10^6$ atoms.</p>
+  <p class="usedat"><b>Used at:</b> <span class="tag elec">Electronic</span> (molecules, clusters, large and low-dimensional systems, embedding)</p>
+  <div class="grid grid-2 sw">
+    <div class="card pc plus"><h3>Strengths</h3><ul>
+      <li>Compact: tens of functions per atom instead of thousands of plane waves.</li>
+      <li>Vacuum is free — ideal for molecules, surfaces, 2D materials.</li>
+      <li>Exact exchange (hybrids) and correlated methods (MP2, CCSD(T)) are efficient; sparse matrices enable linear scaling.</li></ul></div>
+    <div class="card pc minus"><h3>Weaknesses</h3><ul>
+      <li>Not systematically complete in one parameter; basis families must be converged and extrapolated.</li>
+      <li>BSSE and Pulay forces (basis moves with the atoms) need extra terms.</li>
+      <li>Near-linear dependence ($\mathbf S$ ill-conditioned) with diffuse functions in dense solids.</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> (1) Interaction or adsorption energies without counterpoise correction overbind.
+    (2) Anions and excited states need diffuse functions (aug-, “+”). (3) Comparing energies computed in different basis sets
+    is meaningless. (4) Dropping near-linearly dependent functions silently changes the basis between geometries — energies jump.</div>
+  <p class="sw"><b>Typical software:</b> Gaussian, ORCA, NWChem, PySCF, Psi4, Q-Chem, TURBOMOLE (Gaussians); CP2K (Gaussian + plane waves);
+    SIESTA, FHI-aims, OpenMX, CONQUEST, ONETEP (numerical/localised orbitals).<br>
+    <b>Links:</b> <a href="#tightbinding">tight-binding = minimal LCAO with fitted integrals</a> · <a href="../levels/electronic.html#wall">why the many-electron problem needs DFT</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="realspace">3. Real-space grids (finite differences, finite elements, wavelets)</h2>
+  <p><b>The idea.</b> Skip basis functions altogether: put $\psi$ on a grid and discretise $-\tfrac12\nabla^2$ with a finite-difference
+    stencil or finite elements — exactly what the <a href="../levels/electronic.html#one-electron">1D Schrödinger demo</a> does with the
+    3-point stencil, and what <a href="fdm.html">FDM</a> and <a href="fem.html">FEM</a> do for engineering PDEs. The Hamiltonian is
+    huge but sparse; only nearest-neighbour communication is needed, which parallelises beautifully.</p>
+  <ol class="steps">
+    <li><strong>Grid</strong>uniform grid with spacing $h\approx0.1$–$0.2$ Å (FD), or an adaptive FE mesh refined near nuclei; boundary
+      conditions periodic, or simply $\psi=0$ far away for isolated molecules (no periodic images, no vacuum penalty).</li>
+    <li><strong>Laplacian stencil</strong>high-order FD (order 8–12): $\nabla^2\psi_i\approx\sum_{k=-m}^{m}w_k\,\psi_{i+k}/h^2$ per direction; or
+      FEM with higher-order (spectral) elements.</li>
+    <li><strong>Hartree potential</strong>solve the Poisson equation $\nabla^2v_H=-4\pi n$ on the same grid with multigrid in $O(N)$.</li>
+    <li><strong>Eigenproblem</strong>iterative eigensolver (Chebyshev-filtered subspace iteration, LOBPCG, RMM-DIIS); orthogonalisation
+      is the $O(N^3)$ step that dominates for large systems.</li>
+    <li><strong>Converge in $h$</strong>refine until energies and forces stop changing; check the egg-box effect (energy oscillation when an atom
+      moves relative to the grid).</li>
+  </ol>
+  <figure>
+    <img src="../assets/img/methods/elec_realspace_conv.png" alt="FD orders vs plane waves for the harmonic oscillator" style="width:100%;max-width:880px">
+    <figcaption>Ground-state energy of the 1D harmonic oscillator on a periodic box. Finite differences of order $p$ converge as
+      $h^p$ (straight lines), plane waves with the same number of unknowns converge exponentially and hit round-off with ~30
+      points. Real-space codes compensate with high-order stencils and locality.</figcaption>
+  </figure>
+  <p class="usedat"><b>Used at:</b> <span class="tag elec">Electronic</span> (large finite systems, nanostructures, TDDFT, massively parallel runs)</p>
+  <div class="grid grid-2 sw">
+    <div class="card pc plus"><h3>Strengths</h3><ul>
+      <li>Systematic convergence with one parameter $h$; any boundary condition (isolated, periodic, mixed, charged).</li>
+      <li>Sparse, local operations: excellent parallel scaling, no global FFTs.</li>
+      <li>FEM allows adaptive resolution near nuclei — all-electron calculations become feasible (DFT-FE).</li></ul></div>
+    <div class="card pc minus"><h3>Weaknesses</h3><ul>
+      <li>Algebraic, not spectral, convergence: more unknowns than plane waves for the same accuracy.</li>
+      <li>Egg-box effect breaks translational invariance; forces become slightly noisy.</li>
+      <li>FD Hamiltonians are not variational (energy can converge from below).</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> (1) Too coarse a grid for hard pseudopotentials (first-row elements, 3d metals)
+    — check the egg-box amplitude, not just the total energy. (2) Isolated-system boundaries too close to the molecule truncate the
+    density tail. (3) A low-order stencil with a fine grid is usually slower than a high-order stencil with a coarse one.</div>
+  <p class="sw"><b>Typical software:</b> GPAW (FD/PAW, also LCAO and PW modes), Octopus (TDDFT), PARSEC, RESCU, SPARC, DFT-FE (finite elements), BigDFT (wavelets), MADNESS.<br>
+    <b>Links:</b> <a href="../levels/electronic.html#one-electron">live 1D finite-difference Schrödinger solver</a> · <a href="fdm.html#laplacian">the FD Laplacian</a> ·
+    <a href="fem.html">FEM page</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="tightbinding">4. Tight-binding</h2>
+  <p><b>The idea.</b> Keep the LCAO picture but go minimal: one (or a few) orbitals per atom, and instead of computing integrals,
+    <em>parametrise</em> them — an on-site energy $\varepsilon_i$ for each orbital and a hopping integral $t_{ij}$ between neighbours
+    (fitted to DFT bands or experiments, often with Slater–Koster angular rules <a class="cite" href="#ref-4">[4]</a>). The Hamiltonian is a small sparse matrix:</p>
+  <div class="eqbox">$$\hat H=\sum_i\varepsilon_i\,|i\rangle\langle i|-\sum_{\langle ij\rangle}t_{ij}\big(|i\rangle\langle j|+|j\rangle\langle i|\big).$$</div>
+  <ol class="steps">
+    <li><strong>Choose orbitals and neighbours</strong>e.g. one $p_z$ orbital per carbon in graphene, $sp^3$ for silicon, $spd$ for transition metals.</li>
+    <li><strong>Bloch sum</strong>$|\mathbf k,\alpha\rangle=\frac{1}{\sqrt N}\sum_{\mathbf R}e^{i\mathbf k\cdot\mathbf R}|\mathbf R,\alpha\rangle$ for each orbital $\alpha$ in the unit cell turns $H$
+      into a tiny $n_{\text{orb}}\times n_{\text{orb}}$ matrix $H(\mathbf k)$.</li>
+    <li><strong>Diagonalise per k</strong>monatomic chain: $E(k)=\varepsilon-2t\cos ka$ (bandwidth $4t$). Two atoms per cell:
+      $E_\pm(k)=\bar\varepsilon\pm\sqrt{\Delta^2+|t_1+t_2e^{-ika}|^2}$ with on-site difference $2\Delta$.</li>
+    <li><strong>Total energy &amp; forces</strong>band energy $\sum_{\text{occ}}\varepsilon_n$ plus a fitted repulsive pair term; DFTB adds
+      self-consistent charges, making it a cheap approximate DFT.</li>
+    <li><strong>Use it</strong>band structures, densities of states, transport (Green's functions), MD of thousands of atoms.</li>
+  </ol>
+
+  <div class="widget" id="tb">
+    <p class="widget-title">Tight-binding band structures: chain, dimerised chain, graphene</p>
+    <p class="widget-sub">Left: bands $E(k)$ along the path shown; right: density of states sampled over the whole Brillouin zone.
+      Dimerise the chain (alternating strong/weak bonds, the SSH / Peierls model <a class="cite" href="#ref-6">[6]</a>) and a gap $2|t_1-t_2|$ opens at the zone boundary.
+      In graphene the two bands touch at K (Dirac cones) <a class="cite" href="#ref-5">[5]</a>; a sublattice on-site difference (as in hexagonal BN) opens a gap $2\Delta$.</p>
+    <div class="widget-row">
+      <canvas id="tb-bands" class="light"></canvas>
+      <canvas id="tb-dos" class="light"></canvas>
+    </div>
+    <div class="controls">
+      <label>Model
+        <select id="tb-model">
+          <option value="chain">monatomic chain</option>
+          <option value="ssh" selected>dimerised chain (SSH)</option>
+          <option value="gra">graphene / hBN</option>
+        </select></label>
+      <label>hopping t <input type="range" id="tb-t" min="0.2" max="2" step="0.05" value="1"><output id="tb-t-out"></output></label>
+      <label id="tb-d-lab">dimerisation δ <input type="range" id="tb-d" min="0" max="0.9" step="0.01" value="0.25"><output id="tb-d-out"></output></label>
+      <label id="tb-D-lab">on-site Δ <input type="range" id="tb-D" min="0" max="2" step="0.05" value="0"><output id="tb-D-out"></output></label>
+    </div>
+    <div class="readout pre" id="tb-readout"></div>
+  </div>
+  <p class="usedat"><b>Used at:</b> <span class="tag elec">Electronic</span> (band structures, transport, topology) <span class="tag atom">Atomistic</span> (TB-MD and DFTB for thousands of atoms)</p>
+  <div class="grid grid-2 sw">
+    <div class="card pc plus"><h3>Strengths</h3><ul>
+      <li>Orders of magnitude cheaper than DFT; analytic insight (gaps, Dirac points, topological invariants).</li>
+      <li>Quantum-mechanical bonding at MD scale: thousands of atoms, nanoseconds.</li>
+      <li>Wannier-function TB models from DFT give exact-to-DFT bands near the Fermi level.</li></ul></div>
+    <div class="card pc minus"><h3>Weaknesses</h3><ul>
+      <li>Transferability: parameters fitted for one environment fail in others (surfaces, defects, pressure).</li>
+      <li>Minimal basis: poor for charge transfer and polarisation unless self-consistent (SCC-DFTB).</li>
+      <li>Still $O(N^3)$ diagonalisation unless combined with linear-scaling tricks.</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> (1) Sign conventions: some texts write $+t$ hoppings, some $-t$ — band shapes flip, gaps do
+    not. (2) Using a TB parameter set outside its fitting range (coordination, strain, element pair). (3) Forgetting the repulsive
+    term: band energy alone gives no equilibrium bond length.</div>
+  <p class="sw"><b>Typical software:</b> DFTB+, xtb (GFN-xTB), Wannier90 (TB models from DFT), PythTB, Kwant (transport), TBmodels, pybinding, Slater–Koster tables (Papaconstantopoulos).<br>
+    <b>Links:</b> <a href="#lcao">LCAO</a> · <a href="../levels/electronic.html#one-electron">1D crystal in the Schrödinger demo (bands from wells)</a> ·
+    <a href="../levels/atomistic.html">atomistic level</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="scf">5. SCF mixing: linear, Kerker, Pulay/DIIS, Broyden</h2>
+  <p><b>The idea.</b> The Kohn–Sham loop is a fixed-point problem: from an input density compute the output density,
+    $n_{\text{out}}=F[n_{\text{in}}]$, and find $n^*=F[n^*]$. Iterating $n\leftarrow F[n]$ directly almost never converges, because the
+    response is too strong: a small excess of charge creates a Hartree potential that drives it (over-)away. The residual
+    $R[n]=F[n]-n$ has a Jacobian $-(\mathbf I-\mathbf J)$ whose eigenvalues — the <b>dielectric</b> eigenvalues — behave like</p>
+  <div class="eqbox">$$\epsilon(q)\approx1+\frac{q_{\text{TF}}^2}{q^2}\qquad\Rightarrow\qquad \epsilon_{\max}\sim q_{\text{TF}}^2\Big(\frac{L}{2\pi}\Big)^2\ \text{ grows with the cell size } L .$$</div>
+  <p>Long-wavelength charge moves back and forth across the cell — <b>charge sloshing</b> — and the bigger the (metallic) cell, the worse it
+    gets. Mixing schemes fix this in two ways: <em>precondition</em> the residual with an approximate inverse dielectric function, and
+    <em>accelerate</em> using the history of previous iterations.</p>
+  <ol class="steps">
+    <li><strong>Linear (simple) mixing</strong>$n_{k+1}=n_k+\alpha R_k$. Converges only if $\alpha\lt2/\epsilon_{\max}$, and then the
+      well-screened modes crawl at rate $1-\alpha$: hopeless for big metallic cells.</li>
+    <li><strong>Kerker preconditioning</strong> <a class="cite" href="#ref-8">[8]</a> mix in Fourier space with $\alpha\,\dfrac{q^2}{q^2+q_0^2}$: long wavelengths (small $q$) are damped
+      exactly where $\epsilon(q)$ is large. Turns the condition number from $\propto L^2$ into $O(1)$ for simple metals.</li>
+    <li><strong>Pulay / DIIS (Anderson)</strong> <a class="cite" href="#ref-7">[7]</a> keep the last $m$ pairs $(n_i,R_i)$; find coefficients $c_i$ with $\sum_ic_i=1$ that minimise
+      $\|\sum_ic_iR_i\|$; then $n_{k+1}=\sum_ic_i\big(n_i+\alpha\,P R_i\big)$. For a linear problem and with unlimited history this is essentially equivalent to GMRES — Krylov
+      acceleration of the fixed-point map.</li>
+    <li><strong>Broyden</strong>build up an approximate inverse Jacobian by rank-one updates from successive $(\Delta n,\Delta R)$; modified
+      Broyden (Johnson) <a class="cite" href="#ref-9">[9]</a> is closely related to Pulay mixing.</li>
+    <li><strong>Converge</strong>stop when $\|R\|$ (density) and the total-energy change are below tolerance; for metals use Fermi
+      smearing so occupations do not flip between iterations.</li>
+  </ol>
+
+  <div class="widget" id="mix">
+    <p class="widget-title">Fixed-point acceleration: linear vs Kerker vs Pulay mixing</p>
+    <p class="widget-sub">A model “density” on 48 grid points with a Hartree-like response $\lambda(q)=-\kappa/q^2-\beta$ plus a weak
+      nonlinearity. Residual norm per iteration for four schemes. Make the cell longer (stronger sloshing) and watch simple mixing
+      need a smaller and smaller α, while Kerker and Pulay barely notice.</p>
+    <canvas id="mix-canvas" class="light"></canvas>
+    <div class="legend">
+      <span><i style="background:#c4532f"></i>linear mixing</span>
+      <span><i style="background:#d9822b"></i>Kerker-preconditioned</span>
+      <span><i style="background:#2f5bd3"></i>Pulay / Anderson</span>
+      <span><i style="background:#2e9a4f"></i>Pulay + Kerker</span>
+    </div>
+    <div class="controls">
+      <label>mixing α <input type="range" id="mix-a" min="0.02" max="1" step="0.01" value="0.3"><output id="mix-a-out"></output></label>
+      <label>cell length L <input type="range" id="mix-L" min="4" max="60" step="1" value="20"><output id="mix-L-out"></output></label>
+      <label>Pulay history m <input type="range" id="mix-m" min="1" max="10" step="1" value="5"><output id="mix-m-out"></output></label>
+      <label>nonlinearity <input type="range" id="mix-c" min="0" max="1" step="0.05" value="0.3"><output id="mix-c-out"></output></label>
+    </div>
+    <div class="readout pre" id="mix-readout"></div>
+  </div>
+  <p class="usedat"><b>Used at:</b> <span class="tag elec">Electronic</span> (every SCF code) — and the same acceleration ideas appear in <span class="tag cont">Continuum</span> coupled solvers (Anderson acceleration of staggered schemes)</p>
+  <div class="grid grid-2 sw">
+    <div class="card pc plus"><h3>Strengths</h3><ul>
+      <li>Pulay/Broyden typically converge in 10–30 iterations regardless of system size when combined with Kerker.</li>
+      <li>Cheap: a few vectors of history and small least-squares problems.</li>
+      <li>Model-free: only needs $F[n]$, no Jacobian.</li></ul></div>
+    <div class="card pc minus"><h3>Weaknesses</h3><ul>
+      <li>Kerker is wrong for insulators (no metallic screening) — it can slow them down; need tuned $q_0$ or other preconditioners.</li>
+      <li>Pulay with too long a history becomes ill-conditioned; with nonlinearity it can stagnate.</li>
+      <li>Magnetic systems and surfaces with work-function mismatch remain hard.</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> (1) Reducing α until it converges “works” but costs hundreds of iterations — precondition
+    instead. (2) Restart Pulay when the problem changes (new geometry in a relaxation), or old history pollutes it. (3) For metals with
+    no smearing, occupation flips make $F$ discontinuous and no mixer will converge. (4) Spin density needs its own (usually smaller)
+    mixing parameter.</div>
+  <p class="sw"><b>Typical software:</b> every DFT code: VASP (<code>IMIX</code>, <code>AMIX</code>, <code>BMIX</code> = Kerker q₀), Quantum ESPRESSO
+    (<code>mixing_mode = 'TF' / 'local-TF'</code>, <code>mixing_beta</code>), ABINIT (<code>iscf</code>), GPAW, CP2K (DIIS, Broyden), PySCF (DIIS on the Fock matrix).<br>
+    <b>Links:</b> <a href="../levels/electronic.html#scf">SCF loop toy with linear vs preconditioned mixing</a> ·
+    <a href="solving-methods.html">nonlinear solvers &amp; Anderson acceleration</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="compare">6. Comparison</h2>
+  <div class="tbl-wrap"><table>
+    <tr><th>Representation</th><th>Best for</th><th>Accuracy control</th><th>Cost per SCF step</th><th>Main traps</th><th>Codes</th></tr>
+    <tr><td>Plane waves + PP/PAW</td><td>periodic solids, surfaces (slabs), AIMD</td><td>$E_{\text{cut}}$, k-mesh</td><td>$O(N^2\log N)$–$O(N^3)$</td><td>vacuum cost, Pulay stress, PP choice</td><td>VASP, QE, ABINIT, CASTEP</td></tr>
+    <tr><td>Gaussians / numerical AOs</td><td>molecules, large systems, hybrids</td><td>basis family (DZ → QZ, CBS)</td><td>$O(N^3)$, $O(N)$ possible</td><td>BSSE, Pulay forces, linear dependence</td><td>Gaussian, ORCA, PySCF, SIESTA, FHI-aims, CP2K</td></tr>
+    <tr><td>Real-space grids / FEM</td><td>finite systems, TDDFT, massive parallelism</td><td>grid spacing $h$, stencil order</td><td>$O(N^2)$–$O(N^3)$</td><td>egg-box effect, many unknowns</td><td>GPAW, Octopus, PARSEC, DFT-FE, BigDFT</td></tr>
+    <tr><td>Tight-binding / DFTB</td><td>large-scale electronic MD, model physics</td><td>parameter set</td><td>$O(n_{\text{orb}}^3)$ (tiny)</td><td>transferability</td><td>DFTB+, xtb, Wannier90, Kwant</td></tr>
+  </table></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">7. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>Why do plane waves need pseudopotentials but Gaussians often do not?</summary>
+      <p>Core orbitals and the $-Z/r$ cusp need very short wavelengths — enormous $E_{\text{cut}}$. Atom-centred Gaussians can place tight
+        functions only where needed (at the nucleus), so all-electron calculations are affordable; plane waves fill all space uniformly.</p></details>
+    <details><summary>You double the vacuum in a surface slab. What happens to the cost of a plane-wave vs a Gaussian calculation?</summary>
+      <p>Plane waves: the number of basis functions grows with cell volume, so cost rises substantially. Localised basis: almost no
+        change — empty space has no basis functions (but more k-point/periodic-image considerations remain).</p></details>
+    <details><summary>In the SSH chain, what sets the gap, and where in k does it open?</summary>
+      <p>The alternation of hoppings: gap $=2|t_1-t_2|$ (with $\Delta=0$), at the zone boundary $k=\pi/a$ of the doubled cell, where the
+        two bonds' contributions cancel most: $|t_1+t_2e^{-ika}|$ is smallest there, equal to $|t_1-t_2|$.</p></details>
+    <details><summary>Linear mixing converges at α = 0.05 for an 8-atom metallic cell. Will it for a 64-atom cell (2× longer each way)?</summary>
+      <p>Probably not: the largest dielectric eigenvalue grows like $L^2$, so α must shrink ~4×, and the convergence rate of the
+        well-screened modes slows accordingly. Use Kerker preconditioning and Pulay/Broyden mixing.</p></details>
+    <details><summary>Why are Gaussian-basis forces more complicated than plane-wave forces?</summary>
+      <p>Gaussians move with the atoms, so the basis itself depends on nuclear positions: the Hellmann–Feynman force must be
+        corrected by Pulay terms involving derivatives of the basis functions. Plane waves are fixed in space.</p></details>
+  </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Martin, R. M. (2020). <i>Electronic Structure: Basic Theory and Practical Methods</i>, 2nd ed. Cambridge University Press.
+      <a href="https://doi.org/10.1017/9781108555586">doi:10.1017/9781108555586</a>
+      <span class="why">Bloch's theorem, plane waves, pseudopotentials/PAW, localised bases, real-space methods, SCF.</span></li>
+    <li id="ref-2">Monkhorst, H. J. &amp; Pack, J. D. (1976). Special points for Brillouin-zone integrations. <i>Phys. Rev. B</i> 13, 5188–5192.
+      <a href="https://doi.org/10.1103/PhysRevB.13.5188">doi:10.1103/PhysRevB.13.5188</a>
+      <span class="why">The Monkhorst–Pack k-point grid.</span></li>
+    <li id="ref-3">Boys, S. F. &amp; Bernardi, F. (1970). The calculation of small molecular interactions by the differences of separate total energies. Some procedures with reduced errors. <i>Mol. Phys.</i> 19, 553–566.
+      <a href="https://doi.org/10.1080/00268977000101561">doi:10.1080/00268977000101561</a>
+      <span class="why">The counterpoise correction for basis-set superposition error.</span></li>
+    <li id="ref-4">Slater, J. C. &amp; Koster, G. F. (1954). Simplified LCAO method for the periodic potential problem. <i>Phys. Rev.</i> 94, 1498–1524.
+      <a href="https://doi.org/10.1103/PhysRev.94.1498">doi:10.1103/PhysRev.94.1498</a>
+      <span class="why">Parametrised (Slater–Koster) tight-binding.</span></li>
+    <li id="ref-5">Wallace, P. R. (1947). The band theory of graphite. <i>Phys. Rev.</i> 71, 622–634.
+      <a href="https://doi.org/10.1103/PhysRev.71.622">doi:10.1103/PhysRev.71.622</a>
+      <span class="why">The nearest-neighbour tight-binding bands of a graphite sheet (graphene) and its touching bands at K.</span></li>
+    <li id="ref-6">Su, W. P., Schrieffer, J. R. &amp; Heeger, A. J. (1979). Solitons in polyacetylene. <i>Phys. Rev. Lett.</i> 42, 1698–1701.
+      <a href="https://doi.org/10.1103/PhysRevLett.42.1698">doi:10.1103/PhysRevLett.42.1698</a>
+      <span class="why">The SSH dimerised-chain model.</span></li>
+    <li id="ref-7">Pulay, P. (1980). Convergence acceleration of iterative sequences. The case of SCF iteration. <i>Chem. Phys. Lett.</i> 73, 393–398.
+      <a href="https://doi.org/10.1016/0009-2614(80)80396-4">doi:10.1016/0009-2614(80)80396-4</a>
+      <span class="why">Pulay mixing / DIIS.</span></li>
+    <li id="ref-8">Kerker, G. P. (1981). Efficient iteration scheme for self-consistent pseudopotential calculations. <i>Phys. Rev. B</i> 23, 3082–3084.
+      <a href="https://doi.org/10.1103/PhysRevB.23.3082">doi:10.1103/PhysRevB.23.3082</a>
+      <span class="why">The Kerker preconditioner $q^2/(q^2+q_0^2)$ against charge sloshing.</span></li>
+    <li id="ref-9">Johnson, D. D. (1988). Modified Broyden's method for accelerating convergence in self-consistent calculations. <i>Phys. Rev. B</i> 38, 12807–12813.
+      <a href="https://doi.org/10.1103/PhysRevB.38.12807">doi:10.1103/PhysRevB.38.12807</a>
+      <span class="why">Modified Broyden mixing.</span></li>
+    <li id="ref-10">Kohn, W. (1996). Density functional and density matrix method scaling linearly with the number of atoms. <i>Phys. Rev. Lett.</i> 76, 3168–3171.
+      <a href="https://doi.org/10.1103/PhysRevLett.76.3168">doi:10.1103/PhysRevLett.76.3168</a>
+      <span class="why">“Nearsightedness” and the basis of linear-scaling methods.</span></li>
+  </ol>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+
+<script>
+/* ---------- tiny plotting helper + symmetric eigensolver shared by the widgets on this page ---------- */
+(function () {
+  const SUP = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
+  function sup(k) { return "10" + String(k).split("").map(c => SUP[c] || c).join(""); }
+  function niceStep(span, n) {
+    const raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+    return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
+  }
+  function fmt(v) {
+    const a = Math.abs(v);
+    if (a === 0) return "0";
+    if (a >= 1e4 || a < 1e-3) return v.toExponential(0);
+    return String(+v.toPrecision(3));
+  }
+  function ticks(lo, hi, log, n) {
+    const out = [];
+    if (!(hi > lo)) return out;
+    if (log) { const st = Math.max(1, Math.ceil((hi - lo) / 7)); for (let k = Math.ceil(lo - 1e-9); k <= Math.floor(hi + 1e-9); k += st) out.push(k); return out; }
+    const s = niceStep(hi - lo, n);
+    for (let v = Math.ceil(lo / s - 1e-9) * s; v <= hi + 1e-9 * s; v += s) out.push(Math.abs(v) < 1e-9 * s ? 0 : v);
+    return out;
+  }
+  function axes(g, o) {
+    const X = v => o.x + (v - o.xr[0]) / (o.xr[1] - o.xr[0]) * o.w;
+    const Y = v => o.y + o.h - (v - o.yr[0]) / (o.yr[1] - o.yr[0]) * o.h;
+    g.save();
+    g.font = "11px 'Segoe UI', system-ui, sans-serif"; g.lineWidth = 1;
+    g.strokeStyle = "#ece9e1"; g.fillStyle = "#8a92a3";
+    g.textAlign = "center"; g.textBaseline = "top";
+    if (o.xticks) { for (const [v, lab] of o.xticks) { const px = X(v); g.beginPath(); g.moveTo(px, o.y); g.lineTo(px, o.y + o.h); g.stroke(); g.fillText(lab, px, o.y + o.h + 4); } }
+    else for (const v of ticks(o.xr[0], o.xr[1], o.logx, o.nx || 5)) {
+      const px = X(v); g.beginPath(); g.moveTo(px, o.y); g.lineTo(px, o.y + o.h); g.stroke();
+      g.fillText(o.logx ? sup(v) : fmt(v), px, o.y + o.h + 4);
+    }
+    g.textAlign = "right"; g.textBaseline = "middle";
+    for (const v of ticks(o.yr[0], o.yr[1], o.logy, o.ny || 4)) {
+      const py = Y(v); g.beginPath(); g.moveTo(o.x, py); g.lineTo(o.x + o.w, py); g.stroke();
+      g.fillText(o.logy ? sup(v) : fmt(v), o.x - 5, py);
+    }
+    g.strokeStyle = "#b9b4a8"; g.strokeRect(o.x, o.y, o.w, o.h);
+    g.fillStyle = "#4b5468";
+    if (o.xlabel) { g.textAlign = "center"; g.textBaseline = "bottom"; g.fillText(o.xlabel, o.x + o.w / 2, o.y + o.h + 32); }
+    if (o.ylabel) { g.save(); g.translate(o.x - (o.ylabelOff || 40), o.y + o.h / 2); g.rotate(-Math.PI / 2);
+      g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(o.ylabel, 0, 0); g.restore(); }
+    if (o.title) { g.textAlign = "left"; g.textBaseline = "bottom"; g.fillStyle = "#1d2330"; g.font = "600 12px 'Segoe UI', system-ui, sans-serif"; g.fillText(o.title, o.x, o.y - 4); }
+    g.restore();
+    return { X, Y, clip() { g.save(); g.beginPath(); g.rect(o.x, o.y, o.w, o.h); g.clip(); }, unclip() { g.restore(); } };
+  }
+  function line(g, A, xs, ys, color, width, dash) {
+    g.save(); g.strokeStyle = color; g.lineWidth = width || 1.6; if (dash) g.setLineDash(dash);
+    g.beginPath(); let pen = false;
+    for (let i = 0; i < xs.length; i++) {
+      if (!isFinite(ys[i]) || !isFinite(xs[i])) { pen = false; continue; }
+      const px = Math.max(-1e4, Math.min(1e4, A.X(xs[i]))), py = Math.max(-1e4, Math.min(1e4, A.Y(ys[i])));
+      if (!pen) { g.moveTo(px, py); pen = true; } else g.lineTo(px, py);
+    }
+    g.stroke(); g.restore();
+  }
+  /* eigenvalues of a real symmetric n×n matrix (row-major Float64Array, overwritten) by cyclic Jacobi rotations */
+  function eigSym(A, n) {
+    let scale = 0; for (let i = 0; i < n * n; i++) scale += A[i] * A[i];
+    for (let sweep = 0; sweep < 80; sweep++) {
+      let off = 0;
+      for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += A[p * n + q] * A[p * n + q];
+      if (off <= 1e-30 * (scale + 1e-300)) break;
+      for (let p = 0; p < n - 1; p++) for (let q = p + 1; q < n; q++) {
+        const apq = A[p * n + q];
+        if (Math.abs(apq) < 1e-300) continue;
+        const th = (A[q * n + q] - A[p * n + p]) / (2 * apq);
+        const t = (th >= 0 ? 1 : -1) / (Math.abs(th) + Math.sqrt(th * th + 1));
+        const c = 1 / Math.sqrt(t * t + 1), s = t * c;
+        for (let k = 0; k < n; k++) { const akp = A[k * n + p], akq = A[k * n + q]; A[k * n + p] = c * akp - s * akq; A[k * n + q] = s * akp + c * akq; }
+        for (let k = 0; k < n; k++) { const apk = A[p * n + k], aqk = A[q * n + k]; A[p * n + k] = c * apk - s * aqk; A[q * n + k] = s * apk + c * aqk; }
+      }
+    }
+    const ev = []; for (let i = 0; i < n; i++) ev.push(A[i * n + i]);
+    return ev.sort((a, b) => a - b);
+  }
+  window.MiniPlot = { axes, line, fmt, sup, eigSym };
+})();
+</script>
+
+<script>
+/* ---------- Widget: 1D plane-wave band structure ---------- */
+(function () {
+  const cB = document.getElementById("pw-bands"), cC = document.getElementById("pw-conv");
+  if (!cB || !cC) return;
+  const WB = 520, HB = 400, WC = 420, HC = 400;
+  const gB = Site.setupCanvas(cB, WB, HB), gC = Site.setupCanvas(cC, WC, HC);
+  const potSel = document.getElementById("pw-pot"), VIn = document.getElementById("pw-V"), wIn = document.getElementById("pw-w"), NIn = document.getElementById("pw-N");
+  const wLab = document.getElementById("pw-w-lab"), ro = document.getElementById("pw-readout");
+  const TWO_PI = 2 * Math.PI, NK = 81, NBANDS = 4, NREF = 81;
+  // Fourier coefficient V_m of the potential (a = 1, G = 2 pi m)
+  function Vm(m, pot, V0, d) {
+    const G = TWO_PI * m;
+    if (pot === "cos") return Math.abs(m) === 1 ? -V0 : 0;
+    if (pot === "gauss") { const s = d / 2.3548; return -V0 * Math.sqrt(TWO_PI) * s * Math.exp(-0.5 * G * G * s * s); }
+    return m === 0 ? -V0 * d : -V0 * Math.sin(G * d / 2) / (G / 2);   // square wells of width d
+  }
+  function Vx(x, pot, V0, d) {
+    if (pot === "cos") return -2 * V0 * Math.cos(TWO_PI * x);
+    const xx = x - Math.round(x);
+    if (pot === "gauss") { const s = d / 2.3548; let v = 0; for (let n = -2; n <= 2; n++) v += Math.exp(-0.5 * Math.pow((xx - n) / s, 2)); return -V0 * v; }
+    return Math.abs(xx) < d / 2 ? -V0 : 0;
+  }
+  function bandsAt(k, N, pot, V0, d) {
+    const M = (N - 1) / 2, A = new Float64Array(N * N);
+    for (let i = 0; i < N; i++) {
+      const Gi = TWO_PI * (i - M);
+      for (let j = 0; j < N; j++) A[i * N + j] = Vm(i - j, pot, V0, d);
+      A[i * N + i] += 0.5 * (k + Gi) * (k + Gi);
+    }
+    return MiniPlot.eigSym(A, N);
+  }
+  let pending = false;
+  function schedule() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; draw(); }); } }
+  function draw() {
+    const pot = potSel.value, V0 = +VIn.value, d = +wIn.value, N = +NIn.value;
+    wLab.classList.toggle("off", pot === "cos");
+    // band structure
+    const ks = [], bands = Array.from({ length: NBANDS }, () => []);
+    for (let i = 0; i < NK; i++) {
+      const k = -Math.PI + TWO_PI * i / (NK - 1); ks.push(k);
+      const ev = bandsAt(k, N, pot, V0, d);
+      for (let b = 0; b < NBANDS; b++) bands[b].push(b < ev.length ? ev[b] : NaN);
+    }
+    let ymin = Infinity, ymax = -Infinity;
+    for (const v of bands[0]) ymin = Math.min(ymin, v);
+    const topBand = bands[Math.min(2, NBANDS - 1)].filter(isFinite);
+    ymax = topBand.length ? Math.max(...topBand) : Math.max(...bands[0]);
+    ymin = Math.floor(ymin - 1); ymax = Math.ceil(Math.max(ymax + 2, ymin + 6));
+    gB.clearRect(0, 0, WB, HB);
+    const A = MiniPlot.axes(gB, { x: 52, y: 22, w: WB - 66, h: HB - 66, xr: [-Math.PI, Math.PI], yr: [ymin, ymax],
+      xticks: [[-Math.PI, "−π/a"], [-Math.PI / 2, "−π/2a"], [0, "0 (Γ)"], [Math.PI / 2, "π/2a"], [Math.PI, "π/a"]],
+      xlabel: "crystal momentum k", ylabel: "energy E (ħ²/ma² units)", title: `bands with ${N} plane wave${N > 1 ? "s" : ""}`, ylabelOff: 38 });
+    A.clip();
+    const V00 = Vm(0, pot, V0, d);
+    for (let m = -3; m <= 3; m++) {
+      const ys = ks.map(k => 0.5 * (k + TWO_PI * m) * (k + TWO_PI * m) + V00);
+      MiniPlot.line(gB, A, ks, ys, "#8a92a3", 1, [4, 4]);
+    }
+    const cols = ["#2f5bd3", "#c4532f", "#2e9a4f", "#7b4bc4"];
+    for (let b = 0; b < NBANDS; b++) MiniPlot.line(gB, A, ks, bands[b], cols[b], 2.2);
+    // shade gaps
+    const gaps = [];
+    for (let b = 0; b < NBANDS - 1; b++) {
+      const lo = bands[b].filter(isFinite), hi = bands[b + 1].filter(isFinite);
+      if (!lo.length || !hi.length) { gaps.push(NaN); continue; }   // basis too small to have this band
+      const top = Math.max(...lo), bot = Math.min(...hi);
+      gaps.push(bot - top);
+      if (bot > top) { gB.fillStyle = "rgba(196, 83, 47, 0.10)"; gB.fillRect(A.X(-Math.PI), A.Y(bot), A.X(Math.PI) - A.X(-Math.PI), A.Y(top) - A.Y(bot)); }
+    }
+    A.unclip();
+    // right: potential (top) + convergence (bottom)
+    gC.clearRect(0, 0, WC, HC);
+    const xs = [], vex = [], vtr = [];
+    const Mmax = N - 1; // H couples G-G' up to 2M = N-1
+    let vmin = Infinity, vmax = -Infinity;
+    for (let i = 0; i <= 240; i++) {
+      const x = -1 + 2 * i / 240; xs.push(x);
+      const ve = Vx(x, pot, V0, d); vex.push(ve);
+      let vt = Vm(0, pot, V0, d); for (let m = 1; m <= Mmax; m++) vt += 2 * Vm(m, pot, V0, d) * Math.cos(TWO_PI * m * x);
+      vtr.push(vt); vmin = Math.min(vmin, ve, vt); vmax = Math.max(vmax, ve, vt);
+    }
+    if (vmax - vmin < 1e-6) { vmin -= 1; vmax += 1; }
+    const pad = 0.1 * (vmax - vmin);
+    const P = MiniPlot.axes(gC, { x: 46, y: 22, w: WC - 60, h: 120, xr: [-1, 1], yr: [vmin - pad, vmax + pad], title: "V(x/a): exact (dashed) vs what the basis resolves", nx: 4, ny: 2, ylabel: "V", ylabelOff: 32 });
+    P.clip(); MiniPlot.line(gC, P, xs, vex, "#1d2330", 1.4, [5, 4]); MiniPlot.line(gC, P, xs, vtr, "#7b4bc4", 1.8); P.unclip();
+    // convergence of E_0(k=0)
+    const ref = bandsAt(0, NREF, pot, V0, d)[0];
+    const Ns = [], errs = [];
+    for (let n = 1; n <= 61; n += 2) { Ns.push(n); errs.push(Math.log10(Math.max(Math.abs(bandsAt(0, n, pot, V0, d)[0] - ref), 1e-15))); }
+    const C = MiniPlot.axes(gC, { x: 46, y: 196, w: WC - 60, h: HC - 240, xr: [0, 62], yr: [-15, 2], logy: true, xlabel: "number of plane waves", ylabel: "|E₀ − E₀(ref)|", title: "convergence of the lowest level (k = 0)", nx: 6, ylabelOff: 34 });
+    C.clip();
+    MiniPlot.line(gC, C, Ns, errs, "#2f5bd3", 2);
+    const iN = Ns.indexOf(N);
+    if (iN >= 0) { gC.fillStyle = "#c4532f"; gC.beginPath(); gC.arc(C.X(N), C.Y(errs[iN]), 5, 0, 7); gC.fill(); }
+    C.unclip();
+    const e0 = bands[0][(NK - 1) / 2];
+    ro.textContent = `E₀(k=0) = ${e0.toFixed(5)}   (converged value ${ref.toFixed(5)}, error ${Math.abs(e0 - ref).toExponential(1)})\n` +
+      `gaps: ` + [0, 1, 2].map(i => `band ${i + 1}–${i + 2} = ${!isFinite(gaps[i]) ? "– (basis too small)" : gaps[i] > 0 ? gaps[i].toFixed(3) : "none (overlap)"}`).join("   ") +
+      `   |  nearly-free-electron estimate 2|V_G|: ${(2 * Math.abs(Vm(1, pot, V0, d))).toFixed(3)}, ${(2 * Math.abs(Vm(2, pot, V0, d))).toFixed(3)}, ${(2 * Math.abs(Vm(3, pot, V0, d))).toFixed(3)}`;
+  }
+  potSel.addEventListener("change", schedule);
+  Site.bindRange(VIn, document.getElementById("pw-V-out"), v => v.toFixed(1), schedule);
+  Site.bindRange(wIn, document.getElementById("pw-w-out"), v => v.toFixed(2), schedule);
+  Site.bindRange(NIn, document.getElementById("pw-N-out"), v => v.toFixed(0), schedule);
+  draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget: tight-binding bands and DOS ---------- */
+(function () {
+  const cB = document.getElementById("tb-bands"), cD = document.getElementById("tb-dos");
+  if (!cB || !cD) return;
+  const WB = 560, HB = 380, WD = 300, HD = 380;
+  const gB = Site.setupCanvas(cB, WB, HB), gD = Site.setupCanvas(cD, WD, HD);
+  const mSel = document.getElementById("tb-model"), tIn = document.getElementById("tb-t"), dIn = document.getElementById("tb-d"), DIn = document.getElementById("tb-D");
+  const dLab = document.getElementById("tb-d-lab"), DLab = document.getElementById("tb-D-lab"), ro = document.getElementById("tb-readout");
+  const S3 = Math.sqrt(3);
+  function f2(kx, ky) { // |f(k)|^2 for graphene, a1=(1,0), a2=(1/2, sqrt3/2)
+    const p1 = kx, p2 = 0.5 * kx + S3 / 2 * ky;
+    return 3 + 2 * Math.cos(p1) + 2 * Math.cos(p2) + 2 * Math.cos(p1 - p2);
+  }
+  function draw() {
+    const model = mSel.value, t = +tIn.value, dl = +dIn.value, D = +DIn.value;
+    dLab.classList.toggle("off", model !== "ssh");
+    DLab.classList.toggle("off", model === "chain");
+    const t1 = t * (1 + dl), t2 = t * (1 - dl);
+    let xs = [], bands = [], xticks, samples = [], xr, title, gap = 0, info = "";
+    if (model === "chain") {
+      const b = [];
+      for (let i = 0; i <= 300; i++) { const k = -Math.PI + 2 * Math.PI * i / 300; xs.push(k); b.push(-2 * t * Math.cos(k)); }
+      bands = [b]; xr = [-Math.PI, Math.PI];
+      xticks = [[-Math.PI, "−π/a"], [0, "0"], [Math.PI, "π/a"]];
+      for (let i = 0; i < 20000; i++) samples.push(-2 * t * Math.cos(2 * Math.PI * (i + 0.5) / 20000));
+      title = "E(k) = −2t cos(ka)"; info = `bandwidth 4t = ${(4 * t).toFixed(2)}; DOS diverges at the band edges (1D van Hove singularities)`;
+    } else if (model === "ssh") {
+      const bp = [], bm = [];
+      const E = k => Math.sqrt(D * D + t1 * t1 + t2 * t2 + 2 * t1 * t2 * Math.cos(k));
+      for (let i = 0; i <= 300; i++) { const k = -Math.PI + 2 * Math.PI * i / 300; xs.push(k); const e = E(k); bp.push(e); bm.push(-e); }
+      bands = [bm, bp]; xr = [-Math.PI, Math.PI];
+      xticks = [[-Math.PI, "−π/a"], [0, "0"], [Math.PI, "π/a"]];
+      for (let i = 0; i < 20000; i++) { const e = E(2 * Math.PI * (i + 0.5) / 20000); samples.push(e, -e); }
+      gap = 2 * Math.sqrt(D * D + (t1 - t2) * (t1 - t2));
+      title = "two atoms per cell (a = cell length)";
+      info = `t₁ = ${t1.toFixed(2)}, t₂ = ${t2.toFixed(2)}   gap at k = π/a: 2√(Δ² + (t₁−t₂)²) = ${gap.toFixed(3)}`;
+    } else {
+      const G = [0, 0], K = [4 * Math.PI / 3, 0], M = [Math.PI, Math.PI / S3];
+      const legs = [[G, K], [K, M], [M, G]];
+      let s = 0; const tickPos = [0];
+      const bp = [], bm = [];
+      for (const [P0, P1] of legs) {
+        const len = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]);
+        for (let i = 0; i <= 120; i++) {
+          const u = i / 120, kx = P0[0] + u * (P1[0] - P0[0]), ky = P0[1] + u * (P1[1] - P0[1]);
+          const e = Math.sqrt(D * D + t * t * Math.max(0, f2(kx, ky)));
+          xs.push(s + u * len); bp.push(e); bm.push(-e);
+        }
+        s += len; tickPos.push(s);
+      }
+      bands = [bm, bp]; xr = [0, s];
+      xticks = [[tickPos[0], "Γ"], [tickPos[1], "K"], [tickPos[2], "M"], [tickPos[3], "Γ"]];
+      const b1 = [2 * Math.PI, -2 * Math.PI / S3], b2 = [0, 4 * Math.PI / S3], NG = 260;
+      for (let i = 0; i < NG; i++) for (let j = 0; j < NG; j++) {
+        const u = (i + 0.5) / NG, v = (j + 0.5) / NG;
+        const e = Math.sqrt(D * D + t * t * Math.max(0, f2(u * b1[0] + v * b2[0], u * b1[1] + v * b2[1])));
+        samples.push(e, -e);
+      }
+      gap = 2 * D;
+      title = "graphene (Δ = 0) / hexagonal BN (Δ > 0)";
+      info = `bandwidth ±3t = ±${(3 * t).toFixed(2)}   gap at K = 2Δ = ${gap.toFixed(3)}${D === 0 ? "  → Dirac cone, linear DOS near E = 0" : ""}`;
+    }
+    let emax = 0; for (const b of bands) for (const v of b) emax = Math.max(emax, Math.abs(v));
+    emax = Math.max(1, Math.ceil(emax * 1.1 * 2) / 2);
+    gB.clearRect(0, 0, WB, HB);
+    const A = MiniPlot.axes(gB, { x: 50, y: 22, w: WB - 62, h: HB - 66, xr, yr: [-emax, emax], xticks, xlabel: model === "gra" ? "path through the Brillouin zone" : "crystal momentum k", ylabel: "energy E", title, ylabelOff: 34 });
+    A.clip();
+    if (bands.length === 2 && gap > 0) { gB.fillStyle = "rgba(196, 83, 47, 0.10)"; gB.fillRect(A.X(xr[0]), A.Y(gap / 2), A.X(xr[1]) - A.X(xr[0]), A.Y(-gap / 2) - A.Y(gap / 2)); }
+    const cols = ["#2f5bd3", "#c4532f"];
+    bands.forEach((b, i) => MiniPlot.line(gB, A, xs, b, cols[i], 2.2));
+    A.unclip();
+    // DOS histogram (horizontal: energy on y)
+    gD.clearRect(0, 0, WD, HD);
+    const NB = 120, h = new Float64Array(NB);
+    for (const e of samples) { const b = Math.floor((e + emax) / (2 * emax) * NB); if (b >= 0 && b < NB) h[b]++; }
+    let hm = 0; for (const v of h) hm = Math.max(hm, v);
+    const B = MiniPlot.axes(gD, { x: 40, y: 22, w: WD - 52, h: HD - 66, xr: [0, 1.05], yr: [-emax, emax], xlabel: "DOS (arb.)", title: "density of states", nx: 1, ylabelOff: 30 });
+    B.clip();
+    gD.fillStyle = "rgba(123, 75, 196, 0.55)";
+    for (let b = 0; b < NB; b++) { const y0 = B.Y(-emax + 2 * emax * (b + 1) / NB), y1 = B.Y(-emax + 2 * emax * b / NB); gD.fillRect(B.X(0), y0, B.X(h[b] / hm) - B.X(0), y1 - y0); }
+    B.unclip();
+    ro.textContent = info + `\nhalf filling (one electron per site): Fermi level at E = 0 → ${bands.length === 1 ? "metal" : gap > 1e-9 ? "insulator / semiconductor" : (model === "gra" ? "semimetal (zero gap)" : "metal")}`;
+  }
+  mSel.addEventListener("change", draw);
+  Site.bindRange(tIn, document.getElementById("tb-t-out"), v => v.toFixed(2), draw);
+  Site.bindRange(dIn, document.getElementById("tb-d-out"), v => v.toFixed(2), draw);
+  Site.bindRange(DIn, document.getElementById("tb-D-out"), v => v.toFixed(2), draw);
+  draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget: SCF mixing on a model fixed-point problem ---------- */
+(function () {
+  const cv = document.getElementById("mix-canvas");
+  if (!cv) return;
+  const W = 760, H = 340;
+  const g = Site.setupCanvas(cv, W, H);
+  const aIn = document.getElementById("mix-a"), LIn = document.getElementById("mix-L"), mIn = document.getElementById("mix-m"), cIn = document.getElementById("mix-c");
+  const ro = document.getElementById("mix-readout");
+  const M = 48, KAPPA = 1, BETA = 0.5, MAXIT = 120, TOL = 1e-8;
+  // orthonormal real Fourier basis Q (columns) and wave-numbers
+  const Q = new Float64Array(M * M), qn = new Float64Array(M);
+  (function build() {
+    let col = 0;
+    const set = (c, fn, m) => { for (let j = 0; j < M; j++) Q[j * M + c] = fn(j); qn[c] = m; };
+    set(col++, () => 1 / Math.sqrt(M), 0);
+    for (let m = 1; m < M / 2; m++) {
+      set(col++, j => Math.sqrt(2 / M) * Math.cos(2 * Math.PI * m * j / M), m);
+      set(col++, j => Math.sqrt(2 / M) * Math.sin(2 * Math.PI * m * j / M), m);
+    }
+    set(col++, j => (j % 2 ? -1 : 1) / Math.sqrt(M), M / 2);
+  })();
+  const src = new Float64Array(M);
+  for (let j = 0; j < M; j++) { const x = j / M; src[j] = Math.sin(2 * Math.PI * x) + 0.6 * Math.cos(6 * Math.PI * x) + 0.4 * Math.sin(10 * Math.PI * x) + 0.3 * Math.cos(2 * Math.PI * 9 * x); }
+  function applyDiag(d, v) { // Q diag(d) Q^T v
+    const w = new Float64Array(M), out = new Float64Array(M);
+    for (let c = 0; c < M; c++) { let s = 0; for (let j = 0; j < M; j++) s += Q[j * M + c] * v[j]; w[c] = s * d[c]; }
+    for (let j = 0; j < M; j++) { let s = 0; for (let c = 0; c < M; c++) s += Q[j * M + c] * w[c]; out[j] = s; }
+    return out;
+  }
+  const norm = v => { let s = 0; for (const x of v) s += x * x; return Math.sqrt(s / M); };
+  function solveSmall(B, rhs) { // Gaussian elimination with partial pivoting
+    const n = rhs.length;
+    for (let i = 0; i < n; i++) {
+      let p = i; for (let r = i + 1; r < n; r++) if (Math.abs(B[r][i]) > Math.abs(B[p][i])) p = r;
+      [B[i], B[p]] = [B[p], B[i]]; [rhs[i], rhs[p]] = [rhs[p], rhs[i]];
+      const piv = B[i][i] || 1e-300;
+      for (let r = i + 1; r < n; r++) { const f = B[r][i] / piv; for (let c = i; c < n; c++) B[r][c] -= f * B[i][c]; rhs[r] -= f * rhs[i]; }
+    }
+    const x = new Array(n).fill(0);
+    for (let i = n - 1; i >= 0; i--) { let s = rhs[i]; for (let c = i + 1; c < n; c++) s -= B[i][c] * x[c]; x[i] = s / (B[i][i] || 1e-300); }
+    return x;
+  }
+  function run(kind, alpha, L, mHist, cnl) {
+    const lam = new Float64Array(M), pre = new Float64Array(M);
+    for (let c = 0; c < M; c++) {
+      const q = 2 * Math.PI * qn[c] / L;
+      lam[c] = qn[c] === 0 ? -BETA : -KAPPA / (q * q) - BETA;
+      pre[c] = qn[c] === 0 ? 1 : q * q / (q * q + KAPPA);
+    }
+    const usePre = kind === "kerker" || kind === "pulayk", usePulay = kind === "pulay" || kind === "pulayk";
+    const F = n => { const Jn = applyDiag(lam, n); const out = new Float64Array(M); for (let j = 0; j < M; j++) out[j] = Jn[j] + src[j] - cnl * n[j] * n[j] * n[j]; return out; };
+    let n = new Float64Array(M);
+    const hist = [], res = [];
+    for (let it = 0; it < MAXIT; it++) {
+      const Fn = F(n); const R = new Float64Array(M); for (let j = 0; j < M; j++) R[j] = Fn[j] - n[j];
+      const r = norm(R); res.push(r);
+      if (!isFinite(r) || r > 1e6) { res[res.length - 1] = 1e6; return { res, status: "diverged" }; }
+      if (r < TOL) return { res, status: "converged", it };
+      const PR = usePre ? applyDiag(pre, R) : R;
+      if (!usePulay) { const nn = new Float64Array(M); for (let j = 0; j < M; j++) nn[j] = n[j] + alpha * PR[j]; n = nn; continue; }
+      hist.push({ n, R, PR }); if (hist.length > mHist + 1) hist.shift();
+      const k = hist.length;
+      const B = [], rhs = [];
+      let tr = 0;
+      for (let i = 0; i < k; i++) { B.push(new Array(k + 1).fill(0)); for (let j = 0; j < k; j++) { let s = 0; for (let l = 0; l < M; l++) s += hist[i].R[l] * hist[j].R[l]; B[i][j] = s; } tr += B[i][i]; B[i][k] = 1; rhs.push(0); }
+      for (let i = 0; i < k; i++) B[i][i] += 1e-12 * tr / k;
+      B.push(new Array(k).fill(1).concat([0])); rhs.push(1);
+      const cf = solveSmall(B, rhs);
+      const nn = new Float64Array(M);
+      for (let i = 0; i < k; i++) for (let l = 0; l < M; l++) nn[l] += cf[i] * (hist[i].n[l] + alpha * hist[i].PR[l]);
+      n = nn;
+    }
+    return { res, status: "not converged" };
+  }
+  let pending = false;
+  function schedule() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; draw(); }); } }
+  function draw() {
+    const alpha = +aIn.value, L = +LIn.value, m = +mIn.value, c = +cIn.value;
+    const kinds = [["linear", "linear mixing", "#c4532f"], ["kerker", "Kerker", "#d9822b"], ["pulay", "Pulay", "#2f5bd3"], ["pulayk", "Pulay + Kerker", "#2e9a4f"]];
+    g.clearRect(0, 0, W, H);
+    const A = MiniPlot.axes(g, { x: 56, y: 14, w: W - 72, h: H - 58, xr: [0, MAXIT], yr: [-10, 4], logy: true, xlabel: "SCF iteration", ylabel: "residual ‖F[n] − n‖", nx: 6, ylabelOff: 44 });
+    A.clip();
+    g.save(); g.strokeStyle = "#8a92a3"; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(A.X(0), A.Y(-8)); g.lineTo(A.X(MAXIT), A.Y(-8)); g.stroke(); g.restore();
+    const lines = [];
+    for (const [k, name, col] of kinds) {
+      const r = run(k, alpha, L, m, c);
+      MiniPlot.line(g, A, r.res.map((_, i) => i), r.res.map(v => Math.log10(Math.max(v, 1e-12))), col, 2);
+      lines.push(`${(name + "              ").slice(0, 15)} ${r.status === "converged" ? "converged in " + r.it + " iterations" : r.status === "diverged" ? "DIVERGED (charge sloshing)" : "not converged after " + MAXIT}`);
+    }
+    A.unclip();
+    g.fillStyle = "#8a92a3"; g.font = "11px 'Segoe UI', system-ui, sans-serif"; g.textAlign = "right"; g.fillText("tolerance 10⁻⁸", W - 20, A.Y(-8) - 4);
+    const qmin = 2 * Math.PI / L, epsMax = 1 + BETA + KAPPA / (qmin * qmin);
+    ro.textContent = `largest dielectric eigenvalue ε_max = 1 + β + κ/q_min² = ${epsMax.toFixed(1)}  →  plain mixing needs α < 2/ε_max = ${(2 / epsMax).toFixed(3)}\n` + lines.join("\n");
+  }
+  Site.bindRange(aIn, document.getElementById("mix-a-out"), v => v.toFixed(2), schedule);
+  Site.bindRange(LIn, document.getElementById("mix-L-out"), v => v.toFixed(0), schedule);
+  Site.bindRange(mIn, document.getElementById("mix-m-out"), v => v.toFixed(0), schedule);
+  Site.bindRange(cIn, document.getElementById("mix-c-out"), v => v.toFixed(2), schedule);
+  draw();
+})();
+</script>
+</body>
+</html>

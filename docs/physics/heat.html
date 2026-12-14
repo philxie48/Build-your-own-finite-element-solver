@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heat — conduction, convection, radiation — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  details { margin: .5em 0; } details summary { cursor: pointer; font-weight: 600; }
+  .tbl-wrap { overflow-x: auto; }
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; }
+  .controls select { font: inherit; font-size: .86rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .fig-svg { width: 100%; max-width: 640px; display: block; margin: 0 auto; }
+  .slab-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .8rem; color: var(--ink-soft); margin-top: 6px; }
+  .slab-legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+  .slab-legend i.dash { background: repeating-linear-gradient(90deg, #7b4bc4 0 5px, transparent 5px 8px) !important; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+</style>
+</head>
+<body data-root="../" data-page="ph-heat">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-phys)">Physics · Fields</div>
+  <h1>Heat: temperature, conduction, convection and radiation</h1>
+  <p class="lede">Heat transfer is the field theory of one scalar, the temperature $T(\mathbf x,t)$. Energy is conserved, heat
+    flows from hot to cold, and three mechanisms carry it: conduction inside matter, convection into a moving fluid and
+    radiation across space. Together they give the heat equation, a parabolic PDE. It is often the first equation people learn
+    to solve numerically, and it is usually the first stage of a thermo-mechanical simulation. This page is the reference
+    for that field: the laws, typical numbers, the dimensionless groups that decide the regime, and where the description fails.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#field">The field: temperature</a></li>
+    <li><a href="#balance">Energy balance</a></li>
+    <li><a href="#constitutive">Fourier, convection, radiation, contact</a></li>
+    <li><a href="#pde">The heat equation and its numbers</a></li>
+    <li><a href="#bc">Boundary and initial conditions</a></li>
+    <li><a href="#demo">Live: when is a body “lumped”?</a></li>
+<li><a href="#showcase">Showcase: the bracket through a machine cycle</a></li>
+    <li><a href="#methods">Numerical methods and traps</a></li>
+    <li><a href="#coupling">Couplings to other fields</a></li>
+    <li><a href="#scales">Where Fourier's law breaks down</a></li>
+    <li><a href="#bracket">In the bracket</a></li>
+    <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="field">1. The field: temperature</h2>
+  <p>The unknown is the <b>temperature</b> $T(\mathbf x,t)$, a <b>scalar field</b> measured in kelvin (K); differences in °C are
+    the same size as differences in K. Temperature is a continuum quantity: it describes the mean kinetic energy of the
+    atoms, phonons and electrons in a small volume that is in local thermodynamic equilibrium. The quantity that moves is
+    <b>heat</b>, measured by the <b>heat flux</b> vector $\mathbf q$ in W/m² (energy per unit area and time). The energy stored per
+    unit volume is $\rho c\,T$ (relative to a reference temperature), with density $\rho$ in kg/m³ and specific heat $c$ in
+    J/(kg·K).</p>
+  <figure>
+    <svg class="fig-svg" viewBox="0 0 640 230" role="img" aria-label="A plate heated at its left edge and cooled at its right edge. Isotherms are curves of equal temperature; the heat flux vector points from hot to cold, perpendicular to the isotherms.">
+      <defs>
+        <linearGradient id="hf-g" x1="0" x2="1"><stop offset="0" stop-color="#e8705a"/><stop offset="0.5" stop-color="#f3dcc0"/><stop offset="1" stop-color="#8fb3e0"/></linearGradient>
+        <marker id="hf-ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1d2330"/></marker>
+      </defs>
+      <rect x="70" y="30" width="420" height="160" rx="6" fill="url(#hf-g)" stroke="#4b5468"/>
+      <path d="M170 30 C 160 80, 185 140, 170 190" fill="none" stroke="#1d2330" stroke-dasharray="5 4"/>
+      <path d="M280 30 C 270 80, 295 140, 280 190" fill="none" stroke="#1d2330" stroke-dasharray="5 4"/>
+      <path d="M390 30 C 380 80, 405 140, 390 190" fill="none" stroke="#1d2330" stroke-dasharray="5 4"/>
+      <text x="170" y="22" text-anchor="middle" font-size="12" fill="#1d2330">100 °C</text>
+      <text x="280" y="22" text-anchor="middle" font-size="12" fill="#1d2330">70 °C</text>
+      <text x="390" y="22" text-anchor="middle" font-size="12" fill="#1d2330">40 °C</text>
+      <path d="M195 110 h55" stroke="#1d2330" stroke-width="2.4" marker-end="url(#hf-ar)"/>
+      <path d="M305 80 h55" stroke="#1d2330" stroke-width="2.4" marker-end="url(#hf-ar)"/>
+      <path d="M305 150 h55" stroke="#1d2330" stroke-width="2.4" marker-end="url(#hf-ar)"/>
+      <text x="222" y="100" text-anchor="middle" font-size="13" font-weight="700" fill="#1d2330">q</text>
+      <circle cx="445" cy="160" r="5" fill="#1d2330"/>
+      <text x="453" y="164" font-size="12" fill="#1d2330" font-style="italic">T(x, t)</text>
+      <text x="60" y="115" text-anchor="end" font-size="12" fill="#c4532f" font-weight="700">hot</text>
+      <text x="500" y="115" font-size="12" fill="#2f5bd3" font-weight="700">cold</text>
+      <text x="280" y="215" text-anchor="middle" font-size="12" fill="#4b5468">isotherms (dashed) · one temperature T per point · heat flux q = −k ∇T crosses the isotherms</text>
+    </svg>
+    <figcaption>Temperature is a scalar; the heat flux is a vector. In an isotropic material it points straight down the temperature gradient.</figcaption>
+  </figure>
+
+  <!-- ===================================================================== -->
+  <h2 id="balance">2. The balance law: conservation of energy</h2>
+  <p>For any fixed control volume $V$ with surface $\partial V$ and outward normal $\mathbf n$, the stored energy changes because of
+    heat crossing the surface and heat generated inside (Joule heating, reactions, absorbed radiation, plastic work), at a rate
+    $Q$ in W/m³:</p>
+  $$\frac{d}{dt}\int_V \rho c\,T\,dV = -\oint_{\partial V}\mathbf q\cdot\mathbf n\,dA + \int_V Q\,dV .$$
+  <p>The divergence theorem and an arbitrarily small $V$ give the local form. For a material that moves with velocity
+    $\mathbf v$ (a fluid, or a solid passing through a fixed frame) the storage term picks up an advection part:</p>
+  $$\rho c\left(\frac{\partial T}{\partial t} + \mathbf v\cdot\nabla T\right) = -\nabla\cdot\mathbf q + Q .$$
+  <p>This is the first law of thermodynamics written for a continuum, with mechanical work left out. For solids, $c_p\approx c_v$
+    to within a few per cent and the work of thermal expansion is negligible. The thermoelastic term that couples back to the
+    stress is estimated in <a href="#coupling">section 9</a>. The general derivation of balance laws is on
+    <a href="../modelling/choosing-equations.html#balance">Choosing the equations</a>. The integral form is the one that
+    <a href="../methods/fvm.html">finite volumes</a> discretise directly, which is why they conserve energy exactly.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="constitutive">3. Constitutive laws: how heat moves</h2>
+  <h3>Conduction: Fourier's law</h3>
+  <p>Fourier's law <a class="cite" href="#ref-2">[2]</a> closes the balance by relating the flux to the temperature gradient:</p>
+  $$\mathbf q = -k\,\nabla T \qquad\text{(isotropic)},\qquad \mathbf q = -\mathbf K\,\nabla T\qquad\text{(anisotropic)}.$$
+  <p>The thermal conductivity $k$ is in W/(m·K). In anisotropic materials it is a symmetric, positive-definite tensor
+    $\mathbf K$. Positive-definite follows from the second law (heat never flows up the gradient); symmetry follows from Onsager
+    reciprocity. Cubic crystals and random polycrystals are isotropic. Layered materials, fibre composites and non-cubic
+    crystals are not: pyrolytic graphite conducts on the order of 10³ W/(m·K) in-plane and only about 10 W/(m·K) across its
+    layers, and a circuit board with copper planes spreads heat sideways far better than it passes heat through. In an
+    anisotropic material the flux is no longer perpendicular to the isotherms.</p>
+
+  <h3>Convection: Newton's law of cooling</h3>
+  <p>At a surface wetted by a fluid at temperature $T_\infty$, the whole boundary-layer physics is lumped into a heat transfer
+    coefficient $h$ in W/(m²·K):</p>
+  $$\mathbf q\cdot\mathbf n = h\,(T_s - T_\infty).$$
+  <p>$h$ is not a material property. It depends on the flow, the geometry, the orientation and, for natural convection, on
+    $T_s - T_\infty$ itself. It comes from correlations (Nusselt-number relations), from experiments, or from a CFD model of the
+    fluid (<a href="fluid-flow.html">fluid flow</a>). Typical ranges <a class="cite" href="#ref-1">[1]</a>:</p>
+  <div class="tbl-wrap"><table>
+    <tr><th>Process</th><th class="num">$h$ in W/(m²·K)</th><th>Example</th></tr>
+    <tr><td>Free (natural) convection, gases</td><td class="num">2 – 25</td><td>the bracket in still air: ≈ 8–10</td></tr>
+    <tr><td>Free convection, liquids</td><td class="num">50 – 1 000</td><td>a part in a still oil bath</td></tr>
+    <tr><td>Forced convection, gases</td><td class="num">25 – 250</td><td>a fan-cooled heat sink</td></tr>
+    <tr><td>Forced convection, liquids</td><td class="num">100 – 20 000</td><td>water-cooled cold plate</td></tr>
+    <tr><td>Boiling and condensation</td><td class="num">2 500 – 100 000</td><td>quenching, heat pipes</td></tr>
+  </table></div>
+
+  <h3>Radiation: Stefan–Boltzmann</h3>
+  <p>A grey surface with emissivity $\varepsilon$ that sees large surroundings at $T_\text{sur}$ exchanges
+    <a class="cite" href="#ref-4">[4]</a></p>
+  $$\mathbf q\cdot\mathbf n = \varepsilon\,\sigma_\text{SB}\,(T_s^4 - T_\text{sur}^4),\qquad \sigma_\text{SB} = 5.67\times10^{-8}\ \text{W/(m}^2\text{K}^4),$$
+  <p>with <b>absolute</b> temperatures. Factorising gives a linearised radiation coefficient that can be added to $h$:</p>
+  $$h_\text{rad} = \varepsilon\,\sigma_\text{SB}\,(T_s + T_\text{sur})(T_s^2 + T_\text{sur}^2)\ \approx\ 4\varepsilon\sigma_\text{SB}T_m^3 .$$
+  <p>For a surface at 120 °C in a 20 °C room, $h_\text{rad}\approx 9.3\,\varepsilon$ W/(m²·K). That is under 1 W/(m²·K) for polished
+    aluminium ($\varepsilon\approx0.05$), but about 8 W/(m²·K) for paint or an anodised layer ($\varepsilon\approx0.8$–0.9), which is
+    as large as natural convection. Radiation grows as $T^3$, so it dominates in furnaces and at high temperature. Between surfaces
+    that see each other, view factors and multiple reflections make the problem non-local <a class="cite" href="#ref-4">[4]</a>.</p>
+
+  <h3>Contact resistance</h3>
+  <p>Two bolted or clamped surfaces touch only at the peaks of their roughness, so the interface adds a resistance
+    $R''_{tc}$ in m²·K/W and the temperature jumps across it:</p>
+  $$T_1 - T_2 = R''_{tc}\;\mathbf q\cdot\mathbf n .$$
+  <p>For bare metal joints $R''_{tc}$ is roughly $10^{-5}$–$10^{-3}$ m²·K/W. Aluminium on aluminium in air at modest pressure is about
+    $3\times10^{-4}$. The resistance falls several-fold with higher contact pressure, softer or smoother surfaces, or thermal grease
+    <a class="cite" href="#ref-1">[1]</a><a class="cite" href="#ref-5">[5]</a>. In electronics cooling it is often the largest single
+    resistance in the path.</p>
+
+  <h3>Typical material values</h3>
+  <div class="tbl-wrap"><table>
+    <tr><th>Material (≈ 300 K)</th><th class="num">$k$ W/(m·K)</th><th class="num">$\rho$ kg/m³</th><th class="num">$c$ J/(kg·K)</th><th class="num">$a = k/\rho c$ m²/s</th><th>Note</th></tr>
+    <tr><td>Copper (pure)</td><td class="num">401</td><td class="num">8 933</td><td class="num">385</td><td class="num">$1.2\times10^{-4}$</td><td>electrons carry the heat</td></tr>
+    <tr><td>Aluminium 6061-T6</td><td class="num">167</td><td class="num">2 700</td><td class="num">896</td><td class="num">$6.9\times10^{-5}$</td><td>the bracket uses $k = 150$, $c = 900$ (a conservative value)</td></tr>
+    <tr><td>Plain carbon steel</td><td class="num">60</td><td class="num">7 854</td><td class="num">434</td><td class="num">$1.8\times10^{-5}$</td><td>alloying lowers $k$ strongly</td></tr>
+    <tr><td>Stainless steel 304</td><td class="num">15</td><td class="num">7 900</td><td class="num">477</td><td class="num">$4.0\times10^{-6}$</td><td>a poor conductor among metals</td></tr>
+    <tr><td>Concrete (stone mix)</td><td class="num">1.4</td><td class="num">2 300</td><td class="num">880</td><td class="num">$6.9\times10^{-7}$</td><td>moisture changes $k$</td></tr>
+    <tr><td>Glass (plate)</td><td class="num">1.4</td><td class="num">2 500</td><td class="num">750</td><td class="num">$7.5\times10^{-7}$</td><td></td></tr>
+    <tr><td>Acrylic (PMMA), typical</td><td class="num">0.19</td><td class="num">1 190</td><td class="num">1 470</td><td class="num">$1.1\times10^{-7}$</td><td>polymers: grade-dependent</td></tr>
+    <tr><td>Water (liquid)</td><td class="num">0.61</td><td class="num">997</td><td class="num">4 179</td><td class="num">$1.5\times10^{-7}$</td><td>a fluid: convection usually dominates</td></tr>
+    <tr><td>Air</td><td class="num">0.026</td><td class="num">1.16</td><td class="num">1 007</td><td class="num">$2.2\times10^{-5}$</td><td>an insulator as long as it is still</td></tr>
+  </table></div>
+  <p class="meta">Room-temperature values from the property tables of Bergman et al. <a class="cite" href="#ref-1">[1]</a> (6061-T6 from handbook data;
+    the polymer is a typical grade value). Real alloys and batches scatter by ±10 %, and $k(T)$ changes by several per cent per
+    100 K in metals.</p>
+
+  <div class="callout"><p><b>Range of validity of Fourier's law.</b> (i) Local equilibrium: the length scales must be much larger
+    than the mean free path of the heat carriers (phonons, electrons), and the time scales much longer than their scattering
+    time (picoseconds). Below that, see <a href="#scales">section 10</a>. (ii) Linear response: $k$ may depend on $T$ (then the
+    PDE is nonlinear) but not on $\nabla T$. (iii) Fluids: Fourier's law holds inside the fluid, but the heat carried by the
+    flow ($\rho c\,\mathbf v\cdot\nabla T$) usually dominates. That is why a fluid wall is described by $h$ and not by $k$ alone.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="pde">4. The heat equation, its type and its numbers</h2>
+  <p>Substituting Fourier's law into the balance gives the <b>heat equation</b>:</p>
+  $$\rho c\,\frac{\partial T}{\partial t} = \nabla\cdot(k\nabla T) + Q
+    \quad\xrightarrow{\ k\ \text{constant}\ }\quad \frac{\partial T}{\partial t} = a\,\nabla^2 T + \frac{Q}{\rho c},\qquad a = \frac{k}{\rho c}.$$
+  <p>The <b>thermal diffusivity</b> $a$ in m²/s says how fast a temperature disturbance spreads. It is set by the ratio of
+    conduction to storage, not by $k$ alone: steel and concrete differ by a factor 40 in $k$ but only 25 in $a$.</p>
+  <div class="grid grid-2">
+    <div class="card"><span class="band" style="background:var(--c-phys)"></span>
+      <h3>Parabolic in time, elliptic at steady state</h3>
+      <p>Transient heat conduction is the model <b>parabolic</b> PDE. It smooths: every sharp feature in the initial data
+        decays, high wavenumbers fastest ($\propto e^{-ak^2t}$). Information travels at infinite speed, but it is damped
+        exponentially. At steady state the time derivative vanishes and the equation becomes the <b>elliptic</b> Poisson equation
+        $-\nabla\cdot(k\nabla T) = Q$. For solvers this means that implicit time stepping is natural (the system is stiff),
+        the matrices are symmetric positive-definite, and conjugate gradients with multigrid solve them in near-linear time.</p></div>
+    <div class="card"><span class="band" style="background:var(--c-cont)"></span>
+      <h3>Characteristic length and time</h3>
+      <p>In time $t$ heat penetrates a distance of order $\sqrt{a t}$. Equivalently, a body of size $L$ equilibrates in
+        $t_d\sim L^2/a$. For aluminium ($a\approx 6\times10^{-5}$ m²/s), that is 0.4 s through 5 mm and 40 s along 50 mm. For concrete
+        ($7\times10^{-7}$) it is 1 hour through 5 cm and 4 days through 50 cm. The square makes thickness count heavily.</p></div>
+  </div>
+
+  <h3>The dimensionless numbers that decide the regime</h3>
+  <div class="tbl-wrap"><table>
+    <tr><th>Number</th><th>Definition</th><th>Ratio of</th><th>Typical values and meaning</th></tr>
+    <tr><td><b>Biot</b></td><td>$\mathrm{Bi} = hL_c/k$</td><td>internal conduction resistance / surface resistance</td>
+      <td>$\mathrm{Bi}\lt 0.1$: the body is nearly uniform inside (lumped). Bracket across its thickness: $3\times10^{-4}$. A 50 mm steel bar
+        quenched in water: ≈ 1–5.</td></tr>
+    <tr><td><b>Fourier</b></td><td>$\mathrm{Fo} = a t/L_c^2$</td><td>elapsed time / diffusion time</td>
+      <td>$\mathrm{Fo}\ll1$: only a surface layer has reacted (thermal shock). $\mathrm{Fo}\gtrsim1$: the whole body has felt the change.
+        Bracket warm-up along its length: 4–15.</td></tr>
+    <tr><td>Fin parameter</td><td>$mL = L\sqrt{hP/(kA)}$</td><td>side losses / conduction along a slender body</td>
+      <td>$mL\ll1$: the fin is nearly isothermal along its length. Bracket strap: 0.52.</td></tr>
+    <tr><td>Péclet</td><td>$\mathrm{Pe} = vL/a$</td><td>advection / conduction</td><td>welding, extrusion, any fluid. $\mathrm{Pe}\gg1$ needs upwinding.</td></tr>
+    <tr><td>Stefan</td><td>$\mathrm{Ste} = c\,\Delta T/L_f$</td><td>sensible / latent heat</td><td>$\mathrm{Ste}\ll1$: the latent heat dominates (casting, ice).</td></tr>
+  </table></div>
+  <p>$L_c = V/A$ is the volume-to-surface ratio (half the thickness for a slab cooled on both faces). These groups and how they
+    come out of a nondimensionalised equation are worked out on <a href="../modelling/simplifying.html#numbers">Simplifying</a>.</p>
+
+  <h3>The lumped-capacitance limit</h3>
+  <p>If $\mathrm{Bi}\ll1$, the body is nearly isothermal and its energy balance becomes an ODE. With $\theta = (T - T_\infty)/(T_i - T_\infty)$:</p>
+  $$\rho c V\frac{dT}{dt} = -hA\,(T - T_\infty)\quad\Rightarrow\quad \theta(t) = e^{-t/\tau} = e^{-\mathrm{Bi}\,\mathrm{Fo}},\qquad \tau = \frac{\rho c V}{hA}.$$
+  <p>The usual criterion is $\mathrm{Bi}\lt0.1$, which keeps the internal temperature differences to about 5 % <a class="cite" href="#ref-1">[1]</a>.
+    The exact slab solution <a class="cite" href="#ref-3">[3]</a> is a series of modes $\cos(\zeta_n x/L)\,e^{-\zeta_n^2\mathrm{Fo}}$ with
+    $\zeta_n\tan\zeta_n = \mathrm{Bi}$. For small Bi the first mode has $\zeta_1^2\approx\mathrm{Bi}$, which is the lumped model; for large Bi,
+    $\zeta_1\to\pi/2$ and the decay is limited by conduction, not by the surface. The <a href="#demo">live demo</a> shows both limits.</p>
+
+  <h3 id="phase-change">Phase change and latent heat</h3>
+  <p>Melting, solidification, boiling and many reactions absorb or release <b>latent heat</b> $L_f$ (water 334 kJ/kg, aluminium ≈ 400 kJ/kg)
+    at a fixed temperature or over a melting range. The cleanest continuum treatment is the <b>enthalpy method</b>:</p>
+  $$\rho\,\frac{\partial H}{\partial t} = \nabla\cdot(k\nabla T),\qquad H(T) = \int^T c\,dT' + L_f\,g_l(T),$$
+  <p>where $g_l$ is the liquid fraction. A fixed grid then handles the moving front automatically, without tracking it. The
+    sharp-interface (Stefan) version imposes $\rho L_f v_n = [\![\mathbf q\cdot\mathbf n]\!]$ on the front instead. When the
+    interface shape itself matters, as in dendrites and microstructure, the model of choice is
+    <a href="phase-field.html#solidification">phase field</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="bc">5. Boundary and initial conditions</h2>
+  <div class="tbl-wrap"><table>
+    <tr><th>Type</th><th>Mathematics</th><th>Physical meaning</th><th>When it is a good model</th></tr>
+    <tr><td><b>Dirichlet</b></td><td>$T = T_0$ on $\Gamma_D$</td><td>prescribed temperature</td>
+      <td>contact with a large, well-conducting thermal mass; a boiling or condensing surface; the limit $h\to\infty$</td></tr>
+    <tr><td><b>Neumann</b></td><td>$-k\,\partial T/\partial n = q_0$</td><td>prescribed flux; $q_0 = 0$ is insulation or a symmetry plane</td>
+      <td>an electric heater, absorbed laser or solar flux, a well-insulated face, a symmetry plane</td></tr>
+    <tr><td><b>Robin</b></td><td>$-k\,\partial T/\partial n = h(T - T_\infty)$</td><td>convection (plus linearised radiation)</td>
+      <td>almost every surface exposed to a fluid. Interpolates between Neumann ($h\to0$) and Dirichlet ($h\to\infty$).</td></tr>
+    <tr><td>Radiation</td><td>$-k\,\partial T/\partial n = \varepsilon\sigma(T^4 - T_\text{sur}^4)$</td><td>nonlinear Robin</td>
+      <td>hot surfaces, vacuum. Needs Newton iterations or a lagged $h_\text{rad}$.</td></tr>
+    <tr><td>Interface</td><td>$[\![\mathbf q\cdot\mathbf n]\!] = 0$, $T_1 - T_2 = R''_{tc}\,\mathbf q\cdot\mathbf n$</td><td>flux continuity, contact resistance</td>
+      <td>bolted joints, layers, die attach, thermal interface materials</td></tr>
+  </table></div>
+  <p>The <b>initial condition</b> $T(\mathbf x,0) = T_0(\mathbf x)$ is needed for transient problems. A discontinuous start (a hot part
+    dropped into water) is physically fine, but it is hard for some time integrators (see <a href="#methods">section 8</a>). Where to
+    put the boundary and what value of $h$ to use are modelling decisions. They are discussed on
+    <a href="../modelling/parameters-and-data.html#bcs">BCs, parameters &amp; data</a>.</p>
+  <div class="callout warn"><p><b>Pure Neumann problems.</b> A steady problem with flux conditions everywhere has a solution only if the
+    net heat input is zero, and then it is defined only up to a constant. The stiffness matrix is singular. Fix one temperature or
+    add a Robin face.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="demo">6. Live: when is a body “lumped”?</h2>
+  <p>A plate of thickness $2L$, initially at $T_i = 120$ °C, is suddenly exposed on both faces to a fluid at $T_\infty = 20$ °C with
+    heat transfer coefficient $h$. The widget solves the 1D transient heat equation across the thickness with Robin conditions on
+    both faces, and compares it with the lumped-capacitance curve $e^{-t/\tau}$. Change the material, the half-thickness and $h$ (or
+    use a preset) and watch the Biot number. For $\mathrm{Bi}\ll 1$ the profile stays flat and the computed mean temperature sits on
+    the lumped curve. For $\mathrm{Bi}\gtrsim 1$ the surface drops at once, the centre lags, and the lumped model cools far too fast.
+    (For a 2D field with paintable heaters and holes, see the <a href="../levels/continuum.html#heat-demo">heated plate on the
+    continuum page</a>.)</p>
+  <div class="widget" id="slab" data-gate-label="Start cooling">
+    <p class="widget-title">Transient cooling of a plate with convective faces vs the lumped model</p>
+    <p class="widget-sub">Left: temperature across the full thickness at the current time (faint lines: earlier times; dashed:
+      the lumped model's single temperature). Right: centre, surface and mean temperature over time against $e^{-t/\tau}$.</p>
+    <div class="widget-row">
+      <div><canvas id="slab-canvas" class="light"></canvas></div>
+      <div><canvas id="slab-canvas2" class="light"></canvas></div>
+    </div>
+    <div class="slab-legend"><span><i style="background:#1d2330"></i>centre</span><span><i style="background:#c4532f"></i>surface</span>
+      <span><i style="background:#2f5bd3"></i>mean (computed)</span><span><i class="dash"></i>lumped $e^{-t/\tau}$</span></div>
+    <div class="controls">
+      <label>material <select id="slab-mat">
+        <option value="cu">copper</option>
+        <option value="al" selected>aluminium (bracket)</option>
+        <option value="st">carbon steel</option>
+        <option value="ss">stainless steel 304</option>
+        <option value="gl">glass</option>
+        <option value="co">concrete</option>
+        <option value="pm">PMMA (acrylic)</option>
+      </select></label>
+      <label>half-thickness L <input type="range" id="slab-L" min="-0.3" max="2.3" step="0.01" value="0.4"><output id="slab-L-out"></output></label>
+      <label>h <input type="range" id="slab-h" min="0.3" max="4.3" step="0.01" value="1"><output id="slab-h-out"></output></label>
+    </div>
+    <div class="controls">
+      <button class="btn" id="slab-p1">Bracket in still air</button>
+      <button class="btn" id="slab-p2">Steel plate quenched in water</button>
+      <button class="btn" id="slab-p3">Concrete slab in wind</button>
+      <button class="btn primary" id="slab-run">Pause</button>
+      <button class="btn" id="slab-reset">Restart</button>
+    </div>
+    <div class="readout" id="slab-readout"></div>
+  </div>
+  <p><b>The scheme.</b> By symmetry only half the plate is solved: $0\le x\le L$, with $\partial T/\partial x = 0$ at the centre and
+    $-k\,\partial T/\partial x = h(T - T_\infty)$ at the face. In scaled form ($\theta$, $x/L$, Fo) the only parameter is Bi. The grid has
+    41 nodes, and the Robin condition uses a ghost node, so the face node gets the stencil
+    $\big(2\theta_{N-1} - 2\theta_N - 2\Delta x\,\mathrm{Bi}\,\theta_N\big)/\Delta x^2$. Time integration is
+    <a href="../methods/time-integration.html#theta">Crank–Nicolson</a> <a class="cite" href="#ref-6">[6]</a>. Because the start is
+    discontinuous (a uniform plate meeting a cold fluid), plain Crank–Nicolson would leave undamped high-frequency oscillations at
+    the face when $\mathrm{Bi}$ and $\Delta t$ are large. The first step is therefore replaced by four backward-Euler half-steps
+    (Rannacher start-up <a class="cite" href="#ref-7">[7]</a>). The run lasts until the slowest mode has decayed to 1 %,
+    $\mathrm{Fo}_\text{end} = 4.6/\zeta_1^2$, in 400 steps, so it is unconditionally stable and takes the same number of steps for every
+    Bi. A tridiagonal (Thomas) solve is done per step.</p>
+  <div class="callout ok"><p><b>Verified.</b> The same scheme in NumPy, compared with the exact series solution
+    <a class="cite" href="#ref-3">[3]</a> over the whole run, has a maximum pointwise error in $\theta$ of $6\times10^{-5}$ at
+    $\mathrm{Bi} = 0.01$, $3\times10^{-4}$ at 0.1, $3\times10^{-3}$ at 1 and $1.2\times10^{-2}$ at $\mathrm{Bi} = 100$–$2\times10^4$ (in the
+    first steps after the sudden start). The final mean temperature agrees with the series to 4 decimals. The readout shows the
+    series mean live. At the lumped time constant ($t = \tau$, $\mathrm{Fo} = 1/\mathrm{Bi}$) the exact mean is 0.369 for
+    $\mathrm{Bi} = 0.01$, 0.380 for 0.1, 0.470 for 1 and 0.726 for 10, against the lumped $e^{-1} = 0.368$. So the lumped model is
+    3 % off at $\mathrm{Bi} = 0.1$ and badly wrong above 1.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="showcase">7. Showcase: the bracket through one machine cycle</h2>
+  <p>The widget above is 1D. This recorded simulation is the 2D temperature field of the
+    <a href="../modelling/index.html#case">Modelling case study's</a> bracket: the aluminium strap, 100 × 30 mm and 5 mm thick
+    ($k = 150$ W/(m·K), $\rho = 2700$ kg/m³, $c = 900$ J/(kg·K)), with the Ø 8 mm bolt hole A centred 10 mm from the machine end.
+    Because $\mathrm{Bi}\approx3\times10^{-4}$, the temperature is uniform through the thickness $d$, and the two faces' convection
+    becomes a sink in the in-plane equation
+    $$\rho c\,\frac{\partial T}{\partial t} = k\,\nabla^2 T - \frac{2h}{d}\,(T - T_\infty),\qquad h = 10\ \text{W/(m}^2\text{K)},\ T_\infty = 20\ ^\circ\text{C}.$$
+    The boundary conditions follow the case-study figure and the boundary-condition table of
+    <a href="../modelling/parameters-and-data.html#bcs">Step 5</a>: the end face at the frame is held at 20 °C; the clamped area
+    under the bolt's washer (the annulus between Ø 8 and Ø 16 mm, about 150 mm²) is in perfect contact with the machine part and
+    follows its temperature; the hole surface, the long edges and the free end face are insulated (their areas are small next to the
+    faces). The machine goes 20 → 120 °C in 10 minutes, holds for 20, cools back in 10 and rests for 10. The solver uses cell-centred
+    <a href="../methods/fvm.html">finite volumes</a> on 500 × 150 square cells of 0.2 mm (cells inside the hole removed, cells under the
+    washer held at the machine temperature) and <a href="../methods/time-integration.html#theta">Crank–Nicolson</a>
+    <a class="cite" href="#ref-6">[6]</a> with $\Delta t = 2$ s. The machine curve has kinks where each ramp starts and ends, and there Crank–Nicolson rings
+    slightly (an undershoot below 20 °C), so each of those steps is replaced by two backward-Euler half steps
+    (Rannacher <a class="cite" href="#ref-7">[7]</a>; same matrix). The 1500 steps take about 20 s.</p>
+  <figure>
+    <img src="../assets/img/physics/showcase_heat.webp" loading="lazy" style="max-width:1225px;width:100%"
+      alt="Animation of the temperature in the 100 by 30 millimetre aluminium strap over a 50-minute machine cycle. The left end stays at 20 degrees Celsius, the region around the bolt hole on the right follows the machine up to 120 degrees and back. The isotherms are straight lines across the strap except within about one strap width of the clamped washer, where they bend around it. Below, temperature histories at three probes and a running energy ledger.">
+    <figcaption>Top: temperature in the strap (isotherms every 10 °C; dashed circle: the washer, held at the machine temperature; hatched:
+      the frame). Bottom left: the imposed machine temperature and three probes. Bottom right: the running energy ledger. What to look for:
+      (1) the field is 2D only within about one strap width of the clamp, where the isotherms curve around the washer; further left they
+      are straight, and the strap is a 1D fin. (2) The strap follows the machine almost at once: its slowest thermal mode decays with a
+      time constant of only 12 s ($\approx L^2/(\pi^2 a)$ over the 82 mm between frame and washer), so the mid-strap probe lags the quasi-steady value by
+      only 1.2 K during the ramp, and 1 minute into the hold the field is steady. (3) In the hold the mid-strap sits at 77.9 °C, below the
+      81 °C of a straight line from 20 °C at the frame to 120 °C at the washer: the faces' convection bends the profile. (4) Over the
+      cycle 51.7 kJ enters at the clamp, 46.3 kJ leaves into the frame and 5.4 kJ (10 %) goes to the air.</figcaption>
+  </figure>
+  <div class="callout ok"><p><b>How we know it is right.</b> (i) <b>1D fin limit:</b> with the hole and clamp removed, the end
+    $x = L$ held hot and the end $x = 0$ insulated, the steady 2D solution must be the fin solution $\theta(x) = \cosh(mx)/\cosh(mL)$ with
+    $m^2 = 2h/(kd)$ <a class="cite" href="#ref-1">[1]</a>. It matches to $1.3\times10^{-7}$ (relative to the hot-end rise) on the 0.2 mm grid, uniform across the width to
+    $10^{-13}$; the error falls by exactly 4 when the cells are halved (rate 2.00); and the far/near ratio is 0.88003 against
+    $1/\cosh mL = 0.88003$ for $mL = 0.516$, the “about 12 % drop” estimated on
+    <a href="../modelling/problem-to-model.html">From problem to model</a>. With the frame end held at 20 °C instead,
+    $\theta = \sinh(mx)/\sinh(mL)$ is matched to $8\times10^{-7}$ on a 0.5 mm grid. (ii) <b>Energy balance:</b> heat in at the clamp = heat out to
+    the frame + heat lost to the air + heat stored, at every step, to a relative $1.2\times10^{-13}$ (the readout in the animation shows
+    the residual in joules). (iii) After the 20-minute hold the field equals the separately computed steady solution to $2\times10^{-9}$ K; it is
+    mirror-symmetric about the strap's centre line to $10^{-14}$ K; and no probe leaves the range 20–120 °C by more than $10^{-6}$ K
+    (maximum principle; 0.02 K of undershoot without the Rannacher steps).
+    Script: <a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/solvers/showcase_heat.py"><code>solvers/showcase_heat.py</code></a>;
+    tests: <a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/tests/test_showcase_heat.py"><code>tests/test_showcase_heat.py</code></a>.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="methods">8. Numerical methods and classic traps</h2>
+  <div class="tbl-wrap"><table>
+    <tr><th>Method</th><th>Why it suits heat transfer</th><th>Typical use</th></tr>
+    <tr><td><a href="../methods/fdm.html">Finite differences</a></td><td>simplest on regular grids; Robin conditions with ghost nodes</td><td>1D/2D studies, layered slabs, teaching</td></tr>
+    <tr><td><a href="../methods/fvm.html">Finite volumes</a></td><td>conservative by construction; same framework as CFD</td><td>conjugate heat transfer (solid + fluid), electronics cooling</td></tr>
+    <tr><td><a href="../methods/fem.html">Finite elements</a></td><td>complex geometry; same mesh and code as the mechanics</td><td>thermo-mechanical parts, welding, the bracket</td></tr>
+    <tr><td><a href="../methods/advanced-discretisation.html#bem">Boundary elements</a></td><td>steady, linear, homogeneous: only the surface is meshed</td><td>infinite domains, buried pipes</td></tr>
+    <tr><td><a href="../methods/advanced-discretisation.html#spectral">Spectral</a></td><td>exponential accuracy for smooth, periodic fields</td><td>periodic composites, phase field</td></tr>
+    <tr><td><a href="../methods/meshless-particle.html#lbm">Lattice Boltzmann</a></td><td>local, parallel; handles complex pores</td><td>heat in porous media, coupled with flow</td></tr>
+  </table></div>
+  <p><b>Time integration.</b> The semi-discrete system $\mathbf M\dot{\mathbf T} + \mathbf K\mathbf T = \mathbf f$ is stiff: its fastest mode
+    decays at a rate of order $a/\Delta x^2$. Explicit Euler is stable only for $\Delta t\le\Delta x^2/(2da)$ in $d$ dimensions. Implicit
+    schemes (backward Euler, Crank–Nicolson, BDF2) remove the limit, and each step costs one symmetric positive-definite solve, which
+    <a href="../methods/linear-algebra.html#krylov">conjugate gradients</a> with <a href="../methods/linear-algebra.html#multigrid">algebraic
+    multigrid</a> handle well. See <a href="../methods/time-integration.html#stability">time integration</a>. A $T$-dependent $k$ or
+    radiation makes each step nonlinear; use <a href="../methods/solving-methods.html#newton">Newton</a> or Picard iterations.</p>
+  <div class="callout warn"><ul style="margin:0;padding-left:18px">
+    <li><b>Explicit step too large.</b> For aluminium on a 1 mm mesh in 3D, $\Delta t\le(10^{-3})^2/(6\times6.2\times10^{-5})\approx 2.7$ ms,
+      so a 600 s warm-up needs 220 000 steps. Use an implicit scheme.</li>
+    <li><b>Crank–Nicolson ringing.</b> CN is A-stable but not L-stable. With a sudden change in the data and a large $\Delta t$,
+      the stiff modes flip sign every step and never decay, so the temperature at a face oscillates. Start with a few backward-Euler steps,
+      or use BDF2 <a class="cite" href="#ref-7">[7]</a>.</li>
+    <li><b>Under-resolved thermal shock.</b> At early times the gradient sits in a layer of thickness $\sqrt{a t}$. If that is smaller than
+      the mesh, the surface temperature and the thermal stress are wrong. Grade the mesh towards the surface, or restrict the first $\Delta t$.</li>
+    <li><b>Negative temperatures with consistent masses.</b> Consistent FEM mass matrices with small $\Delta t$ can undershoot below the
+      initial minimum (a violated discrete maximum principle). Mass lumping or a larger $\Delta t$ fixes it.</li>
+    <li><b>°C in a radiation term.</b> $T^4$ must use kelvin. With °C the radiative loss from 120 °C to 20 °C comes out 80 times too small.</li>
+    <li><b>Lost energy at interfaces.</b> Non-conforming meshes or a contact resistance missing at a joint quietly change the heat path. Check the
+      global energy balance (heat in = heat out + stored).</li>
+  </ul></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="coupling">9. Couplings to other fields</h2>
+  <p>Temperature is the most coupled field in engineering: almost every material property depends on it, and almost every
+    dissipative process produces heat. Whether a coupling is one-way or two-way is decided by estimating its size, as shown on
+    <a href="../modelling/coupling.html">Coupling decisions</a>.</p>
+  <div class="tbl-wrap"><table>
+    <tr><th>Coupling</th><th>Term</th><th>Meaning</th><th>Rough size</th><th>Other side</th></tr>
+    <tr><td>heat → solid</td><td>$\boldsymbol\varepsilon_{th} = \alpha\,\Delta T\,\mathbf I$</td><td>thermal expansion; stress if constrained</td>
+      <td>$E\alpha\Delta T\approx 160$ MPa for aluminium, 100 K, fully held: usually <b>the</b> load</td><td><a href="solid-mechanics.html#coupling">solid mechanics</a></td></tr>
+    <tr><td>solid → heat</td><td>$-\alpha T\,\mathrm{tr}\,\dot{\boldsymbol\sigma}$, $\ \beta\,\boldsymbol\sigma:\dot{\boldsymbol\varepsilon}_p$</td><td>thermoelastic cooling and heating; plastic work (≈ 90 % becomes heat)</td>
+      <td>thermoelastic ≈ 0.5 K for the bracket (drop); plastic heating matters in machining and crash</td><td><a href="solid-mechanics.html#coupling">solid mechanics</a></td></tr>
+    <tr><td>fluid ↔ heat</td><td>$\rho c\,\mathbf v\cdot\nabla T$; buoyancy $\rho\beta(T - T_0)\mathbf g$</td><td>convection; natural convection driven by $T$</td>
+      <td>Pe, Ra; usually dominant in fluids</td><td><a href="fluid-flow.html#coupling">fluid flow</a></td></tr>
+    <tr><td>heat ↔ species</td><td>$D = D_0e^{-E_a/RT}$; heat of reaction</td><td>diffusion and reactions are strongly activated</td>
+      <td>with $E_a\approx0.7$ eV, $D$ changes ×10 for every ≈ 25 K near room temperature</td><td><a href="mass-transport.html#coupling">mass transport</a></td></tr>
+    <tr><td>electricity → heat</td><td>$Q = \mathbf j\cdot\mathbf E = |\mathbf j|^2/\sigma_e$; Peltier/Seebeck</td><td>Joule heating; thermoelectric effects</td>
+      <td>busbars, power electronics; $\sigma_e(T)$ closes the loop</td><td><a href="electricity.html#coupling">electricity</a></td></tr>
+    <tr><td>magnetism → heat</td><td>eddy-current and hysteresis losses</td><td>induction heating, transformer cores</td>
+      <td>skin depth sets where the heat goes</td><td><a href="magnetism.html#coupling">magnetism</a></td></tr>
+    <tr><td>heat ↔ phase</td><td>latent heat $L_f\,\dot g_l$</td><td>solidification, melting, transformations</td>
+      <td>Stefan number</td><td><a href="phase-field.html#solidification">phase field</a></td></tr>
+  </table></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="scales">10. Where Fourier's law breaks down</h2>
+  <p>Fourier's law is a <a href="../levels/continuum.html">continuum</a> law. It assumes that heat carriers scatter many times within
+    the smallest length and time of interest, so their transport is diffusive. The carriers are phonons (lattice vibrations) in
+    insulators and semiconductors, and electrons in metals. Their <b>mean free path</b> $\Lambda$ is tens of nanometres in metals,
+    and in silicon at room temperature it spans from tens of nanometres to around a micrometre. Their scattering times are
+    picoseconds <a class="cite" href="#ref-10">[10]</a><a class="cite" href="#ref-11">[11]</a>. The <b>Knudsen number</b>
+    $\mathrm{Kn} = \Lambda/L$ measures how far a problem is from the diffusive limit:</p>
+  <div class="tbl-wrap"><table>
+    <tr><th>Regime</th><th>What happens</th><th>Model</th><th>Level</th></tr>
+    <tr><td>$\mathrm{Kn}\ll1$, $t\gg$ ps</td><td>diffusive transport</td><td>Fourier, heat equation (this page)</td><td><a href="../levels/continuum.html">continuum</a>; effective $k$ of composites by <a href="../methods/multiscale-coupling.html#homogenisation">homogenisation</a></td></tr>
+    <tr><td>$\mathrm{Kn}\sim 0.1$–1</td><td>boundary scattering lowers the apparent $k$ (thin films, nanowires); interfaces add a Kapitza resistance (conductances of order $10^7$–$10^9$ W/(m²·K))</td><td>Fourier with size-dependent $k$ and interface resistances</td><td><a href="../levels/mesoscale.html">mesoscale</a></td></tr>
+    <tr><td>$\mathrm{Kn}\gtrsim1$</td><td>ballistic transport; nanometre hot spots in transistors are hotter than Fourier predicts</td><td>phonon Boltzmann transport equation</td><td>between <a href="../levels/atomistic.html">atomistic</a> and continuum</td></tr>
+    <tr><td>$t\lesssim$ ps</td><td>finite propagation speed; electrons and lattice out of equilibrium (femtosecond lasers)</td><td>Cattaneo (hyperbolic) law, two-temperature model</td><td>continuum with extra physics</td></tr>
+    <tr><td>computing $k$ itself</td><td>$k$ from atomic vibrations</td><td>MD (Green–Kubo, non-equilibrium MD); DFT phonons + BTE</td><td><a href="../levels/atomistic.html">atomistic</a>, <a href="../levels/electronic.html">electronic</a></td></tr>
+  </table></div>
+  <p>The Cattaneo law <a class="cite" href="#ref-8">[8]</a> adds a relaxation time to the flux,
+    $\tau\,\partial\mathbf q/\partial t + \mathbf q = -k\nabla T$. This turns the heat equation into a damped wave equation with finite speed
+    $\sqrt{a/\tau}$, which removes the paradox of infinitely fast propagation <a class="cite" href="#ref-9">[9]</a>. With $\tau$ of a few
+    picoseconds the correction is invisible in any engineering part. It matters only for ultrafast or nanoscale problems.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="bracket">11. In the bracket</h2>
+  <div class="callout idea">
+    <p><b>Heat is the first stage of the bracket model, and it is one-way.</b> The machine end goes 20 → 120 °C in about 600 s, and the
+      frame end stays near 20 °C. The <a href="../modelling/index.html">Modelling section</a> needs the temperature field only
+      to compute the thermal strain $\alpha\Delta T$, which is the load on the strap. The numbers on this page give that model its shape:</p>
+    <ul>
+      <li><b>Through the thickness:</b> $\mathrm{Bi} = hd/k = 10\times0.005/150\approx3\times10^{-4}$, so the temperature is uniform across the
+        5 mm and a 2D (or even 1D) thermal model suffices. In the widget, use “Bracket in still air”: centre and surface differ by less than 0.01 K.</li>
+      <li><b>Along the length:</b> $a = 6.2\times10^{-5}$ m²/s gives $t_d\approx 40$–160 s against the 600 s warm-up ($\mathrm{Fo}\approx4$–15). The strap
+        follows the machine almost quasi-steadily, and the transient is kept because it is cheap
+        (<a href="../modelling/simplifying.html#heat">Simplifying</a>).</li>
+      <li><b>Surface losses:</b> natural convection $h\approx 8$–10 W/(m²·K) gives fin parameter $mL\approx 0.52$, a few per cent on the
+        temperature. Radiation is negligible for bare aluminium ($h_\text{rad}\lt 1$), but would be as large as convection if the part were anodised or painted.</li>
+      <li><b>Joints:</b> a bolted aluminium joint with $R''_{tc}\approx3\times10^{-4}$ m²·K/W over roughly 30 × 15 mm adds ≈ 0.6 K/W, against
+        ≈ 4.4 K/W for conduction along the strap ($L/kA$). The hot joint could therefore eat on the order of 10 % of the temperature difference.
+        This illustrative estimate is one of the reasons the restraint factor $f\approx 0.8$ of
+        <a href="../modelling/parameters-and-data.html">Step 5</a> is uncertain.</li>
+      <li><b>What heat does not do here:</b> thermoelastic heating (≈ 0.5 K) and plastic heating at the hole are dropped. The coupling
+        is temperature → stress only (<a href="../modelling/coupling.html#bracket">Step 6</a>).</li>
+    </ul>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">12. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>The strap's Biot number along its 100 mm length is $hL/k\approx 0.007$. Does that mean the strap has a uniform temperature along its length?</summary>
+      <p>No. The Biot number compares internal conduction with exchange to <em>one</em> fluid. The strap's ends are held at
+        different temperatures (120 °C and 20 °C) by Dirichlet-like contacts, so a linear profile is driven through it whatever Bi is.
+        Bi ≪ 1 only says that the side faces barely disturb that profile, which is the same statement as $mL$ being small.</p></details>
+    <details><summary>In the widget at Bi = 10, the late-time mean temperature still decays exponentially. Why is the lumped model still wrong?</summary>
+      <p>The late-time rate is $\zeta_1^2$ with $\zeta_1\tan\zeta_1 = \mathrm{Bi}$, which saturates at $\pi^2/4\approx2.47$ for large Bi. The lumped
+        model's rate is Bi = 10, four times too fast. Conduction inside the body, not the surface, limits the cooling, and the centre–surface
+        difference is large.</p></details>
+    <details><summary>Explicit Euler on a 3D aluminium mesh with 1 mm elements: what is the largest stable time step?</summary>
+      <p>$\Delta t\le\Delta x^2/(2da) = 10^{-6}/(6\times6.2\times10^{-5})\approx2.7$ ms. A 600 s transient takes about 220 000 steps; implicit
+        stepping with $\Delta t$ of seconds is far cheaper.</p></details>
+    <details><summary>Someone computes the radiative loss of a 120 °C surface to a 20 °C room using °C in $T^4$. How wrong is it?</summary>
+      <p>$120^4 - 20^4\approx2.1\times10^8$ instead of $393^4 - 293^4\approx1.65\times10^{10}$: about 80 times too small. Radiation always
+        uses absolute temperatures.</p></details>
+    <details><summary>A transistor channel is 20 nm long. Can you use Fourier's law with bulk silicon $k\approx150$ W/(m·K) to find its peak temperature?</summary>
+      <p>No. The channel is shorter than the mean free path of many of the heat-carrying phonons ($\mathrm{Kn}\gtrsim1$). Transport is partly
+        ballistic, the effective $k$ near the hot spot is much lower, and the peak is hotter than Fourier predicts. Use the phonon Boltzmann
+        equation, or Fourier with a calibrated, reduced $k$.</p></details>
+  </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Bergman, T. L., Lavine, A. S., Incropera, F. P. &amp; DeWitt, D. P. (2011). <i>Fundamentals of Heat and Mass Transfer</i>, 7th ed. Wiley.
+      <span class="why">The standard textbook: Fourier's law, typical $h$ ranges, contact resistance, Biot/Fourier, the lumped criterion and the property tables used here.</span></li>
+    <li id="ref-2">Fourier, J. (1822). <i>Théorie analytique de la chaleur</i>. Paris: Firmin Didot.
+      <span class="why">The original statement of the conduction law and the method of separating variables in series.</span></li>
+    <li id="ref-3">Carslaw, H. S. &amp; Jaeger, J. C. (1959). <i>Conduction of Heat in Solids</i>, 2nd ed. Oxford: Clarendon Press.
+      <span class="why">Exact solutions, including the slab with convective faces used to verify the widget.</span></li>
+    <li id="ref-4">Modest, M. F. (2013). <i>Radiative Heat Transfer</i>, 3rd ed. Academic Press.
+      <span class="why">Stefan–Boltzmann exchange, emissivities, view factors and enclosures.</span></li>
+    <li id="ref-5">Yovanovich, M. M. (2005). Four decades of research on thermal contact, gap, and joint resistance in microelectronics.
+      <i>IEEE Transactions on Components and Packaging Technologies</i> 28, 182–206.
+      <a href="https://doi.org/10.1109/TCAPT.2005.848483">doi:10.1109/TCAPT.2005.848483</a>
+      <span class="why">Review of contact and joint resistance models and values.</span></li>
+    <li id="ref-6">Crank, J. &amp; Nicolson, P. (1947). A practical method for numerical evaluation of solutions of partial differential equations of
+      the heat-conduction type. <i>Mathematical Proceedings of the Cambridge Philosophical Society</i> 43, 50–67.
+      <a href="https://doi.org/10.1017/S0305004100023197">doi:10.1017/S0305004100023197</a>
+      <span class="why">The time-stepping scheme in the widget.</span></li>
+    <li id="ref-7">Rannacher, R. (1984). Finite element solution of diffusion problems with irregular data. <i>Numerische Mathematik</i> 43, 309–327.
+      <a href="https://doi.org/10.1007/BF01390130">doi:10.1007/BF01390130</a>
+      <span class="why">Why Crank–Nicolson rings after a discontinuous start, and the backward-Euler start-up that cures it.</span></li>
+    <li id="ref-8">Cattaneo, C. (1958). Sur une forme de l'équation de la chaleur éliminant le paradoxe d'une propagation instantanée.
+      <i>Comptes Rendus de l'Académie des Sciences</i> 247, 431–433.
+      <span class="why">The relaxation (hyperbolic) heat-flux law.</span></li>
+    <li id="ref-9">Joseph, D. D. &amp; Preziosi, L. (1989). Heat waves. <i>Reviews of Modern Physics</i> 61, 41–73.
+      <a href="https://doi.org/10.1103/RevModPhys.61.41">doi:10.1103/RevModPhys.61.41</a>
+      <span class="why">Review of non-Fourier, finite-speed heat conduction models.</span></li>
+    <li id="ref-10">Cahill, D. G., Ford, W. K., Goodson, K. E., Mahan, G. D., Majumdar, A., Maris, H. J., Merlin, R. &amp; Phillpot, S. R. (2003).
+      Nanoscale thermal transport. <i>Journal of Applied Physics</i> 93, 793–818.
+      <a href="https://doi.org/10.1063/1.1524305">doi:10.1063/1.1524305</a>
+      <span class="why">Mean free paths, interface (Kapitza) conductance, thin films: where the continuum picture fails.</span></li>
+    <li id="ref-11">Chen, G. (2005). <i>Nanoscale Energy Transport and Conversion: A Parallel Treatment of Electrons, Molecules, Phonons, and Photons</i>.
+      Oxford University Press.
+      <span class="why">Boltzmann transport for phonons and electrons, ballistic and diffusive limits.</span></li>
+  </ol>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* ===================== Transient slab with Robin faces vs lumped model ===================== */
+(function () {
+  const canvas = document.getElementById("slab-canvas"), canvas2 = document.getElementById("slab-canvas2");
+  if (!canvas || !canvas2) return;
+  const CW = 380, CH = 320;
+  const ctxA = Site.setupCanvas(canvas, CW, CH), ctxB = Site.setupCanvas(canvas2, CW, CH);
+  let ctx = ctxA;
+  const TI = 120, TINF = 20;                         // °C
+  const MATS = {                                      // k W/mK, rho kg/m3, c J/kgK (Bergman et al., ~300 K)
+    cu: { name: "copper", k: 401, rho: 8933, c: 385 },
+    al: { name: "aluminium (bracket)", k: 150, rho: 2700, c: 900 },
+    st: { name: "carbon steel", k: 60.5, rho: 7854, c: 434 },
+    ss: { name: "stainless 304", k: 14.9, rho: 7900, c: 477 },
+    gl: { name: "glass", k: 1.4, rho: 2500, c: 750 },
+    co: { name: "concrete", k: 1.4, rho: 2300, c: 880 },
+    pm: { name: "PMMA", k: 0.19, rho: 1190, c: 1470 },
+  };
+  const N = 40, dx = 1 / N, NSTEP = 400, PER_FRAME = 1;
+  const matSel = document.getElementById("slab-mat");
+  const Lin = document.getElementById("slab-L"), hin = document.getElementById("slab-h");
+  const readout = document.getElementById("slab-readout"), runBtn = document.getElementById("slab-run");
+
+  let mat = MATS.al, Lm = 0.0025, h = 10, Bi = 0, z1 = 1, FoEnd = 1, dt = 0.01, Fo = 0, nstep = 0;
+  let T = new Float64Array(N + 1), rhs = new Float64Array(N + 1);
+  let hist = [], snaps = [], zeta = [], Cn = [], Mn = [];
+  let running = true, visible = false, raf = 0;
+
+  // ---- eigenvalues zeta_n tan zeta_n = Bi (bisection on s sin s - Bi cos s) ----
+  function eigs(B, n) {
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      let lo = k * Math.PI, hi = k * Math.PI + Math.PI / 2;
+      const f = s => s * Math.sin(s) - B * Math.cos(s);
+      let flo = f(lo);
+      if (k === 0) { lo = 0; flo = -B; }
+      for (let it = 0; it < 80; it++) {
+        const mid = 0.5 * (lo + hi), fm = f(mid);
+        if ((fm < 0) === (flo < 0)) { lo = mid; flo = fm; } else hi = mid;
+      }
+      out.push(0.5 * (lo + hi));
+    }
+    return out;
+  }
+  function exactMean(F) {
+    let s = 0;
+    for (let i = 0; i < zeta.length; i++) s += Mn[i] * Math.exp(-zeta[i] * zeta[i] * F);
+    return s;
+  }
+  // ---- theta-scheme step: (I - th*dtl*Lh) T1 = (I + (1-th)*dtl*Lh) T0, Thomas algorithm ----
+  const a = new Float64Array(N + 1), b = new Float64Array(N + 1), c = new Float64Array(N + 1);
+  const cp = new Float64Array(N + 1), dp = new Float64Array(N + 1);
+  function lap(i) {
+    if (i === 0) return 2 * (T[1] - T[0]) / (dx * dx);
+    if (i === N) return (2 * T[N - 1] - 2 * T[N] - 2 * dx * Bi * T[N]) / (dx * dx);
+    return (T[i + 1] - 2 * T[i] + T[i - 1]) / (dx * dx);
+  }
+  function step(th, dtl) {
+    const s = th * dtl / (dx * dx);
+    for (let i = 0; i <= N; i++) { a[i] = -s; b[i] = 1 + 2 * s; c[i] = -s; rhs[i] = T[i] + (1 - th) * dtl * lap(i); }
+    a[0] = 0; c[0] = -2 * s;
+    a[N] = -2 * s; b[N] = 1 + 2 * s + 2 * s * dx * Bi; c[N] = 0;
+    cp[0] = c[0] / b[0]; dp[0] = rhs[0] / b[0];
+    for (let i = 1; i <= N; i++) {
+      const m = b[i] - a[i] * cp[i - 1];
+      cp[i] = c[i] / m; dp[i] = (rhs[i] - a[i] * dp[i - 1]) / m;
+    }
+    T[N] = dp[N];
+    for (let i = N - 1; i >= 0; i--) T[i] = dp[i] - cp[i] * T[i + 1];
+    Fo += dtl;
+  }
+  function meanT() { let s = 0; for (let i = 0; i < N; i++) s += 0.5 * (T[i] + T[i + 1]) * dx; return s; }
+  function record() { hist.push([Fo, T[0], T[N], meanT()]); }
+
+  function setup() {
+    Bi = h * Lm / mat.k;
+    zeta = eigs(Bi, 40);
+    Cn = zeta.map(z => 4 * Math.sin(z) / (2 * z + Math.sin(2 * z)));
+    Mn = zeta.map((z, i) => Cn[i] * Math.sin(z) / z);
+    z1 = zeta[0];
+    FoEnd = 4.6 / (z1 * z1);
+    dt = FoEnd / NSTEP;
+    reset();
+  }
+  function reset() {
+    T.fill(1); Fo = 0; nstep = 0; hist = []; snaps = []; record();
+  }
+  function advance() {
+    if (nstep === 0) { for (let k = 0; k < 4; k++) step(1, dt / 2); }   // Rannacher start-up: 4 backward-Euler half-steps
+    else step(0.5, dt);                                                  // Crank–Nicolson
+    nstep++;
+    record();
+    const marks = [0.03, 0.1, 0.25, 0.5];
+    for (const m of marks) if (snaps.length < marks.length && nstep === Math.round(m * NSTEP)) snaps.push(Array.from(T));
+    if (!isFinite(T[0]) || !isFinite(T[N])) setup();
+  }
+
+  // ---- formatting ----
+  function fmtT(s) {
+    if (s < 1) { const ms = s * 1000; return (ms >= 100 ? ms.toFixed(0) : ms.toPrecision(2)) + " ms"; }
+    if (s < 120) return s.toPrecision(3) + " s";
+    if (s < 7200) return (s / 60).toPrecision(3) + " min";
+    if (s < 172800) return (s / 3600).toPrecision(3) + " h";
+    return (s / 86400).toPrecision(3) + " d";
+  }
+  function fmtN(v) {
+    if (v === 0) return "0";
+    const e = Math.abs(v);
+    if (e >= 1e4 || e < 1e-2) { const p = Math.floor(Math.log10(e)); return (v / Math.pow(10, p)).toFixed(1) + "×10" + sup(p); }
+    return v.toPrecision(3);
+  }
+  function sup(p) { const m = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" }; return String(p).split("").map(ch => m[ch]).join(""); }
+  const degC = th => (TINF + th * (TI - TINF)).toFixed(1) + " °C";
+
+  // ---- drawing ----
+  const P1 = { x0: 46, x1: 368, y0: 34, y1: 258 };     // profile panel (left canvas)
+  const P2 = { x0: 46, x1: 368, y0: 34, y1: 258 };     // history panel (right canvas)
+  function axes(P, title, xlab, ylabels) {
+    ctx.strokeStyle = "#cfcabd"; ctx.lineWidth = 1;
+    ctx.strokeRect(P.x0, P.y0, P.x1 - P.x0, P.y1 - P.y0);
+    ctx.fillStyle = "#1d2330"; ctx.font = "bold 13px sans-serif"; ctx.textAlign = "left";
+    ctx.fillText(title, P.x0, P.y0 - 12);
+    ctx.font = "12px sans-serif"; ctx.fillStyle = "#4b5468"; ctx.textAlign = "center";
+    ctx.fillText(xlab, (P.x0 + P.x1) / 2, P.y1 + 34);
+    ctx.textAlign = "right";
+    for (const v of [0, 0.25, 0.5, 0.75, 1]) {
+      const y = P.y1 - v * (P.y1 - P.y0);
+      ctx.fillText(ylabels(v), P.x0 - 5, y + 4);
+      ctx.strokeStyle = "#eeebe3"; ctx.beginPath(); ctx.moveTo(P.x0 + 1, y); ctx.lineTo(P.x1 - 1, y); ctx.stroke();
+    }
+  }
+  function draw() {
+    ctx = ctxA; ctx.clearRect(0, 0, CW, CH);
+    const yl = v => (TINF + v * (TI - TINF)).toFixed(0) + "°";
+    // ---------- profile panel: full slab -L..L ----------
+    const P = P1;
+    const sx0 = P.x0 + 30, sx1 = P.x1 - 30;                      // slab occupies the middle; fluid on both sides
+    ctx.fillStyle = "#e6eef9"; ctx.fillRect(P.x0, P.y0, sx0 - P.x0, P.y1 - P.y0); ctx.fillRect(sx1, P.y0, P.x1 - sx1, P.y1 - P.y0);
+    axes(P, "Temperature across the plate", "across the thickness (−L … +L)", yl);
+    ctx.fillStyle = "#2f5bd3"; ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("fluid", (P.x0 + sx0) / 2, P.y1 - 8); ctx.fillText("fluid", (sx1 + P.x1) / 2, P.y1 - 8);
+    ctx.fillText(TINF + "°C", (P.x0 + sx0) / 2, P.y1 - 22); ctx.fillText(TINF + "°C", (sx1 + P.x1) / 2, P.y1 - 22);
+    const X = s => (sx0 + sx1) / 2 + s * (sx1 - sx0) / 2;          // s in [-1, 1]
+    const Y = v => P.y1 - Math.max(-0.02, Math.min(1.02, v)) * (P.y1 - P.y0);
+    // colour strip = the plate itself
+    const stripY = P.y1 + 6;
+    for (let i = 0; i < 2 * N; i++) {
+      const s0 = -1 + i * dx, idx = Math.min(N, Math.round(Math.abs(s0 + dx / 2) * N));
+      const col = Site.colormap(T[idx]);
+      ctx.fillStyle = `rgb(${col[0] | 0},${col[1] | 0},${col[2] | 0})`;
+      ctx.fillRect(X(s0) - 0.5, stripY, X(s0 + dx) - X(s0) + 1, 10);
+    }
+    ctx.strokeStyle = "#8a92a3"; ctx.beginPath(); ctx.moveTo(sx0, P.y0); ctx.lineTo(sx0, P.y1 + 16); ctx.moveTo(sx1, P.y0); ctx.lineTo(sx1, P.y1 + 16); ctx.stroke();
+    const prof = (arr, color, w) => {
+      ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath();
+      for (let i = -N; i <= N; i++) { const x = X(i * dx), y = Y(arr[Math.abs(i)]); if (i === -N) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+      ctx.stroke();
+    };
+    for (const s of snaps) prof(s, "rgba(29,35,48,0.22)", 1.5);
+    // lumped temperature (one value for the whole body)
+    const lump = Math.exp(-Bi * Fo);
+    ctx.setLineDash([6, 4]); ctx.strokeStyle = "#7b4bc4"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(sx0, Y(lump)); ctx.lineTo(sx1, Y(lump)); ctx.stroke(); ctx.setLineDash([]);
+    prof(T, "#1d2330", 2.6);
+    ctx.fillStyle = "#c4532f"; ctx.beginPath(); ctx.arc(X(-1), Y(T[N]), 4, 0, 7); ctx.arc(X(1), Y(T[N]), 4, 0, 7); ctx.fill();
+
+    // ---------- history panel ----------
+    ctx = ctxB; ctx.clearRect(0, 0, CW, CH);
+    const Q = P2, tEnd = FoEnd * Lm * Lm * mat.rho * mat.c / mat.k;
+    axes(Q, "Temperature vs time", "time t (0 … " + fmtT(tEnd) + ")", yl);
+    const XT = F => Q.x0 + F / FoEnd * (Q.x1 - Q.x0);
+    const YT = v => Q.y1 - Math.max(-0.02, Math.min(1.02, v)) * (Q.y1 - Q.y0);
+    ctx.fillStyle = "#4b5468"; ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+    for (const f of [0.25, 0.5, 0.75]) { ctx.fillText(fmtT(f * tEnd), XT(f * FoEnd), Q.y1 + 16); }
+    // lumped curve, full range
+    ctx.setLineDash([6, 4]); ctx.strokeStyle = "#7b4bc4"; ctx.lineWidth = 2; ctx.beginPath();
+    for (let k = 0; k <= 200; k++) { const F = k / 200 * FoEnd, x = XT(F), y = YT(Math.exp(-Bi * F)); if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+    ctx.stroke(); ctx.setLineDash([]);
+    // tau marker
+    const Ftau = 1 / Bi;
+    if (Ftau < FoEnd) {
+      ctx.strokeStyle = "rgba(123,75,196,0.35)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(XT(Ftau), Q.y0); ctx.lineTo(XT(Ftau), Q.y1); ctx.stroke();
+      ctx.fillStyle = "#7b4bc4"; ctx.textAlign = "left"; ctx.fillText("t = τ", XT(Ftau) + 3, Q.y0 + 12);
+    }
+    const series = (j, color, w) => {
+      ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath();
+      hist.forEach((r, k) => { const x = XT(r[0]), y = YT(r[j]); if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+      ctx.stroke();
+    };
+    series(2, "#c4532f", 2); series(1, "#1d2330", 2); series(3, "#2f5bd3", 2.4);
+  }
+  function report() {
+    const t = Fo * Lm * Lm * mat.rho * mat.c / mat.k;
+    const tD = Lm * Lm * mat.rho * mat.c / mat.k, tau = mat.rho * mat.c * Lm / h;
+    const m = meanT(), ex = exactMean(Fo), lump = Math.exp(-Bi * Fo), dTcs = (T[0] - T[N]) * (TI - TINF);
+    const regime = Bi < 0.1 ? "Bi &lt; 0.1: lumped model valid" : (Bi < 1 ? "0.1 &lt; Bi &lt; 1: lumped model only approximate" : "Bi &gt; 1: conduction-limited, lumped model wrong");
+    readout.innerHTML =
+      `${mat.name}, L = ${(Lm * 1000).toPrecision(3)} mm, h = ${h >= 100 ? Math.round(h) : h.toPrecision(3)} W/m²K → <b>Bi = hL/k = ${fmtN(Bi)}</b> (${regime})<br>` +
+      `diffusion time L²/a = ${fmtT(tD)} · lumped time constant τ = ρcL/h = ${fmtT(tau)} · slowest mode ζ₁² = ${z1 * z1 < 0.01 ? fmtN(z1 * z1) : (z1 * z1).toFixed(3)} (lumped: Bi)<br>` +
+      `t = ${fmtT(t)} (Fo = ${fmtN(Fo)}) · centre ${degC(T[0])}, surface ${degC(T[N])}, difference ${dTcs < 0.01 ? "&lt; 0.01" : dTcs.toFixed(2)} K<br>` +
+      `mean: computed ${degC(m)}, exact series ${degC(ex)}, lumped ${degC(lump)} → lumped − exact = ${Math.abs((lump - ex) * (TI - TINF)) < 0.005 ? "0.00" : ((lump - ex) * (TI - TINF)).toFixed(2)} K` +
+      (nstep >= NSTEP ? " · <b>done</b> (press Restart)" : "");
+  }
+
+  function frame() {
+    raf = 0;
+    if (!running || !visible) return;
+    for (let s = 0; s < PER_FRAME && nstep < NSTEP; s++) advance();
+    draw(); report();
+    if (nstep < NSTEP) raf = requestAnimationFrame(frame);
+  }
+  function play() { if (!raf && running && visible) raf = requestAnimationFrame(frame); }
+  function halt() { if (raf) cancelAnimationFrame(raf); raf = 0; }
+  function restart() { setup(); draw(); report(); play(); }
+
+  Site.bindRange(Lin, document.getElementById("slab-L-out"), v => { const L = Math.pow(10, v); return (L < 10 ? L.toFixed(1) : L.toFixed(0)) + " mm"; },
+    v => { Lm = Math.pow(10, v) / 1000; restart(); });
+  Site.bindRange(hin, document.getElementById("slab-h-out"), v => { const x = Math.pow(10, v); return (x < 100 ? x.toFixed(1) : x.toFixed(0)) + " W/m²K"; },
+    v => { h = Math.pow(10, v); restart(); });
+  matSel.addEventListener("change", () => { mat = MATS[matSel.value]; restart(); });
+  function preset(m, Lmm, hh) {
+    matSel.value = m; mat = MATS[m];
+    Lin.value = Math.log10(Lmm); hin.value = Math.log10(hh);
+    Lin.dispatchEvent(new Event("input")); hin.dispatchEvent(new Event("input"));
+    Lm = Lmm / 1000; h = hh; restart();                                // exact preset values (the log sliders round)
+  }
+  document.getElementById("slab-p1").addEventListener("click", () => preset("al", 2.5, 10));
+  document.getElementById("slab-p2").addEventListener("click", () => preset("st", 25, 5000));
+  document.getElementById("slab-p3").addEventListener("click", () => preset("co", 100, 25));
+  runBtn.addEventListener("click", () => { running = !running; runBtn.textContent = running ? "Pause" : "Run"; if (running) play(); else halt(); });
+  document.getElementById("slab-reset").addEventListener("click", () => { running = true; runBtn.textContent = "Pause"; restart(); });
+
+  Lm = Math.pow(10, +Lin.value) / 1000; h = Math.pow(10, +hin.value);
+  setup(); draw(); report();
+  Site.whenVisible(canvas, () => { visible = true; play(); }, () => { visible = false; halt(); });
+})();
+</script>
+</body>
+</html>

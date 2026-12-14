@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From problem to model — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .fig-card { padding: 10px; }
+  .fig-card svg { width: 100%; height: auto; display: block; }
+  .svgtxt { font-family: var(--font); }
+  .num-grid { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+  @media (max-width: 520px) { .num-grid { grid-template-columns: 1fr; } }
+  .num-grid .card { padding: 14px 16px; }
+  .num-grid .card h3 { font-size: 1.02rem; margin: 0 0 .3em; }
+  .num-grid .card p { margin: .3em 0; font-size: .93rem; }
+  .num-grid .katex-display { margin: .4em 0; }
+  /* phenomenon inventory widget */
+  .ph-table { font-size: .88rem; margin: 0; }
+  .ph-table td { padding: 6px 8px; vertical-align: middle; }
+  .ph-table th { padding: 6px 8px; }
+  .ph-table td:first-child { width: 34px; text-align: center; }
+  .ph-table input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--c-model); cursor: pointer; }
+  .ph-table tr.off td:nth-child(2) { color: var(--ink-faint); text-decoration: line-through; }
+  .ph-table td:nth-child(2) { font-weight: 600; min-width: 150px; }
+  .ph-table td:nth-child(3) { color: var(--ink-soft); }
+  .ph-table td:nth-child(4) { white-space: nowrap; }
+  .ph-wrap { max-height: 560px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
+  .ph-wrap thead th { position: sticky; top: 0; z-index: 1; }
+  .v { display: inline-block; font-size: .74rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; }
+  .v.keep { background: #eaf6ee; color: #1f7a3c; border: 1px solid #9fd3b0; }
+  .v.drop { background: #f1f0ec; color: #6b7280; border: 1px solid #d8d4ca; }
+  .v.check { background: #fff4e0; color: #9a5a00; border: 1px solid #f0c987; }
+  .ph-out { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; margin-top: 14px; }
+  @media (max-width: 860px) { .ph-out { grid-template-columns: 1fr; } }
+  .ph-panel { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: .9rem; }
+  .ph-panel h4 { margin: .2em 0 .4em; font-size: .95rem; }
+  .ph-panel ul { margin: .2em 0 .6em; padding-left: 20px; }
+  .ph-panel li { margin: .15em 0; }
+  .meter { position: relative; height: 16px; border-radius: 999px; background: linear-gradient(90deg, #2e9a4f 0%, #9ac43c 30%, #f0b429 55%, #e0682f 78%, #b3261e 100%); margin: 8px 0 4px; }
+  .meter .needle { position: absolute; top: -5px; width: 4px; height: 26px; background: var(--ink); border-radius: 2px; transform: translateX(-2px); transition: left .25s; }
+  .meter-scale { display: flex; justify-content: space-between; font-size: .72rem; color: var(--ink-faint); }
+  .cost-big { font-size: 1.25rem; font-weight: 700; }
+  .warn-list { list-style: none; padding-left: 0 !important; }
+  .warn-list li { padding: 6px 10px; border-radius: 8px; margin: 6px 0 !important; border-left: 4px solid; }
+  .warn-list li.bad { background: #fbefe9; border-color: #c4532f; }
+  .warn-list li.waste { background: #fff6e5; border-color: #e0a12f; }
+  .warn-list li.info { background: #eef2fc; border-color: #2f5bd3; }
+  .warn-list li.good { background: #eaf6ee; border-color: #2e9a4f; }
+  .mistakes .card h3 { font-size: 1.05rem; }
+  details { margin: .5em 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .qoi-table td:first-child { font-weight: 600; }
+</style>
+</head>
+<body data-root="../" data-page="m-problem">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-model)">Modelling · Step 1</div>
+  <h1>From problem to model</h1>
+  <p class="lede">A simulation is only as good as the question it answers. Before choosing a mesh, a solver or even an
+    equation, write down the engineering question, turn it into a few <b>quantities of interest</b>, list every physical
+    phenomenon that could affect them, and estimate — with numbers — which ones matter. Modelling is mostly the art of
+    deciding, on purpose and with evidence, what to leave out.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#question">Start from the question, not the method</a></li>
+    <li><a href="#workflow">The modelling workflow</a></li>
+    <li><a href="#ignore">Modelling is choosing what to ignore</a></li>
+    <li><a href="#inventory">A systematic phenomenon inventory</a></li>
+    <li><a href="#builder">Live: keep or drop?</a></li>
+    <li><a href="#mistakes">Classic modelling mistakes</a></li>
+    <li><a href="#check">Check yourself</a></li>
+    <li><a href="#next">What comes next</a></li>
+    <li><a href="#references">References and further reading</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="question">1. Start from the question, not the method</h2>
+  <p>Throughout the Modelling section we follow one case study, <b>the bracket</b>. An aluminium-alloy strap, 100 mm long,
+    30 mm wide and 5 mm thick, ties a component to a machine frame. At one end it is bolted to the component through an 8 mm
+    hole. The component heats up from 20 °C to about 120 °C over roughly 10 minutes whenever the machine starts and cools down
+    again when it stops — a few times a day. The bracket wants to expand with it but is held at both ends. (We assume the bolt does not move with the machine part's own thermal growth; if the part grows, it stretches the strap and changes the load — one of the boundary-condition questions of <a href="parameters-and-data.html">Step 5</a>.)</p>
+
+  <figure>
+    <div class="card fig-card"><svg id="bracket-svg" viewBox="0 0 880 330" role="img" aria-label="Sketch of the bracket: a strap bolted to a hot component and held by a cool frame, with a zoom of the stress concentration at the hole and the temperature cycle">
+      <defs>
+        <pattern id="pm-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#8a92a3" stroke-width="2"/></pattern>
+        <linearGradient id="pm-hot" x1="0" x2="1"><stop offset="0" stop-color="#f4c08a"/><stop offset="1" stop-color="#e0682f"/></linearGradient>
+        <linearGradient id="pm-strap" x1="0" x2="1"><stop offset="0" stop-color="#cfd6e3"/><stop offset="1" stop-color="#e9c3a3"/></linearGradient>
+        <marker id="pm-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1d2330"/></marker>
+        <marker id="pm-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c4532f"/></marker>
+      </defs>
+      <g class="svgtxt">
+        <!-- frame -->
+        <rect x="30" y="40" width="60" height="170" fill="url(#pm-hatch)" stroke="#8a92a3"/>
+        <text x="60" y="30" text-anchor="middle" font-size="12" font-weight="700" fill="#4b5468">frame, ~20 °C</text>
+        <!-- component (under the strap) -->
+        <rect x="430" y="30" width="150" height="190" rx="8" fill="url(#pm-hot)" opacity=".9"/>
+        <text x="505" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="#c4532f">component: 20 ↔ 120 °C</text>
+        <!-- strap 100 x 30 mm at 4 px/mm -->
+        <rect x="90" y="65" width="400" height="120" rx="6" fill="url(#pm-strap)" stroke="#4b5468" stroke-width="1.5"/>
+        <!-- frame-end fixing -->
+        <circle cx="130" cy="125" r="16" fill="#fff" stroke="#4b5468" stroke-width="1.5"/>
+        <path d="M120 125 h20 M130 115 v20" stroke="#4b5468" stroke-width="1.5"/>
+        <!-- hole A with bolt at the component end -->
+        <circle cx="450" cy="125" r="16" fill="#fff" stroke="#1d2330" stroke-width="2"/>
+        <polygon points="476,125 463,147.5 437,147.5 424,125 437,102.5 463,102.5" fill="none" stroke="#1d2330" stroke-width="1.2" stroke-dasharray="4 3"/>
+        <circle cx="450" cy="125" r="4" fill="#1d2330"/>
+        <text x="450" y="200" text-anchor="middle" font-size="12" font-weight="700" fill="#1d2330">hole A, Ø 8 mm, bolted</text>
+        <!-- dimensions -->
+        <line x1="90" y1="250" x2="490" y2="250" stroke="#4b5468" marker-end="url(#pm-a)" marker-start="url(#pm-a)"/>
+        <text x="290" y="244" text-anchor="middle" font-size="12" fill="#4b5468">100 mm (5 mm thick)</text>
+        <text x="290" y="120" text-anchor="middle" font-size="13" font-weight="600" fill="#1d2330">aluminium strap, 30 mm wide</text>
+        <!-- thermal expansion arrows -->
+        <line x1="300" y1="150" x2="380" y2="150" stroke="#c4532f" stroke-width="2.5" marker-end="url(#pm-ar)"/>
+        <line x1="280" y1="150" x2="200" y2="150" stroke="#c4532f" stroke-width="2.5" marker-end="url(#pm-ar)"/>
+        <text x="290" y="172" text-anchor="middle" font-size="11.5" fill="#c4532f">wants to expand by αΔT·L ≈ 0.23 mm — but both ends are held</text>
+        <!-- temperature cycle -->
+        <g transform="translate(90,275)">
+          <line x1="0" y1="45" x2="400" y2="45" stroke="#8a92a3"/>
+          <line x1="0" y1="45" x2="0" y2="0" stroke="#8a92a3"/>
+          <text x="-6" y="8" text-anchor="end" font-size="10" fill="#4b5468">120 °C</text>
+          <text x="-6" y="47" text-anchor="end" font-size="10" fill="#4b5468">20 °C</text>
+          <path d="M0 42 L25 42 L45 5 L120 5 L140 42 L175 42 L195 5 L270 5 L290 42 L325 42 L345 5 L400 5" fill="none" stroke="#c4532f" stroke-width="2"/>
+          <text x="404" y="49" font-size="10" fill="#4b5468">time</text>
+          <text x="35" y="-4" font-size="10" fill="#4b5468">10-min warm-up, a few cycles per day</text>
+        </g>
+        <!-- zoom of the hole -->
+        <line x1="466" y1="112" x2="640" y2="70" stroke="#8a92a3" stroke-dasharray="3 3"/>
+        <line x1="466" y1="138" x2="640" y2="250" stroke="#8a92a3" stroke-dasharray="3 3"/>
+        <rect x="640" y="50" width="220" height="220" rx="10" fill="#fff" stroke="#b9b4a8"/>
+        <text x="750" y="44" text-anchor="middle" font-size="12" font-weight="700" fill="#1d2330">zoom: stress around the hole</text>
+        <g stroke="#2f5bd3" stroke-width="2" marker-end="url(#pm-a)">
+          <line x1="652" y1="110" x2="686" y2="110"/><line x1="652" y1="160" x2="686" y2="160"/><line x1="652" y1="210" x2="686" y2="210"/>
+          <line x1="848" y1="110" x2="814" y2="110"/><line x1="848" y1="160" x2="814" y2="160"/><line x1="848" y1="210" x2="814" y2="210"/>
+        </g>
+        <text x="669" y="98" text-anchor="middle" font-size="11.5" fill="#2f5bd3">−σ</text>
+        <text x="831" y="98" text-anchor="middle" font-size="11.5" fill="#2f5bd3">−σ</text>
+        <text x="750" y="70" text-anchor="middle" font-size="10.5" fill="#2f5bd3">hot: strap squeezed (σ ≤ 160 MPa)</text>
+        <circle cx="750" cy="160" r="32" fill="#fbfaf7" stroke="#1d2330" stroke-width="2"/>
+        <path d="M728 137 A32 32 0 0 1 772 137" fill="none" stroke="#c4532f" stroke-width="7" stroke-linecap="round"/>
+        <path d="M728 183 A32 32 0 0 0 772 183" fill="none" stroke="#c4532f" stroke-width="7" stroke-linecap="round"/>
+        <!-- cracks start at the top and bottom of the hole and run across the strap -->
+        <path d="M750 128 l2 -6 l-3 -5 l2 -7" fill="none" stroke="#b8456b" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M750 192 l-2 6 l3 5 l-2 7" fill="none" stroke="#b8456b" stroke-width="2.4" stroke-linecap="round"/>
+        <text x="782" y="122" font-size="12.5" font-weight="700" fill="#c4532f">≈ 3.3σ</text>
+        <text x="782" y="208" font-size="12.5" font-weight="700" fill="#c4532f">≈ 3.3σ</text>
+        <text x="750" y="240" text-anchor="middle" font-size="11" fill="#1d2330">K<tspan baseline-shift="sub" font-size="8.5">t</tspan> ≈ 3.3 (open hole, 30 mm strap)</text>
+        <text x="750" y="256" text-anchor="middle" font-size="10.5" fill="#b8456b">hot: yields · cold: tension → cracks</text>
+      </g>
+    </svg></div>
+    <figcaption>The bracket. Held at both ends, the strap is squeezed when it heats up (compression, up to
+      $E\alpha\Delta T\approx160$ MPa if fully held). The hole multiplies the stress by about 3.3 at its top and bottom
+      edges — 90° from the strap axis — so the edge yields in compression when hot and is left in tension when it cools. That
+      tension–compression cycle, once per machine start, is what starts fatigue cracks there; they grow across the strap.
+      ($K_t\approx3.3$ is the open-hole value for this 30 mm strap — 3 for an infinite plate; the bolt pressing on the hole edge raises it.)</figcaption>
+  </figure>
+
+  <p>The question from the engineer is: <b>“Will it crack at the hole, and after how many cycles?”</b> That is not yet
+    something a computer can answer. The first job is to turn it into <b>quantities of interest (QoI)</b>: a small set of
+    numbers, each with a required accuracy, that settle the decision.</p>
+  <ul>
+    <li><b>Primary QoI:</b> $N_i$, the number of thermal cycles until a small crack (say 0.5 mm) appears at hole A. The
+      decision compares it with the required life: about 3 cycles/day × 365 days × 20 years ≈ <b>22&nbsp;000 cycles</b>.</li>
+    <li><b>Intermediate QoIs:</b> the stress and strain range at the edge of the hole during one cycle (what the fatigue law
+      needs), and the temperature history of the bracket (what drives the stress).</li>
+    <li><b>Required accuracy:</b> fatigue life is extremely sensitive to stress. In high-cycle fatigue $N \propto \sigma^{-m}$
+      with $m$ often 5–10 for aluminium alloys <a class="cite" href="#ref-7">[7]</a>, so a 10 % stress error becomes a factor $1.1^5 \approx 1.6$ to
+      $1.1^{10}\approx 2.6$ in life. The effort must go into the stress <em>at the hole</em>; a 10 % error in the stress far
+      away from it is irrelevant.</li>
+  </ul>
+  <p>The QoI decides the model. The same piece of metal needs completely different models for different questions:</p>
+  <table class="qoi-table">
+    <tr><th>Question about the bracket</th><th>Quantity of interest</th><th>What the model needs</th><th>What it can ignore</th></tr>
+    <tr><td>Does it touch the neighbouring part when hot?</td><td>displacement of the free edge</td><td>thermal expansion, linear elasticity</td><td>the hole's stress concentration, fatigue, plasticity</td></tr>
+    <tr><td>How hot does the bracket get?</td><td>peak temperature</td><td>heat conduction, convection to air</td><td>all of mechanics</td></tr>
+    <tr><td>Does it resonate with the machine's vibration?</td><td>natural frequencies</td><td>elasticity with inertia (modal analysis), mass, supports</td><td>thermal cycle (except through $E(T)$), fatigue</td></tr>
+    <tr><td><b>Will it crack at the hole, after how many cycles?</b></td><td><b>$N_i$ at hole A</b></td><td>temperature history → thermal stress → stress at the hole → fatigue law</td><td>to be decided below — with numbers</td></tr>
+  </table>
+  <div class="callout idea"><p><b>Rule:</b> if you cannot write the QoI as a number with a unit and an accuracy target, you are
+    not ready to model. “Simulate the bracket” is not a QoI; “cycles to a 0.5 mm crack at hole A, within a factor of 2” is.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="workflow">2. The modelling workflow</h2>
+  <p>Going from the question to a trustworthy answer is a chain of decisions. Each box below is a step you should be able to
+    justify in writing; the dashed arrows are the loops you will travel when a check fails. Notice where the numerical method
+    appears: near the end, after the physics has been decided.</p>
+  <figure>
+    <div class="card fig-card"><svg id="flow-svg" viewBox="0 0 900 350" role="img" aria-label="Modelling workflow from question to answer with feedback loops"></svg></div>
+    <figcaption>The modelling workflow. Steps 1–3 of this section are the top row; steps 4–7 and the numerical methods
+      complete the loop. Validation failures send you back to the physics (<a href="validation.html#mismatch">how to find what is
+      missing</a>), verification failures back to the numerics.</figcaption>
+  </figure>
+  <ol class="steps">
+    <li><strong>Question → QoI → phenomena (Step 1, this page)</strong>Decide what number you need and list everything
+      that could change it, with a magnitude estimate for each.</li>
+    <li><strong>Scales (<a href="choosing-scale.html">Step 2</a>)</strong>Each phenomenon has a length and a time; compare them with
+      the QoI to choose the simulation level(s) — continuum, mesoscale, atomistic, electronic.</li>
+    <li><strong>Equations (<a href="choosing-equations.html">Step 3</a>)</strong>Balance laws + kinematics + constitutive laws +
+      boundary and initial conditions.</li>
+    <li><strong>Simplify, parameters, coupling (Steps <a href="simplifying.html">4</a>–<a href="coupling.html">6</a>)</strong>Dimensional analysis to drop
+      terms, boundary conditions and material data, and how to couple the physics.</li>
+    <li><strong>Method (<a href="../methods/index.html">Methods section</a>)</strong>Chosen after the physics, to suit the equations and
+      the geometry: finite elements, volumes or differences for continuum fields, spectral methods for periodic microstructures,
+      molecular dynamics or Monte Carlo for atoms, DFT for electrons.</li>
+    <li><strong>Verify, then validate (<a href="validation.html">Step 7</a>)</strong><em>Verification</em>: are we solving the equations right
+      (code, mesh, time step)? <em>Validation</em>: are we solving the right equations (compare with a measurement that was
+      not used to calibrate the model)?</li>
+  </ol>
+
+  <!-- ===================================================================== -->
+  <h2 id="ignore">3. Modelling is choosing what to ignore</h2>
+  <p>A complete model of the bracket would include every atom, every grain, the oxide layer, the air around it, the bolt's
+    thread friction, gravity, radiation, sound… It would never finish, and it would need hundreds of parameters nobody has
+    measured. A model is a deliberate caricature: it keeps the features that control the QoI and leaves out the rest. The
+    statistician George Box put it memorably: “all models are wrong, but some are useful” <a class="cite" href="#ref-1">[1]</a>. The skill is making the
+    <em>useful</em> kind of wrong.</p>
+  <figure>
+    <div class="card fig-card" style="max-width:640px;margin:0 auto"><svg id="fid-svg" viewBox="0 0 600 320" role="img" aria-label="Model error versus model complexity: missing-physics error falls, parameter uncertainty rises, total error has a minimum; cost rises steeply"></svg></div>
+    <figcaption>Why “more physics” is not automatically better. Adding phenomena reduces the error from missing physics but
+      adds parameters that must be measured or guessed, and the cost grows steeply. The useful model sits near the minimum of
+      the total error — for <em>your</em> QoI.</figcaption>
+  </figure>
+  <p>The total error of a prediction has three parts, and a good modeller balances them rather than minimising one
+    <a class="cite" href="#ref-2">[2]</a>:</p>
+  <ul>
+    <li><b>Model-form error</b> — physics that is missing or idealised (e.g. treating the bolt as a rigid clamp).</li>
+    <li><b>Parameter error</b> — uncertain inputs (fatigue constants of this alloy batch, the heat-transfer coefficient).</li>
+    <li><b>Numerical error</b> — mesh, time step, solver tolerance. This one you can drive down by refinement; the other two
+      you cannot.</li>
+  </ul>
+  <div class="callout warn"><p><b>A precise wrong answer.</b> Refining the mesh to 0.1 % accuracy is pointless when the fatigue
+    constants scatter by a factor of 3 between specimens. Spend effort where the biggest error is.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="inventory">4. A systematic phenomenon inventory</h2>
+  <p>“What to ignore” must not be a matter of taste. A repeatable procedure:</p>
+  <ol class="steps">
+    <li><strong>Brainstorm wide</strong>List every phenomenon that could plausibly affect the QoI — thermal, mechanical,
+      chemical, at every scale. Being complete here is cheap.</li>
+    <li><strong>Estimate each effect with a number</strong>A back-of-the-envelope estimate of how much it changes the QoI:
+      a ratio of time scales, a ratio of stresses, a percentage. Order of magnitude is enough.</li>
+    <li><strong>Compare with the accuracy you need</strong>Rule of thumb: an effect well below your accuracy target (say
+      &lt; 5 % when you need ±20 %) can be dropped; an effect comparable to the QoI must be kept.</li>
+    <li><strong>Decide: keep, drop or check later</strong>“Check later” is a legitimate verdict for effects you cannot estimate
+      reliably: run the first model with and without them.</li>
+    <li><strong>Write the assumptions down</strong>Every dropped phenomenon becomes a stated assumption (“radiation neglected:
+      bare metal, ε ≈ 0.05”). Validation later tests these.</li>
+  </ol>
+  <p>Here are the estimates for the bracket, with aluminium properties $E \approx 70$ GPa, $\nu\approx 0.33$,
+    $\alpha \approx 23\times10^{-6}$ K⁻¹, $k\approx 150$ W/(m·K), $\rho\approx 2700$ kg/m³, $c\approx 900$ J/(kg·K):</p>
+  <div class="grid num-grid">
+    <div class="card"><span class="band" style="background:var(--c-cont)"></span>
+      <h3>How fast does heat spread?</h3>
+      $$a = \frac{k}{\rho c} = \frac{150}{2700\times 900} \approx 6.2\times10^{-5}\ \text{m}^2/\text{s}$$
+      $$t_d = \frac{L^2}{a} = \frac{(0.05)^2}{6.2\times10^{-5}}\approx 40\ \text{s}$$
+      <p>Across half the strap: 40 s (160 s over the full 100 mm); through the 5 mm thickness:
+        $(0.005)^2/6.2\times10^{-5}\approx 0.4$ s. Compared with the
+        600 s warm-up, the strap lags the component by a modest amount and is uniform through its thickness.</p></div>
+    <div class="card"><span class="band" style="background:var(--c-model)"></span>
+      <h3>How big is the thermal stress?</h3>
+      $$\begin{aligned}\sigma &\approx E\,\alpha\,\Delta T = 70\times10^{9}\times 23\times10^{-6}\times 100\\ &\approx 160\ \text{MPa}\\ \sigma_{\max}&\approx K_t\,\sigma \approx 3.3\times 160 \approx 530\ \text{MPa}\end{aligned}$$
+      <p>Upper bound: strap fully constrained and entirely at 120 °C. $K_t\approx3$ is the classical open-hole value for an
+        infinite plate <a class="cite" href="#ref-4">[4]</a>; for this 30 mm strap ($d/W = 8/30$) the finite-width (Heywood)
+        value is $K_t\approx3.3$ on the gross section <a class="cite" href="#ref-5">[5]</a>, and bolt bearing and the short edge
+        distance raise it further. With the restraint factor $f\approx0.8$ that Step 5 estimates, the elastic peak is
+        ≈ 425 MPa; even at half restraint the hole would see ~265 MPa — close to the yield strength of common alloys (≈ 275 MPa for 6061-T6 <a class="cite" href="#ref-6">[6]</a>). Cyclic plasticity at the hole:
+        a fatigue concern.</p></div>
+    <div class="card"><span class="band" style="background:var(--c-fvm)"></span>
+      <h3>Does radiation matter?</h3>
+      $$h_{\text{rad}} \approx 4\varepsilon\sigma_{\text{SB}}T_m^3 \approx 9.2\,\varepsilon\ \text{W}/(\text{m}^2\text{K})$$
+      <p>with $\sigma_{\text{SB}} = 5.67\times10^{-8}$ W/(m²K⁴) and the mean temperature $T_m = 343$ K. Bare aluminium has $\varepsilon\approx 0.05$–$0.1$, so $h_{\text{rad}}\approx 0.5$–$0.9$ W/(m²K), versus
+        $h\approx 10$ for natural convection. Fin estimate (far end treated as insulated, so the rise there is
+        $1/\cosh mL$ of the rise at the hot end <a class="cite" href="#ref-3">[3]</a>): $mL = L\sqrt{2h/(kt)}$ is 0.52 with convection (≈ 12 % drop of the
+        temperature rise along the strap) but only 0.14 with radiation alone (≈ 1 %). Drop radiation — unless the part is
+        painted or anodised ($\varepsilon\approx 0.8$, $h_{\text{rad}}\approx 7$).</p></div>
+    <div class="card"><span class="band" style="background:var(--c-atom)"></span>
+      <h3>Inertia, gravity, self-heating?</h3>
+      <p><b>Inertia:</b> elastic waves travel at $\sqrt{E/\rho}\approx 5.1$ km/s and cross 0.1 m in 20 µs — $3\times10^{-8}$ of
+        the 600 s ramp. Quasi-static.</p>
+      <p><b>Gravity:</b> the strap weighs 40 g (0.4 N); as a 5 cm lever its bending stress is ≈ 0.16 MPa, 0.1 % of 160 MPa.</p>
+      <p><b>Thermoelastic heating:</b> $\Delta T = \alpha T\Delta\sigma/(\rho c) \approx 23\times10^{-6}\times343\times160\times10^6/2.43\times10^6 \approx 0.5$ K, vs 100 K <a class="cite" href="#ref-8">[8]</a>.</p></div>
+  </div>
+  <p>And one estimate that does <em>not</em> settle the matter: the bolt. A preload of about 10 kN with a friction coefficient
+    of 0.2 can transmit only ≈ 2 kN by friction, but holding the strap fully would need $160\ \text{MPa}\times 150\ \text{mm}^2 \approx 24$ kN.
+    So the joint will slip until the strap bears on the bolt — and how far it slips depends on the clearance in the hole,
+    compared with the free expansion ($\alpha\Delta T L = 23\times10^{-6}\times 100\times 0.1\ \text{m} = 0.23$ mm). The
+    bracket uses a fitted (reamed-hole) bolt with ≈ 0.02 mm clearance, about 9 % of the free expansion, so after a small slip
+    the strap bears on the bolt and most of the constraint develops (restraint factor $f\approx0.8$,
+    <a href="parameters-and-data.html">Step 5</a>). With a standard clearance hole (≈ 0.2 mm) the strap would slip almost the
+    whole expansion ($f\approx0.1$) and the joint would fret and loosen instead of the hole cracking. One boundary-condition
+    number decides the failure mode: a textbook <b>“check later”</b>. Start with the rigid-clamp upper bound, then model the
+    contact.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="builder">5. Live: keep or drop?</h2>
+  <div class="widget" id="inv">
+    <p class="widget-title">Phenomenon checklist for the bracket</p>
+    <p class="widget-sub">Tick the phenomena you want in your model. The panel below assembles the model — unknown fields,
+      equations, couplings — estimates the computing cost, and warns you when you drop something that matters (or add something
+      that does not). The verdict column is the recommendation from the estimates above.</p>
+    <div class="controls" style="margin-top:0;margin-bottom:10px">
+      <button class="btn primary" id="inv-rec">Recommended first model</button>
+      <button class="btn" id="inv-all">Model everything</button>
+      <button class="btn" id="inv-min">Bare minimum</button>
+      <button class="btn" id="inv-none">Clear all</button>
+    </div>
+    <div class="ph-wrap">
+    <table class="ph-table" id="inv-table">
+      <thead><tr><th></th><th>Phenomenon</th><th>Back-of-the-envelope estimate</th><th>Verdict</th></tr></thead>
+      <tbody>
+        <tr data-id="heat"><td><input type="checkbox"></td><td>Transient heat conduction</td>
+          <td>$t_d$ = 40 s (5 cm) to 160 s (10 cm) vs 600 s warm-up: the strap lags, gradients exist.</td><td><span class="v keep">keep</span></td></tr>
+        <tr data-id="conv"><td><input type="checkbox"></td><td>Convection to air</td>
+          <td>$h\approx 10$ W/(m²K): $mL\approx 0.52$ → ≈ 12 % less temperature rise at the far end. A cheap boundary condition.</td><td><span class="v keep">keep</span></td></tr>
+        <tr data-id="rad"><td><input type="checkbox"></td><td>Thermal radiation</td>
+          <td>$h_{\text{rad}}\approx 0.5$–$0.9$ W/(m²K) for bare Al → ≈ 1 % effect.</td><td><span class="v drop">drop</span></td></tr>
+        <tr data-id="exp"><td><input type="checkbox"></td><td>Thermal expansion → thermal stress</td>
+          <td>$E\alpha\Delta T\approx 160$ MPa if fully constrained. This is the load.</td><td><span class="v keep">keep</span></td></tr>
+        <tr data-id="hole"><td><input type="checkbox"></td><td>Hole geometry (stress concentration)</td>
+          <td>$K_t\approx 3.3$ (finite width) → ≈ 425 MPa elastic peak at $f\approx0.8$ (530 MPa if fully held). Cracks start here.</td><td><span class="v keep">keep</span></td></tr>
+        <tr data-id="plast"><td><input type="checkbox"></td><td>Cyclic plasticity at the hole</td>
+          <td>≈ 425 MPa &gt; yield ≈ 275 MPa: the hole edge yields on the first heating, and the gradual cyclic stress–strain curve leaves a small plastic strain range every cycle after that; strain range, not elastic stress, drives the damage.</td><td><span class="v keep">keep</span></td></tr>
+        <tr data-id="fatigue"><td><input type="checkbox"></td><td>Fatigue damage law (cycles to initiation)</td>
+          <td>This produces the QoI $N_i$. Required ≈ 22&nbsp;000 cycles; aluminium has no endurance limit.</td><td><span class="v keep">keep</span></td></tr>
+        <tr data-id="bolt"><td><input type="checkbox"></td><td>Bolt preload &amp; frictional contact</td>
+          <td>friction ≈ 2 kN vs 24 kN for full constraint → slip; fitted bolt, clearance 0.02 mm ≈ 9 % of the 0.23 mm free expansion → then bearing ($f\approx0.8$). Decisive, but uncertain.</td><td><span class="v check">check later</span></td></tr>
+        <tr data-id="tdep"><td><input type="checkbox"></td><td>Temperature-dependent properties</td>
+          <td>$E$ falls a few % from 20 to 120 °C; the yield strength of age-hardened alloys falls more (order 10 %).</td><td><span class="v check">check later</span></td></tr>
+        <tr data-id="micro"><td><input type="checkbox"></td><td>Individual grains (microstructure)</td>
+          <td>grain 50 µm vs hole radius 4 mm: ratio 0.0125. Grain-scale physics enters through the calibrated fatigue law.</td><td><span class="v check">check later</span></td></tr>
+        <tr data-id="crack"><td><input type="checkbox"></td><td>Crack growth after initiation</td>
+          <td>Adds the remaining life after $N_i$ (fracture mechanics). A second-stage model.</td><td><span class="v check">check later</span></td></tr>
+        <tr data-id="thermoel"><td><input type="checkbox"></td><td>Thermoelastic heating (stress → temperature)</td>
+          <td>$\Delta T\approx 0.5$ K vs 100 K (0.5 %). Dropping it makes the coupling one-way.</td><td><span class="v drop">drop</span></td></tr>
+        <tr data-id="inertia"><td><input type="checkbox"></td><td>Inertia (dynamics, waves)</td>
+          <td>20 µs wave transit vs 600 s ramp: ratio $3\times10^{-8}$.</td><td><span class="v drop">drop</span></td></tr>
+        <tr data-id="grav"><td><input type="checkbox"></td><td>Gravity (self-weight)</td>
+          <td>≈ 0.16 MPa, 0.1 % of the thermal stress.</td><td><span class="v drop">drop</span></td></tr>
+        <tr data-id="finite"><td><input type="checkbox"></td><td>Large deformation (finite strain)</td>
+          <td>strain ≈ $\alpha\Delta T$ = 0.23 % (≲ 1 % at the hole), rotations tiny.</td><td><span class="v drop">drop</span></td></tr>
+        <tr data-id="oxid"><td><input type="checkbox"></td><td>Oxidation / corrosion</td>
+          <td>Dry indoor air assumed; no reliable corrosion-fatigue data. State the assumption!</td><td><span class="v drop">drop</span></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <div class="ph-out">
+      <div class="ph-panel" id="inv-model"></div>
+      <div class="ph-panel">
+        <h4>Rough computing cost</h4>
+        <div class="cost-big" id="inv-cost">—</div>
+        <div class="meter"><div class="needle" id="inv-needle"></div></div>
+        <div class="meter-scale"><span>1 s</span><span>1 min</span><span>1 h</span><span>1 day</span><span>1 year</span><span>≥ 30&nbsp;000 yr</span></div>
+        <p class="meta" id="inv-cost-note" style="margin:.4em 0 .6em"></p>
+        <h4>Warnings</h4>
+        <ul class="warn-list" id="inv-warn"></ul>
+      </div>
+    </div>
+  </div>
+  <p class="meta">The cost model is deliberately crude (elements × unknowns per node × time steps × simulated cycles ×
+    nonlinear iterations × 10 µs), but the orders of magnitude are realistic: the cost of a model is dominated by the one
+    or two phenomena with the most extreme scales — tiny grains, or microsecond waves in a ten-minute process.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="mistakes">6. Classic modelling mistakes</h2>
+  <div class="grid grid-2 mistakes">
+    <div class="card"><span class="band" style="background:#c4532f"></span><h3>Modelling everything</h3>
+      <p><b>Symptom:</b> a model that takes a week per run, with parameters nobody can measure, and results nobody can
+        explain. <b>Remedy:</b> the inventory above — every phenomenon must earn its place with a number.</p></div>
+    <div class="card"><span class="band" style="background:#c4532f"></span><h3>The wrong quantity of interest</h3>
+      <p><b>Symptom:</b> a beautiful map of the maximum von Mises stress — in a fillet far from the hole, or a peak at a
+        sharp corner that grows with every mesh refinement. <b>Remedy:</b> define the QoI (where, which quantity, what accuracy)
+        before building anything.</p></div>
+    <div class="card"><span class="band" style="background:#c4532f"></span><h3>No estimate of magnitudes</h3>
+      <p><b>Symptom:</b> surprised by the result; no idea whether 425 MPa is plausible. <b>Remedy:</b> hand estimates
+        ($E\alpha\Delta T$, $K_t$, $L^2/a$) before the simulation. They also become your first verification check.</p></div>
+    <div class="card"><span class="band" style="background:#c4532f"></span><h3>Choosing the method first</h3>
+      <p><b>Symptom:</b> “we have a CFD licence, so it is a CFD problem”. The tool decides the physics instead of the other way
+        round. <b>Remedy:</b> decide phenomena, scales and equations first; the method follows (Methods section).</p></div>
+    <div class="card"><span class="band" style="background:#c4532f"></span><h3>No validation data</h3>
+      <p><b>Symptom:</b> the model is “verified” (converged) but has never been compared with a measurement. <b>Remedy:</b>
+        plan the experiment with the model: a thermocouple on the strap, a strain gauge near the hole, a few fatigue tests.
+        Calibration data and validation data must be different.</p></div>
+    <div class="card"><span class="band" style="background:#c4532f"></span><h3>Forgetting the dropped physics</h3>
+      <p><b>Symptom:</b> a model built for 120 °C is reused at 300 °C, where creep and radiation are no longer negligible.
+        <b>Remedy:</b> keep the assumption list with the model; re-check it whenever the operating conditions change.</p></div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">7. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>The machine is redesigned so the component reaches 120 °C in 10 s instead of 10 minutes. Which estimate changes, and what does it mean for the model?</summary>
+      <p>The heat-diffusion time across the strap (40–160 s) is now much <em>longer</em> than the load ramp (10 s). The
+        temperature field is strongly non-uniform during warm-up — a thermal shock — so the transient heat equation becomes
+        essential and the largest stresses may occur during the transient. Mechanically it is still quasi-static: 20 µs ≪ 10 s.</p></details>
+    <details><summary>Why is $E\alpha\Delta T$ an upper bound for the thermal stress in the strap?</summary>
+      <p>It assumes the strap is entirely at $\Delta T = 100$ K and cannot expand at all. In reality the ends move a little
+        (the frame and component deform, the bolt joint can slip) and the strap is cooler at the frame end, so the real
+        stress is lower. Bounds are useful: if even the upper bound were harmless, you could stop here.</p></details>
+    <details><summary>The bracket is anodised black. Which verdict changes?</summary>
+      <p>Radiation: $\varepsilon\approx 0.8$ gives $h_{\text{rad}}\approx 9.2\times0.8\approx 7$ W/(m²K), comparable with natural
+        convection. Keep it — or lump it into an effective heat-transfer coefficient $h_{\text{eff}}\approx 17$ W/(m²K).</p></details>
+    <details><summary>A colleague asks “will the bolt work loose?” Is our model still the right one?</summary>
+      <p>No: the QoI becomes the clamp force or the slip at the interface after many cycles. Then the bolt contact with
+        friction — which we postponed — is the central phenomenon, and the hole's fatigue is secondary.</p></details>
+    <details><summary>In the widget, why does ticking “Inertia” make the cost explode, when the physics effect is tiny?</summary>
+      <p>A dynamic simulation must resolve the fastest time scale (elastic waves crossing an element, ~$10^{-7}$ s) over the
+        whole process (600 s per warm-up): billions of steps. Including a fast phenomenon you do not need forces you to pay for
+        its time scale — the core idea of <a href="choosing-scale.html">choosing the scale</a>.</p></details>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="next">8. What comes next</h2>
+  <p>We now have a question, a QoI, and an inventory of phenomena with verdicts. Next we ask, for each phenomenon we keep,
+    <b>at which length and time scale it lives</b> — and therefore which simulation level (continuum, mesoscale, atomistic,
+    electronic) must carry it: <a href="choosing-scale.html">Step 2: Choosing the scale →</a></p>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Box, G. E. P. (1979). Robustness in the strategy of scientific model building. In R. L. Launer &amp; G. N. Wilkinson (eds.),
+      <i>Robustness in Statistics</i>, pp. 201–236. Academic Press.
+      <span class="why">Source of “all models are wrong, but some are useful” (p. 202).</span></li>
+    <li id="ref-2">Oberkampf, W. L. &amp; Roy, C. J. (2010). <i>Verification and Validation in Scientific Computing</i>. Cambridge University Press.
+      <span class="why">Model-form, parameter and numerical error; verification vs validation.</span></li>
+    <li id="ref-3">Bergman, T. L., Lavine, A. S., Incropera, F. P. &amp; DeWitt, D. P. (2011). <i>Fundamentals of Heat and Mass Transfer</i>, 7th ed. Wiley.
+      <span class="why">Thermal diffusivity, linearised radiation coefficient, fin parameter $mL$ and the $1/\cosh mL$ fin solution.</span></li>
+    <li id="ref-4">Kirsch, G. (1898). Die Theorie der Elastizität und die Bedürfnisse der Festigkeitslehre. <i>Zeitschrift des Vereines deutscher Ingenieure</i> 42, 797–807.
+      <span class="why">Original solution for a circular hole in a plate under uniaxial stress: peak stress 3× the remote stress (read via [5]).</span></li>
+    <li id="ref-5">Pilkey, W. D. &amp; Pilkey, D. F. (2008). <i>Peterson's Stress Concentration Factors</i>, 3rd ed. Wiley.
+      <a href="https://doi.org/10.1002/9780470211106">doi:10.1002/9780470211106</a>
+      <span class="why">$K_t$ for holes in finite-width strips, including pin-loaded holes (higher than the open-hole value).</span></li>
+    <li id="ref-6">ASM International (1990). <i>ASM Handbook, Vol. 2: Properties and Selection: Nonferrous Alloys and Special-Purpose Materials</i>. ASM International.
+      <span class="why">Handbook properties of 6061-T6 ($E$, $\alpha$, $k$, yield ≈ 275 MPa).</span></li>
+    <li id="ref-7">Dowling, N. E. (2013). <i>Mechanical Behavior of Materials: Engineering Methods for Deformation, Fracture, and Fatigue</i>, 4th ed. Pearson.
+      <span class="why">Stress-life and strain-life fatigue, Basquin exponents, Neuber's rule for notch plasticity.</span></li>
+    <li id="ref-8">Boley, B. A. &amp; Weiner, J. H. (1960). <i>Theory of Thermal Stresses</i>. Wiley (Dover reprint 1997).
+      <span class="why">Thermoelasticity: thermal stress in constrained bodies and the thermoelastic heating term.</span></li>
+    <li id="ref-9">Suresh, S. (1998). <i>Fatigue of Materials</i>, 2nd ed. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9780511806575">doi:10.1017/CBO9780511806575</a>
+      <span class="why">Further reading: fatigue crack initiation and growth mechanisms, short cracks.</span></li>
+  </ol>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* ===================== Workflow diagram (static SVG built in JS) ===================== */
+(function () {
+  const svg = document.getElementById("flow-svg");
+  if (!svg) return;
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); (parent || svg).appendChild(e); return e; };
+  const txt = (x, y, s, attrs, parent) => { const t = el("text", Object.assign({ x, y, "font-family": "Segoe UI, system-ui, sans-serif" }, attrs), parent); t.textContent = s; return t; };
+  const defs = el("defs", {});
+  [["fl-a", "#1d2330"], ["fl-m", "#b8456b"], ["fl-b", "#2f5bd3"]].forEach(([id, c]) => {
+    const m = el("marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto" }, defs);
+    el("path", { d: "M0,0 L10,5 L0,10 z", fill: c }, m);
+  });
+  const MODEL = "#b8456b", METH = "#4652c9", VAL = "#2e9a4f";
+  const W = 150, H = 52, Y1 = 46, Y2 = 236;
+  const xs = [95, 270, 445, 620, 795];
+  const nodes = [
+    { x: xs[0], y: Y1, t: "Question", s: "what decision?", c: MODEL, tag: "step 1" },
+    { x: xs[1], y: Y1, t: "Quantities of interest", s: "numbers + accuracy", c: MODEL, tag: "step 1" },
+    { x: xs[2], y: Y1, t: "Phenomena", s: "inventory + magnitudes", c: MODEL, tag: "step 1" },
+    { x: xs[3], y: Y1, t: "Scales", s: "which level(s)?", c: MODEL, tag: "step 2", href: "choosing-scale.html" },
+    { x: xs[4], y: Y1, t: "Equations", s: "balance + constitutive", c: MODEL, tag: "step 3", href: "choosing-equations.html" },
+    { x: xs[4], y: Y2, t: "Simplifications", s: "dimensionless groups", c: MODEL, tag: "step 4", href: "simplifying.html" },
+    { x: xs[3], y: Y2, t: "Method", s: "suits the equations", c: METH, tag: "Methods section", href: "../methods/index.html" },
+    { x: xs[2], y: Y2, t: "Verify", s: "equations solved right?", c: METH, tag: "convergence tests", href: "../methods/verification.html" },
+    { x: xs[1], y: Y2, t: "Validate", s: "right equations?", c: VAL, tag: "step 7", href: "validation.html" },
+    { x: xs[0], y: Y2, t: "Answer", s: "with uncertainty", c: "#1d2330", tag: "decision" },
+  ];
+  nodes.forEach(n => {
+    const g = n.href ? el("a", { href: n.href }) : el("g", {});
+    el("rect", { x: n.x - W / 2, y: n.y, width: W, height: H, rx: 9, fill: "#fff", stroke: n.c, "stroke-width": 2 }, g);
+    txt(n.x, n.y + 21, n.t, { "text-anchor": "middle", "font-size": 13.5, "font-weight": 700, fill: n.c }, g);
+    txt(n.x, n.y + 39, n.s, { "text-anchor": "middle", "font-size": 11, fill: "#4b5468" }, g);
+    txt(n.x, n.y - 6, n.tag, { "text-anchor": "middle", "font-size": 10, fill: "#8a92a3", "letter-spacing": ".04em" }, g);
+  });
+  // forward arrows
+  for (let i = 0; i < 4; i++) el("line", { x1: xs[i] + W / 2 + 2, y1: Y1 + H / 2, x2: xs[i + 1] - W / 2 - 3, y2: Y1 + H / 2, stroke: "#1d2330", "stroke-width": 1.6, "marker-end": "url(#fl-a)" });
+  el("line", { x1: xs[4], y1: Y1 + H + 2, x2: xs[4], y2: Y2 - 18, stroke: "#1d2330", "stroke-width": 1.6, "marker-end": "url(#fl-a)" });
+  txt(xs[4] - 8, 140, "+ BCs, parameters, data (5)", { "text-anchor": "end", "font-size": 11, fill: "#4b5468" });
+  txt(xs[4] - 8, 155, "+ coupling decisions (6)", { "text-anchor": "end", "font-size": 11, fill: "#4b5468" });
+  for (let i = 4; i > 0; i--) el("line", { x1: xs[i] - W / 2 - 2, y1: Y2 + H / 2, x2: xs[i - 1] + W / 2 + 3, y2: Y2 + H / 2, stroke: "#1d2330", "stroke-width": 1.6, "marker-end": "url(#fl-a)" });
+  // feedback loops
+  el("path", { d: `M ${xs[2]} ${Y2 + H + 2} C ${xs[2]} ${Y2 + H + 44}, ${xs[3]} ${Y2 + H + 44}, ${xs[3]} ${Y2 + H + 4}`, fill: "none", stroke: METH, "stroke-width": 1.8, "stroke-dasharray": "6 4", "marker-end": "url(#fl-b)" });
+  txt((xs[2] + xs[3]) / 2, Y2 + H + 50, "fails: bug, mesh, time step → fix numerics", { "text-anchor": "middle", "font-size": 11, fill: METH });
+  el("path", { d: `M ${xs[1]} ${Y2 - 16} C ${xs[1]} ${Y1 + H + 70}, ${xs[2]} ${Y1 + H + 70}, ${xs[2]} ${Y1 + H + 4}`, fill: "none", stroke: MODEL, "stroke-width": 1.8, "stroke-dasharray": "6 4", "marker-end": "url(#fl-m)" });
+  const dis = el("a", { href: "validation.html#mismatch" });
+  txt(xs[2] + 14, Y1 + H + 56, "disagrees with experiment →", { "font-size": 11, fill: MODEL, "text-decoration": "underline" }, dis);
+  txt(xs[2] + 14, Y1 + H + 70, "missing physics? wrong law? bad data?", { "font-size": 11, fill: MODEL }, dis);
+  el("path", { d: `M ${xs[0]} ${Y2 - 16} L ${xs[0]} ${Y1 + H + 4}`, fill: "none", stroke: "#1d2330", "stroke-width": 1.8, "stroke-dasharray": "6 4", "marker-end": "url(#fl-a)" });
+  txt(xs[0] + 8, 140, "answer does not", { "font-size": 11, fill: "#1d2330" });
+  txt(xs[0] + 8, 154, "help the decision →", { "font-size": 11, fill: "#1d2330" });
+  txt(xs[0] + 8, 168, "rethink the QoI", { "font-size": 11, fill: "#1d2330" });
+})();
+
+/* ===================== Fidelity vs cost figure ===================== */
+(function () {
+  const svg = document.getElementById("fid-svg");
+  if (!svg) return;
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); (parent || svg).appendChild(e); return e; };
+  const txt = (x, y, s, attrs) => { const t = el("text", Object.assign({ x, y, "font-family": "Segoe UI, system-ui, sans-serif" }, attrs)); t.textContent = s; return t; };
+  const L = 60, R = 570, T = 20, B = 270;
+  const X = u => L + u * (R - L), Y = v => B - v * (B - T);
+  const model = u => 0.78 * Math.exp(-3.4 * u) + 0.04;
+  const param = u => 0.04 + 0.62 * Math.pow(u, 2.3);
+  const total = u => model(u) + param(u);
+  const cost = u => 0.10 + 0.012 * Math.exp(5 * u);
+  const path = f => { let d = ""; for (let i = 0; i <= 200; i++) { const u = i / 200, v = f(u); if (v > 1.0) break; d += (i ? "L" : "M") + X(u).toFixed(1) + " " + Y(v).toFixed(1) + " "; } return d; };
+  el("line", { x1: L, y1: B, x2: R, y2: B, stroke: "#8a92a3" });
+  el("line", { x1: L, y1: B, x2: L, y2: T - 4, stroke: "#8a92a3" });
+  txt((L + R) / 2, B + 38, "model complexity: phenomena kept, parameters to supply →", { "text-anchor": "middle", "font-size": 12.5, fill: "#1d2330", "font-weight": 600 });
+  txt(18, (T + B) / 2, "error in the QoI", { "text-anchor": "middle", "font-size": 12.5, fill: "#1d2330", "font-weight": 600, transform: `rotate(-90 18 ${(T + B) / 2})` });
+  // sweet spot band
+  let um = 0, best = 9; for (let i = 0; i <= 400; i++) { const u = i / 400; if (total(u) < best) { best = total(u); um = u; } }
+  el("rect", { x: X(um - 0.09), y: T, width: X(um + 0.09) - X(um - 0.09), height: B - T, fill: "#2e9a4f", opacity: 0.08 });
+  el("path", { d: path(cost), fill: "none", stroke: "#8a92a3", "stroke-width": 2, "stroke-dasharray": "3 4" });
+  el("path", { d: path(model), fill: "none", stroke: "#2f6db5", "stroke-width": 2.2 });
+  el("path", { d: path(param), fill: "none", stroke: "#d9822b", "stroke-width": 2.2 });
+  el("path", { d: path(total), fill: "none", stroke: "#b8456b", "stroke-width": 3 });
+  el("circle", { cx: X(um), cy: Y(best), r: 5, fill: "#2e9a4f" });
+  txt(X(um), Y(best) - 12, "useful model", { "text-anchor": "middle", "font-size": 12, "font-weight": 700, fill: "#2e9a4f" });
+  txt(X(0.25), Y(0.28), "missing-physics error", { "text-anchor": "end", "font-size": 12, fill: "#2f6db5", "font-weight": 600 });
+  txt(X(0.75) + 6, Y(param(0.75)) + 18, "parameter uncertainty", { "font-size": 12, fill: "#d9822b", "font-weight": 600 });
+  txt(X(0.10), Y(total(0.10)) - 10, "total error", { "font-size": 12.5, fill: "#b8456b", "font-weight": 700 });
+  txt(X(0.86) - 8, Y(0.95), "cost (grows steeply)", { "text-anchor": "end", "font-size": 12, fill: "#6b7280" });
+  txt(X(0), B + 16, "too simple", { "font-size": 11, fill: "#8a92a3" });
+  txt(X(1), B + 16, "too complex", { "text-anchor": "end", "font-size": 11, fill: "#8a92a3" });
+})();
+
+/* ===================== Phenomenon inventory widget ===================== */
+(function () {
+  const table = document.getElementById("inv-table");
+  if (!table) return;
+  const rows = Array.from(table.querySelectorAll("tbody tr"));
+  const boxes = {};
+  rows.forEach(r => { boxes[r.dataset.id] = r.querySelector("input"); });
+  const IDS = Object.keys(boxes);
+  const REC = { heat: "keep", conv: "keep", rad: "drop", exp: "keep", hole: "keep", plast: "keep", fatigue: "keep", bolt: "check",
+    tdep: "check", micro: "check", crack: "check", thermoel: "drop", inertia: "drop", grav: "drop", finite: "drop", oxid: "drop" };
+  const modelEl = document.getElementById("inv-model"), costEl = document.getElementById("inv-cost"),
+    needle = document.getElementById("inv-needle"), noteEl = document.getElementById("inv-cost-note"), warnEl = document.getElementById("inv-warn");
+
+  function fmtTime(s) {
+    if (s < 1) return "under a second";
+    if (s < 60) return Math.round(s) + " s";
+    if (s < 3600) return Math.round(s / 60) + " min";
+    if (s < 86400) return (s / 3600).toFixed(s < 36000 ? 1 : 0) + " h";
+    if (s < 3.156e7) return Math.round(s / 86400) + " days";
+    const y = s / 3.156e7;
+    if (y < 1e3) return Math.round(y) + " years";
+    if (y < 1e6) return Math.round(y / 1e3) + " thousand years";
+    if (y < 1e9) return Math.round(y / 1e6) + " million years";
+    return (y / 1e9).toFixed(0) + " billion years";
+  }
+
+  function update() {
+    const s = {}; IDS.forEach(id => { s[id] = boxes[id].checked; });
+    rows.forEach(r => r.classList.toggle("off", !boxes[r.dataset.id].checked));
+    const mech = s.exp || s.bolt || s.grav;
+    const anything = mech || s.heat;
+
+    // ---- model description ----
+    let fields = [], pdes = [], local = [], coupling = [], nonlin = [];
+    if (s.heat) { fields.push("temperature $T(\\mathbf x,t)$ — 1 scalar field"); pdes.push(`heat equation, ${s.heat ? "transient (parabolic)" : ""}: 1 PDE`); }
+    else if (s.exp) fields.push("temperature <b>prescribed</b> (e.g. uniform $\\Delta T = 100$ K) — an input, not an unknown");
+    if (mech) {
+      fields.push("displacement $\\mathbf u(\\mathbf x,t)$ — 3 components");
+      pdes.push(s.inertia ? "momentum balance with inertia (hyperbolic): 3 PDEs" : "quasi-static momentum balance (elliptic): 3 PDEs");
+    }
+    if (s.crack && mech) { fields.push("crack / damage field $d(\\mathbf x,t)$ — 1 scalar field"); pdes.push("phase-field or fracture-mechanics crack law: 1 PDE"); }
+    if (s.oxid) { fields.push("oxygen concentration $c(\\mathbf x,t)$"); pdes.push("oxygen diffusion: 1 PDE (+ an uncalibrated corrosion-fatigue law)"); }
+    if (s.plast && mech) local.push(s.micro ? "crystal plasticity: slip on 12 systems per grain" : "plastic strain $\\boldsymbol\\varepsilon_p$, hardening variables (flow rule ODEs)");
+    if (s.fatigue && mech) local.push("fatigue law $N_i = f(\\Delta\\varepsilon, \\sigma_{\\text{mean}})$ — post-processing of the stabilised cycle");
+    if (s.micro && mech) local.push("grain orientations (input from microscopy or a synthetic microstructure)");
+    if (s.heat && s.exp && mech) coupling.push(s.thermoel ? "<b>two-way</b> $T \\rightleftarrows \\mathbf u$ (thermoelastic heating)" : "<b>one-way</b> $T \\to \\mathbf u$: solve heat first, then mechanics");
+    if (s.tdep) { coupling.push("properties $E(T)$, $\\sigma_y(T)$, $k(T)$"); nonlin.push("T-dependent properties"); }
+    if (s.crack && mech) coupling.push("two-way $\\mathbf u \\rightleftarrows d$ (crack softens the part)");
+    if (s.plast && mech) nonlin.push("plasticity (path-dependent)");
+    if (s.bolt) nonlin.push("contact with friction");
+    if (s.rad && s.heat) nonlin.push("radiation ($T^4$ boundary condition)");
+    if (s.finite && mech) nonlin.push("finite strain (geometric)");
+    if (s.crack && mech) nonlin.push("crack / damage evolution");
+    const nPde = (s.heat ? 1 : 0) + (mech ? 3 : 0) + (s.crack && mech ? 1 : 0) + (s.oxid ? 1 : 0);
+    const dofs = nPde;
+    let answers;
+    if (s.fatigue && mech && s.exp) answers = s.crack ? "cycles to initiation <b>and</b> remaining crack-growth life" : "cycles to crack initiation at the hole — <b>the QoI</b>";
+    else if (mech) answers = "stresses and deformations only (no life)";
+    else if (s.heat) answers = "temperatures only";
+    else answers = "nothing yet — tick some phenomena";
+
+    let html = "<h4>Your model</h4>";
+    if (!anything) html += "<p>No field equations selected.</p>";
+    else {
+      const kind = [];
+      kind.push(s.hole ? "3D, hole resolved" : "3D, plain strap (no hole)");
+      if (mech) kind.push(s.inertia ? "dynamic" : "quasi-static");
+      if (mech) kind.push(s.finite ? "finite strain" : "small strain");
+      if (mech) kind.push(s.plast ? (s.micro ? "crystal-plastic" : "elasto-plastic") : "linear elastic");
+      html += `<p style="margin:.2em 0 .5em">${kind.join(" · ")}</p>`;
+      html += "<b>Unknown fields</b><ul>" + fields.map(f => `<li>${f}</li>`).join("") + "</ul>";
+      html += `<b>Equations</b> — ${nPde} scalar PDE${nPde === 1 ? "" : "s"} (${dofs} unknown${dofs === 1 ? "" : "s"} per mesh node)<ul>` + pdes.map(f => `<li>${f}</li>`).join("") +
+        (local.length ? local.map(f => `<li>local: ${f}</li>`).join("") : "") + "</ul>";
+      html += "<b>Coupling</b><ul>" + (coupling.length ? coupling.map(f => `<li>${f}</li>`).join("") : "<li>none (single physics)</li>") + "</ul>";
+      html += "<b>Nonlinearities</b><ul>" + (nonlin.length ? nonlin.map(f => `<li>${f}</li>`).join("") : "<li>none — one linear solve per step</li>") + "</ul>";
+    }
+    html += `<p style="margin:.4em 0 0"><b>Answers:</b> ${answers}</p>`;
+    modelEl.innerHTML = html;
+    if (window.SiteMath) SiteMath.render(modelEl);
+
+    // ---- cost ----
+    let cost = 0, note = "";
+    if (anything) {
+      let elems = s.hole ? 3e4 : 3e3;
+      if (s.micro && mech) elems += 8e6;
+      if (s.crack && mech) elems += 1e6;
+      const nd = Math.max(1, nPde);
+      let steps = s.heat ? 100 : 2;
+      if (s.inertia && mech) steps = 6e9 * 0.01;              // explicit steps of ~1e-7 s over 600 s; each step ~100x cheaper
+      let cycles = (s.plast && mech ? 5 : 1) * (s.crack && mech ? 50 : 1);
+      let iters = 1;
+      if (s.plast && mech) iters *= 4;
+      if (s.bolt) iters *= 4;
+      if (s.rad && s.heat) iters *= 1.5;
+      if (s.tdep) iters *= 1.5;
+      if (s.thermoel && s.heat && mech) iters *= 2;
+      if (s.finite && mech) iters *= 2;
+      if (s.micro && mech) iters *= 3;
+      cost = elems * nd * steps * cycles * iters * 1e-5;
+      note = `${elems.toExponential(1).replace("e+", "×10^")} elements · ${nd} unknown${nd > 1 ? "s" : ""}/node · ${steps >= 1e6 ? "6×10⁹ explicit" : steps} steps/cycle · ${cycles} cycle${cycles > 1 ? "s" : ""} · ×${iters.toFixed(iters % 1 ? 1 : 0)} iterations`;
+      note = note.replace(/×10\^(\d+)/g, (m, p) => "×10" + p.split("").map(c => "⁰¹²³⁴⁵⁶⁷⁸⁹"[+c]).join(""));
+    }
+    costEl.textContent = anything ? "≈ " + fmtTime(cost) : "—";
+    const lg = anything ? Math.log10(Math.max(cost, 1)) : 0;
+    // scale: 1 s (0) … 1e12 s (~30&nbsp;000 years); ticks at 1 min, 1 h, 1 day, 1 yr are not equally spaced, so map piecewise
+    const ticks = [0, Math.log10(60), Math.log10(3600), Math.log10(86400), Math.log10(3.156e7), 12];
+    let pos = 1;
+    for (let i = 0; i < ticks.length - 1; i++) if (lg <= ticks[i + 1]) { pos = (i + (lg - ticks[i]) / (ticks[i + 1] - ticks[i])) / (ticks.length - 1); break; }
+    needle.style.left = (100 * Math.min(1, Math.max(0, pos))) + "%";
+    noteEl.textContent = note;
+
+    // ---- warnings ----
+    const W = [];
+    if (!s.exp && (s.heat || mech)) W.push(["bad", "Thermal expansion dropped: the thermal cycle no longer creates stress — the load that drives the fatigue is gone." + (s.bolt ? " A constant bolt preload alone causes no fatigue." : "")]);
+    if (mech && !s.hole) W.push(["bad", "Hole not resolved: the peak stress is underestimated by $K_t\\approx 3.3$ (≈ 130 instead of ≈ 425 MPa elastic at $f\\approx0.8$). With $N\\propto\\sigma^{-m}$ that is orders of magnitude in life."]);
+    if (!s.fatigue) W.push(["bad", "No fatigue law: the model can give stresses but not “after how many cycles” — the QoI is not computed."]);
+    if (mech && s.exp && s.hole && !s.plast) W.push(["waste", "Elastic peak ≈ 425 MPa exceeds yield ≈ 275 MPa: a purely elastic model gets the local strain range wrong. At least correct it (Neuber's rule)."]);
+    if (s.exp && !s.heat) W.push(["info", "No heat equation: $\\Delta T$ must be prescribed. Uniform $\\Delta T = 100$ K is a conservative bound, but the warm-up gradients are lost."]);
+    if (s.heat && !s.conv) W.push(["info", "No convection: the far end runs ≈ 12 % too hot — conservative and acceptable for a first pass."]);
+    if (s.inertia && mech) W.push(["waste", "Dynamics for a 600 s load ramp: explicit steps of $\\Delta t\\approx h/c\\approx 10^{-7}$ s mean ~$6\\times10^9$ steps per warm-up, for an effect of order $10^{-8}$."]);
+    if (s.thermoel && s.heat && mech) W.push(["waste", "Two-way coupling for a 0.5 K effect (0.5 %): doubles the iterations, changes nothing."]);
+    if (s.rad && s.heat) W.push(["waste", "Radiation: ≈ 1 % for bare aluminium, and it makes the boundary condition nonlinear ($T^4$)."]);
+    if (s.grav && mech) W.push(["waste", "Gravity: 0.1 % of the thermal stress — harmless, but clutter."]);
+    if (s.finite && mech) W.push(["waste", "Finite strain at strains below 1 %: changes the answer by ≪ 1 % but needs Newton iterations."]);
+    if (s.micro && mech) W.push(["waste", "Resolving 50 µm grains in a 100 mm part needs millions of elements. Use a small sub-model at the hole instead (see Step 2)."]);
+    if (s.oxid) W.push(["waste", "Corrosion: no calibrated data here — the extra equation adds unknown parameters, not accuracy. State the dry-air assumption instead."]);
+    if (!s.bolt && mech) W.push(["info", "Bolt idealised as a rigid clamp (upper bound). The estimate says slip and bearing are plausible → add contact in the second pass."]);
+    if (s.bolt) W.push(["info", "Contact with friction: nonlinear and fiddly, but it decides how much of the 24 kN constraint force actually develops."]);
+    if (s.tdep) W.push(["info", "Temperature-dependent properties: modest extra cost; mainly matters through the lower yield strength at 120 °C."]);
+    if (s.crack && mech) W.push(["info", "Crack growth adds a second stage: total life = initiation + growth. Needs a crack-growth law (Paris) and fine meshes."]);
+    if (!W.some(w => w[0] === "bad")) W.unshift(["good", anything ? "Nothing important is missing for this QoI." : "Start by ticking phenomena."]);
+    warnEl.innerHTML = W.map(w => `<li class="${w[0]}">${w[1]}</li>`).join("");
+    if (window.SiteMath) SiteMath.render(warnEl);
+  }
+
+  function preset(kind) {
+    IDS.forEach(id => {
+      let on = false;
+      if (kind === "rec") on = REC[id] === "keep";
+      else if (kind === "all") on = true;
+      else if (kind === "min") on = id === "exp" || id === "hole" || id === "fatigue";
+      boxes[id].checked = on;
+    });
+    update();
+  }
+  IDS.forEach(id => boxes[id].addEventListener("change", update));
+  document.getElementById("inv-rec").addEventListener("click", () => preset("rec"));
+  document.getElementById("inv-all").addEventListener("click", () => preset("all"));
+  document.getElementById("inv-min").addEventListener("click", () => preset("min"));
+  document.getElementById("inv-none").addEventListener("click", () => preset("none"));
+  preset("rec");
+})();
+</script>
+</body>
+</html>

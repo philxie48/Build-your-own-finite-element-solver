@@ -173,7 +173,7 @@ Geometric stiffness: [K_G] = Σₑ ∫_Ωₑ [G]ᵀ[S][G] dΩ
    e) Update: {u}ⁱ⁺¹ = {u}ⁱ + {Δu}ⁱ
 ```
 
-**Convergence**: Quadratic near solution
+**Convergence**: Quadratic near the solution, provided the tangent is exact/consistent (∂F_int/∂u of the *discrete* algorithm, e.g. the consistent algorithmic tangent in plasticity), non-singular at the solution and Lipschitz continuous nearby. Far from the solution there is no guarantee (see line search, trust region, arc-length below)
 
 ### 3. Modified Newton-Raphson Method
 
@@ -240,13 +240,13 @@ g = {Δu}ᵀ{Δu} + Δλ²{f}ᵀ{f} - Δs² = 0
 **Constrained System:**
 ```
 [K_T   -{f}] [{Δu}] = [{R}            ]
-[{e}ᵀ   0  ] [Δλ ]   [Δu_prescribed - u_current]
+[{e}ᵀ   0  ] [Δλ ]   [u_target - u_current]
 ```
 
 **Term Definitions:**
 - `{e}ᵀ` = Unit vector selecting controlled degree of freedom
-- `Δu_prescribed` = Prescribed displacement increment
-- `u_current` = Current displacement at controlled DOF
+- `u_target = u_start + Δu_prescribed` = Target value of the controlled DOF at the end of the step (`Δu_prescribed` = prescribed increment, `u_start` = value at the start of the step)
+- `u_current` = Current displacement at controlled DOF (so the right-hand side is non-zero only in the first iteration of a step)
 - `Δλ` = Unknown load factor increment
 
 **Purpose**: Control specific displacement when load control fails
@@ -315,10 +315,10 @@ or:       φ(α) = ||{R}({u}^i + α{Δu}^i)||²   (merit function, general case)
 
 **Where:**
 - `φ(α)` = Merit function to be minimized along search direction
-- Ensures global convergence even with poor initial guess
+- Improves robustness far from the solution: with a sufficient-decrease condition and a non-singular Jacobian the merit function decreases every iteration; it can still stall at a local minimum of ||R||² that is not a root, so it does not guarantee convergence from any starting guess
 
 **Variants:**
-- **Backtracking**: Start α=1, reduce until sufficient decrease
+- **Backtracking**: Start α=1, reduce (e.g. halve) until sufficient decrease — the Armijo condition φ(α) ≤ φ(0) + c₁ α φ'(0), with c₁ ≈ 10⁻⁴; for φ = ½||R||² along the Newton direction φ'(0) = −||R||²
 - **Wolfe conditions**: Armijo + curvature conditions
 - **Golden section**: Systematic optimization
 
@@ -338,11 +338,12 @@ Minimize: ||{R} - [K_T]{Δu}||² subject to ||{Δu}|| ≤ Δ^i
 ```
 If ρ^i > η₁: Δ^(i+1) = min(γ₁Δ^i, Δ_max)  (expand)
 If ρ^i < η₂: Δ^(i+1) = γ₂Δ^i              (contract)
+If ρ^i < η₀: reject the step (keep u^i) and re-solve with the smaller radius
 ```
 
 **Where:**
 - `ρ^i` = Ratio of actual to predicted reduction
-- `η₁, η₂` = Threshold parameters
+- `η₀ ≤ η₂ < η₁` = Threshold parameters (typical η₀ ≈ 10⁻⁴, η₂ ≈ 0.25, η₁ ≈ 0.75)
 - `γ₁, γ₂` = Expansion/contraction factors
 
 ### 11. Continuation/Homotopy Methods
@@ -372,7 +373,7 @@ d{u}/dλ = -[∂H/∂{u}]^(-1)[∂H/∂λ]
 
 **Secant Approximation:**
 ```
-[K_secant]^i ≈ ({R}^i - {R}^(i-1)) / ({u}^i - {u}^(i-1))
+[K_secant]^i ≈ -({R}^i - {R}^(i-1)) / ({u}^i - {u}^(i-1))     (1-D; minus sign because K_T = -∂R/∂u)
 ```
 
 **Term Definitions:**
@@ -382,12 +383,14 @@ d{u}/dλ = -[∂H/∂{u}]^(-1)[∂H/∂λ]
 
 **Broyden's Update:**
 ```
-[B]^(i+1) = [B]^i + ({y}^i - [B]^i{s}^i){w}^i^T / ({w}^i^T{s}^i)
+[B]^(i+1) = [B]^i + ({y}^i - [B]^i{s}^i){w}^i^T / ({w}^i^T{s}^i)     (secant condition [B]^(i+1){s}^i = {y}^i)
 ```
 
 **Where:**
-- `{s}^i = {u}^i - {u}^(i-1)` = Displacement difference
-- `{y}^i = {R}^i - {R}^(i-1)` = Residual difference
+- `[B]` ≈ ∂{R}/∂{u} = -[K_T] (Newton-like step: [B]^i{Δu}^i = -{R}^i)
+- `{s}^i = {u}^(i+1) - {u}^i` = Displacement difference
+- `{y}^i = {R}^(i+1) - {R}^i` = Residual difference
+- Convergence: superlinear near the solution (no quadratic rate, but no Jacobian assembly)
 - `{w}^i` = Weight vector (w = s gives "good" Broyden); this is a rank-one update. BFGS and DFP are symmetric rank-two updates
 
 ### 13. Anderson Acceleration
@@ -415,14 +418,16 @@ Minimize: ||Σ_(j=0)^m α_j {F}^(i-j)||² subject to Σ_(j=0)^m α_j = 1
 
 **Full Approximation Scheme (FAS):**
 ```
-Coarse grid: {R}_H({u}_H) = I_h^H {R}_h({u}_h) + τ_h^H
+Coarse grid: {R}_H({u}_H) = {R}_H(Î_h^H {u}_h) - I_h^H {R}_h({u}_h)
+Correction:  {u}_h ← {u}_h + I_H^h ({u}_H - Î_h^H {u}_h)
 ```
 
 **Term Definitions:**
 - `{u}_H` = Coarse grid solution
 - `{u}_h` = Fine grid solution
-- `I_h^H` = Restriction operator (fine to coarse)
-- `τ_h^H` = Nonlinear defect correction
+- `I_h^H` = Restriction operator for residuals (fine to coarse), `I_H^h` = interpolation (coarse to fine)
+- `Î_h^H` = Restriction of the solution itself (e.g. injection)
+- `{R}_H(Î_h^H {u}_h) - I_h^H {R}_h({u}_h)` = coarse right-hand side containing the fine-to-coarse defect correction τ_h^H; when the fine residual is zero the coarse solution is just Î_h^H {u}_h, so the fine solution is a fixed point
 
 **V-Cycle Algorithm:**
 1. Pre-smooth on fine grid
@@ -435,7 +440,7 @@ Coarse grid: {R}_H({u}_H) = I_h^H {R}_h({u}_h) + τ_h^H
 
 **Artificial Time Evolution:**
 ```
-[M] d{u}/dt + {R}({u}) = 0
+[M] d{u}/dt = {R}({u})          (R = F_ext - F_int; for conservative problems this is a gradient flow downhill in Π)
 ```
 
 **Term Definitions:**
@@ -457,7 +462,8 @@ Coarse grid: {R}_H({u}_H) = I_h^H {R}_h({u}_h) + τ_h^H
 **Combined Step:**
 ```
 If ||{Δu}_Newton|| ≤ Δ: {Δu} = {Δu}_Newton
-Else: {Δu} = τ{Δu}_Cauchy + (1-τ){Δu}_Newton
+Else if ||{Δu}_Cauchy|| ≥ Δ: {Δu} = (Δ/||{Δu}_Cauchy||){Δu}_Cauchy
+Else: {Δu} = τ{Δu}_Cauchy + (1-τ){Δu}_Newton, with τ chosen so that ||{Δu}|| = Δ
 ```
 
 **Term Definitions:**
@@ -549,7 +555,8 @@ Choose method based on:
 
 **Reference Update:**
 ```
-Configuration updated every iteration: Ω^(i+1) = Ω^i + displacement_increment
+Reference configuration updated after each converged load step: Ω^(n+1) = Ω^n + Δu^(n)
+(within the Newton iterations of a step, integrals are evaluated on the current iterate's geometry)
 ```
 
 **Characteristics:**
@@ -778,7 +785,7 @@ J_MM: ∂R_M/∂u (mechanical-mechanical)
 |--------|-----------|------------|
 | **Implementation** | Simpler | More complex |
 | **Memory** | Lower | Higher |
-| **Convergence** | May need sub-iterations | Robust |
+| **Convergence** | May need sub-iterations (or diverge) for strong coupling | Quadratic near the solution; needs line search or other globalisation far from it, especially for non-convex energies |
 | **Coupling Strength** | Weak to moderate | Strong |
 
 ---
@@ -795,7 +802,7 @@ where r = b - Ax
 ```
 Force convergence: ||R||/||F_ext|| < 1e-6
 Displacement convergence: ||Δu||/||u|| < 1e-6  
-Energy convergence: |ΔuᵀR|/|uᵀF_ext| < 1e-8
+Energy convergence: |Δu⁽ⁱ⁾ᵀR⁽ⁱ⁾| / |Δu⁽⁰⁾ᵀR⁽⁰⁾| < 1e-8   (energy increment relative to the first iteration)
 ```
 
 ### Multiphysics Systems

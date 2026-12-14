@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Electronic structure (DFT) — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .lvl-list { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .lvl-list span { white-space: nowrap; }
+  .lvl-list .bad { color: #c4532f; }
+  #scf-svg { width: 100%; height: auto; display: block; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+  #scf-svg .scf-node rect { fill: #f7f5ff; stroke: #b9a6e3; stroke-width: 1.5; transition: fill .2s, stroke .2s; }
+  #scf-svg .scf-node text { font: 12px var(--font); fill: #1d2330; }
+  #scf-svg .scf-node.on rect { fill: #7b4bc4; stroke: #4f2b8f; }
+  #scf-svg .scf-node.on text { fill: #fff; }
+  #scf-svg .scf-node.done rect { fill: #2e9a4f; stroke: #1d6b35; }
+  #scf-svg .scf-node.done text { fill: #fff; }
+  #scf-svg .scf-node.fail rect { fill: #c4532f; stroke: #8a3419; }
+  #scf-svg .scf-node.fail text { fill: #fff; }
+  #scf-svg .lbl { font: 11px var(--font); fill: #4b5468; }
+  #pp-svg { width: 100%; height: auto; display: block; }
+  .wall td:nth-child(2), .wall td:nth-child(3) { font-family: var(--mono); }
+  details { margin: .5em 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg .btn { border: none; border-radius: 0; }
+  .seg .btn.sel { background: var(--c-elec); color: #fff; }
+  /* electron-density viewer (assets/js/dft-viewer.js) */
+  .dftv-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start; }
+  .dftv-3d { position: relative; flex: 3 1 420px; min-width: 0; min-height: 260px; background: #0f1320; border-radius: 8px; overflow: hidden; }
+  .dftv-3d canvas { display: block; border-radius: 0; touch-action: none; }
+  .dftv-3d.dftv-off { min-height: 130px; }
+  .dftv-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+    padding: 18px; color: #cfd5e6; font-size: .9rem; pointer-events: none; }
+  .dftv-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .dftv-labels span { position: absolute; left: 0; top: 0; font: 600 12px var(--font); color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; }
+  .dftv-side { flex: 2 1 280px; min-width: 0; max-width: 420px; }
+  .dftv-side .controls { margin-top: 6px; }
+  #dftv .controls label { flex-wrap: wrap; max-width: 100%; }
+  #dftv select { font: inherit; font-size: .85rem; max-width: 240px; }
+  .dftv-small { font-size: .82rem; color: var(--ink-soft); margin: 6px 0 0; }
+  #dftv .readout div { margin: 2px 0; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "../assets/vendor/three-0.160.0/build/three.module.js",
+    "three/addons/": "../assets/vendor/three-0.160.0/examples/jsm/" } }
+</script>
+</head>
+<body data-root="../" data-page="electronic">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-elec)">Level 1 · Electronic structure</div>
+  <h1>Electrons and density functional theory</h1>
+  <p class="lede">Everything about a material — why copper conducts, why silicon has a band gap, how strongly two atoms bind —
+    is decided by its electrons. Electronic-structure methods solve the quantum mechanics of those electrons. The workhorse is
+    <b>density functional theory (DFT)</b>: instead of the impossible many-electron wavefunction it works with the electron
+    <em>density</em>, and turns the problem into a set of one-electron eigenvalue problems solved self-consistently.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#one-electron">One electron in 1D (live solver)</a></li>
+    <li><a href="#wall">Why many electrons are hard</a></li>
+    <li><a href="#dft">Hohenberg–Kohn and Kohn–Sham</a></li>
+    <li><a href="#xc">Exchange–correlation</a></li>
+    <li><a href="#basis">Basis sets and pseudopotentials</a></li>
+    <li><a href="#scf">The self-consistent field loop</a></li>
+    <li><a href="#see-the-electrons">See the electrons: real molecules in 3D</a></li>
+    <li><a href="#passes">What this level passes up</a></li>
+    <li><a href="#software">Software</a></li>
+    <li><a href="#limits">Limitations</a></li>
+    <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References and further reading</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="one-electron">1. Start small: one electron in one dimension</h2>
+  <p>A single electron in a potential $V(x)$ obeys the time-independent Schrödinger equation. In atomic units
+    ($\hbar = m_e = 1$, energies in Hartree, lengths in Bohr) it reads</p>
+  $$-\tfrac12\,\psi''(x) + V(x)\,\psi(x) = E\,\psi(x).$$
+  <p>This is an <b>eigenvalue problem</b>: only special energies $E_n$ admit a well-behaved solution $\psi_n$. Replace the second
+    derivative by the central finite difference on a grid $x_i = x_0 + i\,h$ (exactly the idea of the
+    <a href="../methods/fdm.html">finite-difference page</a>):</p>
+  $$-\frac{\psi_{i+1} - 2\psi_i + \psi_{i-1}}{2h^2} + V_i\,\psi_i = E\,\psi_i
+    \quad\Longrightarrow\quad \mathbf T\,\boldsymbol\psi = E\,\boldsymbol\psi,$$
+  <p>where $\mathbf T$ is a <b>symmetric tridiagonal</b> matrix with diagonal $1/h^2 + V_i$ and off-diagonals $-1/(2h^2)$.
+    The demo below builds this matrix on 400 grid points (with $\psi = 0$ at the ends of the box) and finds its lowest
+    eigenpairs right in your browser.</p>
+
+  <div class="widget" id="sch">
+    <p class="widget-title">1D Schrödinger solver — finite differences + bisection + inverse iteration</p>
+    <p class="widget-sub">Pick a potential and move the sliders. Each coloured curve is an eigenstate drawn at the height of its
+      energy. <b>Click near a level</b> to highlight one state. Try the <i>1D crystal</i> and watch the levels bunch into bands
+      as you add wells.</p>
+    <canvas id="sch-canvas"></canvas>
+    <div class="controls">
+      <span class="seg" id="sch-presets">
+        <button class="btn" data-p="box">Infinite well</button>
+        <button class="btn sel" data-p="harmonic">Harmonic</button>
+        <button class="btn" data-p="finite">Finite well</button>
+        <button class="btn" data-p="double">Double well</button>
+        <button class="btn" data-p="crystal">1D crystal</button>
+      </span>
+    </div>
+    <div class="controls">
+      <label id="sch-p1-lab"><span id="sch-p1-name">ω</span> <input type="range" id="sch-p1" min="0" max="1" step="0.001" value="0.5"><output id="sch-p1-out"></output></label>
+      <label id="sch-p2-lab"><span id="sch-p2-name">width</span> <input type="range" id="sch-p2" min="0" max="1" step="0.001" value="0.5"><output id="sch-p2-out"></output></label>
+      <label id="sch-nw-lab">wells <input type="range" id="sch-nw" min="1" max="8" step="1" value="5"><output id="sch-nw-out"></output></label>
+      <label>states <input type="range" id="sch-ns" min="1" max="16" step="1" value="6"><output id="sch-ns-out"></output></label>
+      <button class="btn" id="sch-mode">Show |ψ|²</button>
+    </div>
+    <div class="readout" id="sch-readout"></div>
+  </div>
+
+  <ol class="steps">
+    <li><strong>Discretise</strong>Build the tridiagonal matrix $\mathbf T$: diagonal $d_i = 1/h^2 + V(x_i)$, off-diagonal $e = -1/(2h^2)$.
+      The walls of the box ($\psi_0=\psi_{N+1}=0$) are Dirichlet boundary conditions.</li>
+    <li><strong>Count eigenvalues (Sturm sequence)</strong>For a trial energy $\lambda$ run the recursion
+      $q_1 = d_1-\lambda,\; q_i = d_i - \lambda - e^2/q_{i-1}$. The number of negative $q_i$ equals the number of eigenvalues below
+      $\lambda$ — no matrix ever needs to be factorised in full.</li>
+    <li><strong>Bisection</strong>Start from the Gershgorin interval that contains all eigenvalues and halve it ~50 times
+      until $E_n$ is pinned to machine precision. Each eigenvalue is found independently.</li>
+    <li><strong>Inverse iteration</strong>Solve $(\mathbf T - E_n\mathbf I)\,\mathbf y = \mathbf x$ a few times with the
+      tridiagonal Gaussian elimination (the Thomas algorithm with row pivoting, since $\mathbf T - E_n\mathbf I$ is nearly singular); the component along $\psi_n$ is amplified enormously, so $\mathbf y$ converges to the eigenvector.
+      Nearly degenerate states (double well, crystal bands) are orthogonalised against each other.</li>
+    <li><strong>Normalise and check</strong>Scale so that $\sum_i \psi_i^2 h = 1$ and compare with exact results: the harmonic
+      oscillator must give $E_n = (n+\tfrac12)\omega$, the infinite well $E_n = n^2\pi^2/(2w^2)$.</li>
+  </ol>
+
+  <div class="callout idea"><p><b>What to notice.</b> The double well shows <em>tunnelling</em>: levels come in nearly degenerate
+    pairs (bonding/antibonding — the origin of the chemical bond in H₂⁺). Raise the barrier and the splitting shrinks
+    exponentially. In the 1D crystal, $N$ wells give $N$ states per band; with many wells the bands become continuous —
+    that is the band structure of a solid, with gaps between bands.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="wall">2. Why many electrons are hard: the exponential wall</h2>
+  <p>A real material has many electrons that repel each other. In the Born–Oppenheimer approximation (nuclei are at least ~1836× heavier than an electron,
+    so the electrons see them as fixed at positions $\mathbf R_I$), the electronic Hamiltonian is</p>
+  $$\hat H = -\sum_i \tfrac12\nabla_i^2 \;-\; \sum_{i,I}\frac{Z_I}{|\mathbf r_i-\mathbf R_I|}
+    \;+\; \sum_{i\lt j}\frac{1}{|\mathbf r_i-\mathbf r_j|}, \qquad \hat H\,\Psi(\mathbf r_1,\dots,\mathbf r_N) = E\,\Psi.$$
+  <p>The trouble is the wavefunction: it depends on <b>all $3N$ electron coordinates at once</b>, and the electron–electron term
+    couples them all. Store $\Psi$ on a modest grid of 10 points per coordinate and the memory explodes:</p>
+  <table class="wall">
+    <tr><th>System</th><th>electrons N</th><th>numbers to store (10³ᴺ)</th></tr>
+    <tr><td>hydrogen atom</td><td>1</td><td>10³ — trivial</td></tr>
+    <tr><td>helium atom</td><td>2</td><td>10⁶ — a laptop</td></tr>
+    <tr><td>water molecule</td><td>10</td><td>10³⁰ — more than all storage on Earth</td></tr>
+    <tr><td>one iron atom</td><td>26</td><td>10⁷⁸ — about the number of atoms in the observable universe</td></tr>
+  </table>
+  <p>Kohn called this the <em>exponential wall</em><a class="cite" href="#ref-4">[4]</a>. Exact methods (full configuration interaction) are limited to a handful of
+    electrons; quantum chemistry methods such as coupled cluster push further at steep polynomial cost. To simulate solids with
+    hundreds of atoms we need a different idea.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="dft">3. Density functional theory: Hohenberg–Kohn and Kohn–Sham</h2>
+  <div class="grid grid-2">
+    <div class="card"><span class="band" style="background:var(--c-elec)"></span>
+      <h3>Hohenberg–Kohn (1964) <a class="cite" href="#ref-2">[2]</a></h3>
+      <p>The ground-state electron density $n(\mathbf r)$ — a function of only <b>3</b> variables — uniquely determines the
+        external potential (up to an additive constant) and therefore <em>everything</em> about the ground state. There is an energy functional $E[n]$ whose
+        minimum is the true ground-state energy, reached at the true density.</p>
+      <p class="meta">Great news, but it does not say what $E[n]$ looks like — especially the kinetic energy part.</p>
+    </div>
+    <div class="card"><span class="band" style="background:var(--c-elec)"></span>
+      <h3>Kohn–Sham (1965) <a class="cite" href="#ref-3">[3]</a></h3>
+      <p>Replace the interacting electrons by fictitious <b>non-interacting</b> electrons that move in an effective potential
+        chosen so that they have the <em>same density</em>. Their kinetic energy $T_s$ is easy to compute exactly; everything
+        hard is lumped into one term that is small compared with the total energy (though not with bond energies), the
+        exchange–correlation energy $E_{xc}$.</p>
+    </div>
+  </div>
+  <p>The total energy is split into pieces that are either known exactly or small:</p>
+  $$E[n] = T_s[n] + \int v_{\text{ext}}(\mathbf r)\,n(\mathbf r)\,d\mathbf r
+     + \underbrace{\frac12\iint\frac{n(\mathbf r)\,n(\mathbf r')}{|\mathbf r-\mathbf r'|}\,d\mathbf r\,d\mathbf r'}_{E_H\ \text{(Hartree)}}
+     + E_{xc}[n].$$
+  <p>Minimising with respect to the orbitals gives the <b>Kohn–Sham equations</b> — one Schrödinger-like equation per electron,
+    exactly the kind of eigenvalue problem you solved in the demo above, but in 3D:</p>
+  $$\Big[-\tfrac12\nabla^2 + v_{\text{eff}}(\mathbf r)\Big]\psi_i(\mathbf r) = \varepsilon_i\,\psi_i(\mathbf r),
+    \qquad n(\mathbf r) = \sum_i f_i\,|\psi_i(\mathbf r)|^2,$$
+  $$v_{\text{eff}}(\mathbf r) = v_{\text{ext}}(\mathbf r) + \int\frac{n(\mathbf r')}{|\mathbf r-\mathbf r'|}\,d\mathbf r'
+     + v_{xc}(\mathbf r), \qquad v_{xc} = \frac{\delta E_{xc}}{\delta n}.$$
+  <p>The catch: $v_{\text{eff}}$ depends on $n$, and $n$ depends on the orbitals, which depend on $v_{\text{eff}}$. The equations
+    are <b>nonlinear</b> and must be solved by iterating to self-consistency (section 6).</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="xc">4. Exchange–correlation: the one approximation</h2>
+  <p>Kohn–Sham DFT would be exact if we knew $E_{xc}[n]$. We don't, so we approximate it. The approximations form a
+    hierarchy (“Jacob's ladder”<a class="cite" href="#ref-5">[5]</a>) — each rung adds ingredients and cost and is
+    <em>usually</em>, but not for every property, more accurate:</p>
+  <table>
+    <tr><th>Rung</th><th>Depends on</th><th>Examples</th><th>Typical use</th></tr>
+    <tr><td><b>LDA</b> — local density</td><td>$n(\mathbf r)$ only, using the exact result for a uniform electron gas:
+      $E_{xc}^{\text{LDA}} = \int n\,\varepsilon_{xc}^{\text{hom}}(n)\,d\mathbf r$</td><td>PZ, PW92</td><td>simple metals; tends to overbind (lattice constants ~1–2% too small)</td></tr>
+    <tr><td><b>GGA</b> — generalised gradient</td><td>$n$ and $\nabla n$</td><td>PBE, PBEsol</td><td>the default for solids and surfaces; slightly underbinds</td></tr>
+    <tr><td><b>meta-GGA</b></td><td>+ kinetic energy density</td><td>SCAN, r²SCAN</td><td>better energetics at modest extra cost</td></tr>
+    <tr><td><b>hybrid</b></td><td>+ a fraction of exact (Hartree–Fock) exchange</td><td>HSE06, PBE0, B3LYP</td><td>band gaps, molecules; 10–100× more expensive</td></tr>
+  </table>
+  <div class="callout warn"><p><b>Known failure modes.</b> LDA/GGA underestimate band gaps (often by 30–50%), miss van der Waals
+    dispersion unless a correction (D3, vdW-DF) is added, and struggle with strongly correlated electrons (d/f-electron oxides;
+    often patched with DFT+U).</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="basis">5. Basis sets, pseudopotentials and k-points</h2>
+  <p>To put the Kohn–Sham equations on a computer, each orbital is expanded in a finite set of basis functions — the same
+    “discretise, then solve a matrix problem” idea as FEM. In crystals the natural choice is <b>plane waves</b>, because by
+    Bloch's theorem the orbitals are periodic up to a phase:</p>
+  $$\psi_{n\mathbf k}(\mathbf r) = \sum_{\mathbf G} c_{n,\mathbf k+\mathbf G}\; e^{\,i(\mathbf k+\mathbf G)\cdot\mathbf r},
+    \qquad \tfrac12|\mathbf k+\mathbf G|^2 \lt E_{\text{cut}}.$$
+  <p>One number, the cut-off energy $E_{\text{cut}}$, controls the accuracy (like mesh size $h$). Fast Fourier transforms switch
+    between real space (where $v_{\text{eff}}\psi$ is cheap) and reciprocal space (where $\nabla^2$ is diagonal). Integrals over
+    the Brillouin zone are replaced by sums over a grid of <b>k-points</b> (e.g. 8×8×8 Monkhorst–Pack<a class="cite" href="#ref-8">[8]</a>); metals need dense grids.</p>
+  <p>Near a nucleus the true orbitals oscillate wildly (they must be orthogonal to the core states), which would need enormous
+    $E_{\text{cut}}$. Since chemistry happens in the valence region, the core is replaced by a smooth <b>pseudopotential</b>
+    (norm-conserving, ultrasoft, or the PAW method) that reproduces the true wavefunction outside a core radius $r_c$:</p>
+  <figure>
+    <div class="card" style="padding:8px"><svg id="pp-svg" viewBox="0 0 660 230" role="img" aria-label="All-electron versus pseudo potential and wavefunction"></svg></div>
+    <figcaption>Left: the true Coulomb potential $-Z/r$ diverges; the pseudopotential is smooth inside $r_c$. Right: the
+      all-electron valence orbital has nodes in the core; the pseudo-orbital is nodeless and smooth inside $r_c$ but identical
+      outside. Schematic.</figcaption>
+  </figure>
+  <p>Other basis choices: localised atomic-like orbitals (SIESTA, CP2K's Gaussians, FHI-aims numeric orbitals), and real-space
+    grids with finite differences (GPAW, Octopus) or finite elements (e.g. DFT-FE) — the latter is literally the 1D demo above in 3D.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="scf">6. The self-consistent field (SCF) loop</h2>
+  <ol class="steps">
+    <li><strong>Initial guess</strong>Superpose the densities of isolated atoms: $n^{(0)}(\mathbf r)$.</li>
+    <li><strong>Build the effective potential</strong>$v_{\text{eff}} = v_{\text{ext}} + v_H[n] + v_{xc}[n]$; the Hartree part comes
+      from solving the Poisson equation $\nabla^2 v_H = -4\pi n$ (diagonal in Fourier space).</li>
+    <li><strong>Solve the Kohn–Sham eigenproblem</strong>Find the lowest occupied orbitals with an iterative eigensolver
+      (Davidson, LOBPCG, RMM-DIIS) — we never form the full matrix, only its action on a vector.</li>
+    <li><strong>New density</strong>$n_{\text{out}} = \sum_i f_i|\psi_i|^2$ (with Fermi–Dirac or smearing occupations $f_i$ for metals).</li>
+    <li><strong>Converged?</strong>If $\|n_{\text{out}} - n_{\text{in}}\|$ and the energy change are below tolerance, stop and
+      compute energies, forces, stresses.</li>
+    <li><strong>Mix</strong>Otherwise feed back a blend, $n_{\text{in}} \leftarrow (1-\alpha)\,n_{\text{in}} + \alpha\,n_{\text{out}}$,
+      or a smarter Pulay<a class="cite" href="#ref-7">[7]</a>/Broyden mix that uses the history of previous iterations. Go to step 2.</li>
+  </ol>
+
+  <div class="widget" id="scf-widget">
+    <p class="widget-title">Watch the SCF loop converge (or not)</p>
+    <p class="widget-sub">Illustrative toy model, not a real DFT run: the density error has a well-screened mode and a
+      long-wavelength “sloshing” mode that over-responds about 4× more strongly. Plain mixing converges only for α below ≈ 0.27;
+      larger α makes the sloshing mode overshoot and diverge. Preconditioning (Kerker<a class="cite" href="#ref-6">[6]</a>) tames it so large α becomes fast.</p>
+    <div class="widget-row">
+      <svg id="scf-svg" viewBox="0 0 470 330" role="img" aria-label="Self-consistent field loop diagram">
+        <defs><marker id="scf-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6b6f80"/></marker></defs>
+        <g fill="none" stroke="#6b6f80" stroke-width="1.6" marker-end="url(#scf-arr)">
+          <path d="M130 36 L162 36"/>
+          <path d="M360 50 C 400 60, 405 80, 395 108"/>
+          <path d="M380 172 C 380 200, 370 220, 352 232"/>
+          <path d="M160 258 L 135 258"/>
+          <path d="M70 228 L 70 172"/>
+          <path d="M120 112 C 140 90, 150 75, 175 62"/>
+          <path d="M70 290 L 70 316"/>
+        </g>
+        <text class="lbl" x="78" y="202">no</text>
+        <text class="lbl" x="78" y="306">yes</text>
+        <g class="scf-node" id="scf-n0"><rect x="10" y="12" width="120" height="48" rx="9"/><text x="70" y="32" text-anchor="middle">Initial guess</text><text x="70" y="48" text-anchor="middle">n⁽⁰⁾ = Σ atoms</text></g>
+        <g class="scf-node" id="scf-n1"><rect x="164" y="10" width="200" height="52" rx="9"/><text x="264" y="31" text-anchor="middle">Build potential</text><text x="264" y="49" text-anchor="middle">v_eff = v_ext + v_H[n] + v_xc[n]</text></g>
+        <g class="scf-node" id="scf-n2"><rect x="300" y="110" width="160" height="60" rx="9"/><text x="380" y="134" text-anchor="middle">Solve Kohn–Sham</text><text x="380" y="152" text-anchor="middle">(−½∇² + v_eff) ψᵢ = εᵢ ψᵢ</text></g>
+        <g class="scf-node" id="scf-n3"><rect x="162" y="232" width="190" height="50" rx="9"/><text x="257" y="252" text-anchor="middle">New density</text><text x="257" y="270" text-anchor="middle">n_out = Σ fᵢ |ψᵢ|²</text></g>
+        <g class="scf-node" id="scf-n4"><rect x="10" y="230" width="124" height="58" rx="9"/><text x="72" y="252" text-anchor="middle">Converged?</text><text x="72" y="270" text-anchor="middle">‖n_out − n_in‖ &lt; tol</text></g>
+        <g class="scf-node" id="scf-n5"><rect x="10" y="112" width="124" height="58" rx="9"/><text x="72" y="134" text-anchor="middle">Mix</text><text x="72" y="152" text-anchor="middle">n_in ← n_in + α Δn</text></g>
+        <text class="lbl" x="84" y="326">energies, forces, stresses</text>
+      </svg>
+      <canvas id="scf-canvas" class="light"></canvas>
+    </div>
+    <div class="controls">
+      <label>mixing α <input type="range" id="scf-alpha" min="0.05" max="0.6" step="0.01" value="0.2"><output id="scf-alpha-out"></output></label>
+      <label><input type="checkbox" id="scf-kerker"> preconditioned (Kerker-like) mixing</label>
+      <button class="btn primary" id="scf-run">Run</button>
+      <button class="btn" id="scf-reset">Reset</button>
+    </div>
+    <div class="readout" id="scf-readout"></div>
+  </div>
+
+  <div class="callout"><p><b>Forces for free.</b> Once the density is self-consistent, the force on each nucleus follows from the
+    Hellmann–Feynman theorem<a class="cite" href="#ref-9">[9]</a>, $\mathbf F_I = -\partial E/\partial\mathbf R_I$, at little extra cost
+    (plus a “Pulay” correction when the basis functions move with the atoms, as atom-centred orbitals do; plane waves need none).
+    Moving the nuclei with these forces and repeating the SCF each step is <b>Born–Oppenheimer ab-initio molecular dynamics</b>;
+    <b>Car–Parrinello</b> MD<a class="cite" href="#ref-10">[10]</a> instead propagates the orbitals together with the nuclei and
+    avoids a full SCF per step.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="see-the-electrons">7. See the electrons: real molecules in 3D</h2>
+  <p>What does a converged SCF calculation actually produce? Above all, the electron density $n(\mathbf r)$ — in chemistry
+    usually written $\rho(\mathbf r)$, the number of electrons per unit volume. By Hohenberg–Kohn<a class="cite" href="#ref-2">[2]</a> it fixes
+    everything about the ground state, and the <a href="#dft">Kohn–Sham equations</a> are a machine for computing it. The viewer below
+    shows real densities of nine small molecules, computed for this page with PySCF<a class="cite" href="#ref-11">[11]</a><a class="cite" href="#ref-12">[12]</a>,
+    and the exact orbitals of the hydrogen atom.</p>
+
+  <div class="callout warn"><p><b>What these pictures are — and are not.</b> Only the hydrogen atom (one electron, so no
+    exchange–correlation term) is an <em>exact</em> solution. The molecules are Kohn–Sham DFT results with the PBE0 hybrid
+    functional<a class="cite" href="#ref-13">[13]</a><a class="cite" href="#ref-14">[14]</a> (25 % exact exchange, see
+    <a href="#xc">section 4</a>) in the def2-TZVPD Gaussian basis<a class="cite" href="#ref-15">[15]</a><a class="cite" href="#ref-16">[16]</a>,
+    with all electrons, for isolated molecules with the nuclei held still at geometries optimised at the same level with
+    geomeTRIC<a class="cite" href="#ref-17">[17]</a>. For molecules this small, PBE0 densities are close to the exact ones — the
+    dipole moments agree with experiment<a class="cite" href="#ref-21">[21]</a> to within about 3 % (see the readout) — but they are accurate, not exact: another
+    functional or basis would give a slightly different picture.</p></div>
+
+  <div class="widget" id="dftv" data-gate-label="Start 3D viewer">
+    <p class="widget-title">Electron clouds: DFT densities of real molecules, and the exact hydrogen atom</p>
+    <p class="widget-sub">Drag to rotate, scroll or pinch to zoom, right-drag or two-finger-drag to pan. Pick a molecule and a
+      field, then move the iso-value slider. The panel on the right is a 2D cut through the same data.</p>
+    <div class="dftv-row">
+      <div class="dftv-3d" id="dftv-3d">
+        <div class="dftv-labels" id="dftv-labels"></div>
+        <div class="dftv-msg" id="dftv-msg">The 3D viewer loads when you scroll here.</div>
+      </div>
+      <div class="dftv-side">
+        <canvas id="dftv-slice" class="light" aria-label="2D slice of the selected field"></canvas>
+        <div class="controls">
+          <label>slice <select id="dftv-plane">
+            <option value="z">xy plane (z = c)</option>
+            <option value="y">xz plane (y = c)</option>
+            <option value="x">yz plane (x = c)</option>
+          </select></label>
+          <label>c <input type="range" id="dftv-off" min="-3" max="3" step="0.05" value="0"><output id="dftv-off-out"></output></label>
+        </div>
+        <p class="dftv-small" id="dftv-sliceread"></p>
+      </div>
+    </div>
+    <div class="controls">
+      <label>system <select id="dftv-sys"><option>loading…</option></select></label>
+      <label id="dftv-orb-lab" style="display:none">orbital <select id="dftv-orb"></select></label>
+      <label>field <select id="dftv-field"></select></label>
+      <label>iso-value <input type="range" id="dftv-iso" min="0" max="1" step="0.01" value="0.5"><output id="dftv-iso-out"></output></label>
+    </div>
+    <div class="controls">
+      <label><input type="checkbox" id="dftv-transp" checked> see-through</label>
+      <label><input type="checkbox" id="dftv-atoms" checked> atoms &amp; bonds</label>
+      <label><input type="checkbox" id="dftv-lbl" checked> labels</label>
+      <label><input type="checkbox" id="dftv-spin"> auto-rotate</label>
+      <button class="btn" id="dftv-reset">Reset view</button>
+    </div>
+    <div class="readout" id="dftv-isoread"></div>
+    <div class="readout" id="dftv-readout"></div>
+    <p class="dftv-small" id="dftv-note"></p>
+  </div>
+
+  <div class="grid grid-2">
+    <div class="card"><span class="band" style="background:var(--c-elec)"></span>
+      <h3>Total density ρ</h3>
+      <p>The density is largest at the nuclei (a sharp cusp) and falls off exponentially — a molecule has no edge. So any
+        surface you draw is a <b>choice</b>, not “the” shape of the molecule. At about 0.001 e/bohr³ the surface encloses
+        96–99 % of the electrons and roughly matches the molecule's van der Waals size; at 0.2 e/bohr³ only the cores and the
+        strongest bonds remain. The readout tells you what fraction of the electrons your surface encloses.</p>
+    </div>
+    <div class="card"><span class="band" style="background:var(--c-elec)"></span>
+      <h3>Deformation density Δρ</h3>
+      <p>$\Delta\rho = \rho_{\text{molecule}} - \sum_A \rho_A^{\text{free}}$: subtract neutral, spherical free atoms (computed with
+        the same functional and basis) placed at the same positions. What remains is what bonding did — <span style="color:#c4532f">red</span>
+        where electrons piled up, <span style="color:#2f5bd3">blue</span> where they left. Look for charge between the nuclei in
+        H₂ and in the C–C and C–H bonds, lone pairs on O and N, and in LiF a strong gain on F with a thin, spread-out loss
+        around Li: electron transfer, the ionic bond. Its integral is zero: bonding moves charge, it does not create it.</p>
+    </div>
+    <div class="card"><span class="band" style="background:var(--c-elec)"></span>
+      <h3>HOMO and LUMO</h3>
+      <p>The highest occupied and lowest unoccupied Kohn–Sham orbitals. Chemists care because reactions mostly happen there: a
+        base such as NH₃ donates electrons from its HOMO (the N lone pair), an acceptor takes them into its LUMO. The colours are
+        the sign of $\psi$; the overall sign is arbitrary, but relative signs decide how orbitals overlap. In C₂H₄ the HOMO is
+        the π bond, with lobes above and below the molecular plane, which is a nodal plane. Caveats: single KS orbitals are
+        helper objects (only their summed density is physical), $-\varepsilon_{\text{HOMO}}$ only approximates the ionisation
+        energy, and the KS gap is not the optical gap.</p>
+    </div>
+    <div class="card"><span class="band" style="background:var(--c-elec)"></span>
+      <h3>ELF and atomic charges</h3>
+      <p>The electron localisation function<a class="cite" href="#ref-18">[18]</a> measures how strongly an electron is paired
+        with a partner of opposite spin: close to 1 in core shells, bonds and lone pairs, 0.5 for a uniform electron gas. At
+        ELF ≈ 0.8 the two lone pairs of H₂O appear as separate bulbs. Atomic charges are <em>not</em> observables: they depend on how
+        space is divided between atoms. The readout gives Hirshfeld charges<a class="cite" href="#ref-19">[19]</a> (free-atom
+        weights) and Mulliken charges (basis-function split) — for LiF +0.59 versus +0.87. The dipole moment, in contrast, is
+        measurable and is compared with experiment.</p>
+    </div>
+  </div>
+
+  <ol class="steps">
+    <li><strong>Compute (offline, once)</strong>The script <code>solvers/dft_densities.py</code> optimises each geometry, runs
+      the SCF and evaluates ρ, Δρ, HOMO, LUMO and ELF on a box grid with 0.18 Å spacing reaching 3.5 Å beyond the atoms —
+      about 2.5 minutes for all nine molecules on a desktop PC, most of it for optimising benzene.</li>
+    <li><strong>Compress</strong>Each value is stored as one byte: ρ on a logarithmic scale, the signed fields on an
+      $\operatorname{asinh}$ scale that keeps both small and large values. All nine molecules together are about 4.5 MB.</li>
+    <li><strong>Isosurface in your browser</strong>Marching cubes<a class="cite" href="#ref-20">[20]</a> visits every grid
+      cell, finds where the field crosses the iso-value along the cell edges, and joins those points into triangles; the
+      surface normal comes from the gradient of the field. Signed fields get two surfaces, at $+c$ and $-c$.</li>
+    <li><strong>Count the electrons</strong>The fraction enclosed is $N - \int_{\rho\lt c}\rho\,dV$: only the smooth outer part is
+      summed, because a 0.18 Å grid cannot resolve the 1s cusps (a plain grid sum is off by about 10 % for N₂ and LiF, and
+      converges to $N$ only when the spacing is refined — the script checks this). For iso-values up to 0.05 e/bohr³ the
+      estimate agrees with accurate quadrature to within 0.05 electrons.</li>
+  </ol>
+
+  <div class="callout idea"><p><b>The exact hydrogen atom.</b> For one electron the Schrödinger equation is solved exactly:
+    $\psi_{nlm} = R_{nl}(r)\,Y_{lm}(\theta,\varphi)$ with $E_n = -\tfrac{1}{2n^2}$ Hartree. Choose “H atom — exact orbitals”:
+    radial nodes appear as spheres nested inside each other (2s, 3s), angular nodes as planes (2p, 3d<sub>xy</sub>) or cones
+    (3d<sub>z²</sub>). The starting iso-value encloses 90 % of the probability, the usual textbook convention. Compare the
+    hydrogen 1s with the H₂ density: two such clouds, squeezed together and partly shared.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="passes">8. What this level passes to the next level</h2>
+  <p>DFT is far too expensive to follow millions of atoms for nanoseconds, so its job in a multiscale chain is to produce
+    <b>reference data</b> from which cheaper models are fitted:</p>
+  <div class="grid grid-3">
+    <div class="card"><h3>Energies &amp; forces</h3><p>Total energies of thousands of configurations (strained cells, defects,
+      surfaces, liquid snapshots) and the forces on every atom — the training set for interatomic potentials.</p></div>
+    <div class="card"><h3>Elastic constants</h3><p>$C_{ij}$ from small strains $\varepsilon$ and the stress response:
+      $\sigma = C:\varepsilon$. Also equation of state, bulk modulus, phonon spectra.</p></div>
+    <div class="card"><h3>Defect &amp; surface energetics</h3><p>Vacancy formation and migration energies (diffusion barriers via
+      the nudged-elastic-band method), surface and grain-boundary energies, stacking-fault energies.</p></div>
+  </div>
+  <div class="flow">
+    <span class="node" style="border-color:var(--c-elec)">DFT database (E, F, σ)</span><span class="arrow">→</span>
+    <span class="node">fit potential: EAM, MEAM, Tersoff, or machine-learned (GAP, MTP, ACE, NequIP, DeePMD)</span><span class="arrow">→</span>
+    <span class="node" style="border-color:var(--c-atom)"><a href="atomistic.html">molecular dynamics</a></span>
+  </div>
+  <div class="callout ok"><p><b>Validate the hand-off.</b> A fitted potential should reproduce DFT values it was <em>not</em> trained on
+    (e.g. a different defect, the melting point) before you trust its MD results.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="software">9. Typical software</h2>
+  <p><span class="tag elec">plane-wave</span> VASP · Quantum ESPRESSO · ABINIT · CASTEP · CP2K (mixed Gaussian/plane-wave)<br>
+     <span class="tag elec">local orbitals / real space</span> SIESTA · FHI-aims · GPAW · Octopus<br>
+     <span class="tag elec">molecules (quantum chemistry)</span> Gaussian · ORCA · NWChem · PySCF<br>
+     <span class="tag ghost">workflow &amp; analysis</span> ASE · pymatgen · AiiDA · phonopy</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="limits">10. Limitations</h2>
+  <ul>
+    <li><b>Size and time:</b> cost grows roughly as $N^3$ with the number of electrons; routine calculations reach a few hundred to
+      ~1000 atoms and, with ab-initio MD, tens of picoseconds.</li>
+    <li><b>The XC approximation</b> is uncontrolled: there is no systematic way to improve a GGA result except to climb the ladder.</li>
+    <li><b>Ground state, zero temperature:</b> excited states (optical spectra) need TDDFT or GW/BSE; finite-temperature properties
+      need phonons, quasi-harmonic models, or MD.</li>
+    <li><b>Periodic cells:</b> defects and surfaces interact with their periodic images unless the cell is large enough — always
+      check convergence in cell size, $E_{\text{cut}}$ and k-points.</li>
+  </ul>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">11. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>Why does DFT use the density instead of the wavefunction?</summary>
+      <p>The density depends on 3 coordinates regardless of the number of electrons, while the wavefunction depends on 3N.
+        Hohenberg–Kohn guarantees the ground-state density contains all the information.</p></details>
+    <details><summary>In the 1D demo, halve the harmonic frequency ω. What happens to the level spacing?</summary>
+      <p>It halves too: $E_n = (n+\tfrac12)\omega$, so the spacing is exactly ω. The solver reproduces this to 3–4 significant digits;
+        the small error is the $O(h^2)$ finite-difference error (and box truncation for very small ω).</p></details>
+    <details><summary>Why must the Kohn–Sham equations be iterated?</summary>
+      <p>The effective potential depends on the density, which is built from the solutions. It is a nonlinear fixed-point problem;
+        the SCF loop with density mixing finds the fixed point.</p></details>
+    <details><summary>Your SCF calculation oscillates and never converges for a large metallic slab. What do you try?</summary>
+      <p>Reduce the mixing parameter, use Pulay/Broyden mixing with Kerker preconditioning (it damps long-wavelength charge
+        sloshing), and add electronic smearing for the metal.</p></details>
+    <details><summary>Why is a plane-wave cut-off test like a mesh-convergence study?</summary>
+      <p>Both refine the discretisation until the quantity of interest (energy differences, forces) stops changing — the
+        cut-off plays the role of $1/h$.</p></details>
+    <details><summary>In the viewer, lower the ρ iso-value of water from 0.3 to 0.001 e/bohr³. The picture changes from separate blobs to one smooth bean. Which is the real shape?</summary>
+      <p>Neither. The density is a smooth function that decays exponentially; it has no surface. High iso-values show only the
+        regions near the nuclei, low ones the outer “size”. A surface at about 0.001 e/bohr³ (enclosing about 99 % of water's electrons) is a
+        common convention for the molecular surface — a choice, not a measurement.</p></details>
+    <details><summary>The LiF deformation density shows a large gain of charge on F, yet the Hirshfeld charge of Li is only +0.59. Is LiF ionic?</summary>
+      <p>Largely yes. Two point charges ±e at the bond length 1.568 Å would give 7.5 D; the computed (6.25 D) and measured (6.28 D)
+        dipoles are about 83 % of that, the rest being cancelled by F⁻ polarising back towards Li⁺. Atomic charges depend on how
+        space is shared out between atoms: Hirshfeld charges are known to be small for ionic bonds, Mulliken gives +0.87 here.
+        The dipole, which is measurable, is the better evidence.</p></details>
+    <details><summary>Why does the C₂H₄ HOMO vanish on the slice z = 0, and what does that tell you?</summary>
+      <p>The HOMO is a π orbital: it changes sign under reflection through the molecular plane, so it must be zero on that
+        plane (a nodal plane). Its density lies above and below the plane — switch the slice to y = 0 to see both lobes.</p></details>
+  </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Martin, R. M. (2020). <i>Electronic Structure: Basic Theory and Practical Methods</i>, 2nd ed. Cambridge University Press.
+      <span class="why">The standard textbook for everything on this page: Kohn–Sham DFT, functionals, plane waves, pseudopotentials, SCF.</span></li>
+    <li id="ref-2">Hohenberg, P. &amp; Kohn, W. (1964). Inhomogeneous electron gas. <i>Physical Review</i> 136, B864–B871.
+      <a href="https://doi.org/10.1103/PhysRev.136.B864">doi:10.1103/PhysRev.136.B864</a>
+      <span class="why">The density determines the external potential; the variational energy functional.</span></li>
+    <li id="ref-3">Kohn, W. &amp; Sham, L. J. (1965). Self-consistent equations including exchange and correlation effects. <i>Physical Review</i> 140, A1133–A1138.
+      <a href="https://doi.org/10.1103/PhysRev.140.A1133">doi:10.1103/PhysRev.140.A1133</a>
+      <span class="why">The Kohn–Sham equations and the local density approximation.</span></li>
+    <li id="ref-4">Kohn, W. (1999). Nobel Lecture: Electronic structure of matter — wave functions and density functionals. <i>Reviews of Modern Physics</i> 71, 1253–1266.
+      <a href="https://doi.org/10.1103/RevModPhys.71.1253">doi:10.1103/RevModPhys.71.1253</a>
+      <span class="why">The “exponential wall” argument for why many-electron wavefunctions fail for large systems.</span></li>
+    <li id="ref-5">Perdew, J. P. &amp; Schmidt, K. (2001). Jacob's ladder of density functional approximations for the exchange-correlation energy. <i>AIP Conference Proceedings</i> 577, 1–20.
+      <a href="https://doi.org/10.1063/1.1390175">doi:10.1063/1.1390175</a>
+      <span class="why">The LDA → GGA → meta-GGA → hybrid hierarchy.</span></li>
+    <li id="ref-6">Kerker, G. P. (1981). Efficient iteration scheme for self-consistent pseudopotential calculations. <i>Physical Review B</i> 23, 3082–3084.
+      <a href="https://doi.org/10.1103/PhysRevB.23.3082">doi:10.1103/PhysRevB.23.3082</a>
+      <span class="why">Preconditioned density mixing that damps long-wavelength charge sloshing.</span></li>
+    <li id="ref-7">Pulay, P. (1980). Convergence acceleration of iterative sequences. The case of SCF iteration. <i>Chemical Physics Letters</i> 73, 393–398.
+      <a href="https://doi.org/10.1016/0009-2614(80)80396-4">doi:10.1016/0009-2614(80)80396-4</a>
+      <span class="why">DIIS / Pulay mixing, which uses the history of SCF iterations.</span></li>
+    <li id="ref-8">Monkhorst, H. J. &amp; Pack, J. D. (1976). Special points for Brillouin-zone integrations. <i>Physical Review B</i> 13, 5188–5192.
+      <a href="https://doi.org/10.1103/PhysRevB.13.5188">doi:10.1103/PhysRevB.13.5188</a>
+      <span class="why">The standard k-point grids.</span></li>
+    <li id="ref-9">Feynman, R. P. (1939). Forces in molecules. <i>Physical Review</i> 56, 340–343.
+      <a href="https://doi.org/10.1103/PhysRev.56.340">doi:10.1103/PhysRev.56.340</a>
+      <span class="why">The Hellmann–Feynman theorem behind “forces for free”.</span></li>
+    <li id="ref-10">Car, R. &amp; Parrinello, M. (1985). Unified approach for molecular dynamics and density-functional theory. <i>Physical Review Letters</i> 55, 2471–2474.
+      <a href="https://doi.org/10.1103/PhysRevLett.55.2471">doi:10.1103/PhysRevLett.55.2471</a>
+      <span class="why">Car–Parrinello ab-initio molecular dynamics.</span></li>
+    <li id="ref-11">Sun, Q. et al. (2018). PySCF: the Python-based simulations of chemistry framework. <i>WIREs Computational Molecular Science</i> 8, e1340.
+      <a href="https://doi.org/10.1002/wcms.1340">doi:10.1002/wcms.1340</a>
+      <span class="why">The open-source quantum-chemistry code used for every molecule in the 3D viewer.</span></li>
+    <li id="ref-12">Sun, Q. et al. (2020). Recent developments in the PySCF program package. <i>Journal of Chemical Physics</i> 153, 024109.
+      <a href="https://doi.org/10.1063/5.0006074">doi:10.1063/5.0006074</a>
+      <span class="why">Current PySCF capabilities, including the DFT and geometry-optimisation interfaces used here.</span></li>
+    <li id="ref-13">Perdew, J. P., Burke, K. &amp; Ernzerhof, M. (1996). Generalized gradient approximation made simple. <i>Physical Review Letters</i> 77, 3865–3868.
+      <a href="https://doi.org/10.1103/PhysRevLett.77.3865">doi:10.1103/PhysRevLett.77.3865</a>
+      <span class="why">The PBE GGA, the parent of the PBE0 hybrid.</span></li>
+    <li id="ref-14">Adamo, C. &amp; Barone, V. (1999). Toward reliable density functional methods without adjustable parameters: the PBE0 model. <i>Journal of Chemical Physics</i> 110, 6158–6170.
+      <a href="https://doi.org/10.1063/1.478522">doi:10.1063/1.478522</a>
+      <span class="why">PBE0: PBE with 25 % exact exchange, the functional used in the viewer.</span></li>
+    <li id="ref-15">Weigend, F. &amp; Ahlrichs, R. (2005). Balanced basis sets of split valence, triple zeta valence and quadruple zeta valence quality for H to Rn. <i>Physical Chemistry Chemical Physics</i> 7, 3297–3305.
+      <a href="https://doi.org/10.1039/B508541A">doi:10.1039/B508541A</a>
+      <span class="why">The def2 basis-set family (def2-TZVP).</span></li>
+    <li id="ref-16">Rappoport, D. &amp; Furche, F. (2010). Property-optimized Gaussian basis sets for molecular response calculations. <i>Journal of Chemical Physics</i> 133, 134105.
+      <a href="https://doi.org/10.1063/1.3484283">doi:10.1063/1.3484283</a>
+      <span class="why">The diffuse “D” augmentation of def2-TZVPD, needed for accurate dipole moments.</span></li>
+    <li id="ref-17">Wang, L.-P. &amp; Song, C. (2016). Geometry optimization made simple with translation and rotation coordinates. <i>Journal of Chemical Physics</i> 144, 214108.
+      <a href="https://doi.org/10.1063/1.4952956">doi:10.1063/1.4952956</a>
+      <span class="why">geomeTRIC, the optimiser used for the molecular geometries.</span></li>
+    <li id="ref-18">Becke, A. D. &amp; Edgecombe, K. E. (1990). A simple measure of electron localization in atomic and molecular systems. <i>Journal of Chemical Physics</i> 92, 5397–5403.
+      <a href="https://doi.org/10.1063/1.458517">doi:10.1063/1.458517</a>
+      <span class="why">The electron localisation function (ELF).</span></li>
+    <li id="ref-19">Hirshfeld, F. L. (1977). Bonded-atom fragments for describing molecular charge densities. <i>Theoretica Chimica Acta</i> 44, 129–138.
+      <a href="https://doi.org/10.1007/BF00549096">doi:10.1007/BF00549096</a>
+      <span class="why">Free-atom (“stockholder”) weights for deformation densities and atomic charges.</span></li>
+    <li id="ref-20">Lorensen, W. E. &amp; Cline, H. E. (1987). Marching cubes: a high resolution 3D surface construction algorithm. <i>ACM SIGGRAPH Computer Graphics</i> 21(4), 163–169.
+      <a href="https://doi.org/10.1145/37402.37422">doi:10.1145/37402.37422</a>
+      <span class="why">The isosurface algorithm that runs in your browser.</span></li>
+    <li id="ref-21">Johnson, R. D. III (ed.). NIST Computational Chemistry Comparison and Benchmark Database (CCCBDB), NIST Standard Reference Database 101, Release 22 (May 2022).
+      <a href="https://cccbdb.nist.gov/diplistx.asp">cccbdb.nist.gov — experimental dipole moments</a>
+      <span class="why">Experimental dipoles quoted in the viewer: H₂O 1.857 D, NH₃ 1.476 D, HF 1.827 D, LiF 6.284 D (equilibrium value).</span></li>
+  </ol>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script src="../assets/js/dft-viewer.js"></script>
+<script>
+/* ===================== Widget A: 1D Schrödinger solver ===================== */
+(function () {
+  const canvas = document.getElementById("sch-canvas");
+  if (!canvas) return;
+  const CW = 760, CH = 440;
+  const ctx = Site.setupCanvas(canvas, CW, CH);
+
+  const N = 400;                       // interior grid points
+  const XL = -10, XR = 10;             // box (Bohr); psi = 0 at XL and XR
+  const h = (XR - XL) / (N + 1);
+  const xs = new Float64Array(N);
+  for (let i = 0; i < N; i++) xs[i] = XL + (i + 1) * h;
+  const V = new Float64Array(N);
+  const dg = new Float64Array(N);      // matrix diagonal
+  const off = -0.5 / (h * h);          // off-diagonal (constant)
+  const off2 = off * off;
+  // work arrays for the pivoted tridiagonal solve
+  const wl = new Float64Array(N), wd = new Float64Array(N), wu = new Float64Array(N);
+
+  const COLORS = ["#ffd166", "#06d6a0", "#4cc9f0", "#f72585", "#c77dff", "#f8961e", "#90be6d", "#ff8fab"];
+  const VWALL = 1e5;                   // "infinite" wall height (psi leaks < 0.2% into the first wall point)
+
+  // preset definitions: p1/p2 slider ranges + defaults
+  const PRESETS = {
+    box:      { p1: null, p2: { name: "width w", min: 2, max: 18, def: 6 }, ns: 6 },
+    harmonic: { p1: { name: "ω", min: 0.3, max: 2.5, def: 1 }, p2: null, ns: 6 },
+    finite:   { p1: { name: "depth V₀", min: 0.5, max: 30, def: 8 }, p2: { name: "width w", min: 0.5, max: 10, def: 3 }, ns: 6 },
+    double:   { p1: { name: "barrier V₀", min: 0, max: 20, def: 5 }, p2: { name: "separation a", min: 0.6, max: 5, def: 2 }, ns: 6 },
+    crystal:  { p1: { name: "barrier V₀", min: 0, max: 30, def: 12 }, p2: { name: "well width", min: 0.4, max: 1.6, def: 1.0 }, ns: 10, nw: true },
+  };
+  const PERIOD = 2.0;                   // crystal lattice period (Bohr)
+
+  const st = { preset: "harmonic", p1: 1, p2: 3, nw: 5, ns: 6, sq: false, sel: -1, E: [], psi: [] };
+
+  const p1In = document.getElementById("sch-p1"), p2In = document.getElementById("sch-p2");
+  const nwIn = document.getElementById("sch-nw"), nsIn = document.getElementById("sch-ns");
+  const p1Out = document.getElementById("sch-p1-out"), p2Out = document.getElementById("sch-p2-out");
+  const nwOut = document.getElementById("sch-nw-out"), nsOut = document.getElementById("sch-ns-out");
+  const readout = document.getElementById("sch-readout");
+  const modeBtn = document.getElementById("sch-mode");
+
+  function buildPotential() {
+    const p = st.preset;
+    let inside = 0;
+    for (let i = 0; i < N; i++) {
+      const x = xs[i];
+      let v = 0;
+      if (p === "box") { v = Math.abs(x) < st.p2 / 2 ? 0 : VWALL; if (v === 0) inside++; }
+      else if (p === "harmonic") v = 0.5 * st.p1 * st.p1 * x * x;
+      else if (p === "finite") v = Math.abs(x) < st.p2 / 2 ? -st.p1 : 0;
+      else if (p === "double") { const s = (x / st.p2) * (x / st.p2) - 1; v = st.p1 * s * s; }
+      else if (p === "crystal") {
+        v = st.p1;
+        for (let j = 0; j < st.nw; j++) {
+          const c = (j - (st.nw - 1) / 2) * PERIOD;
+          if (Math.abs(x - c) < st.p2 / 2) { v = 0; break; }
+        }
+      }
+      V[i] = Math.min(v, 1e5);
+      dg[i] = 1 / (h * h) + V[i];
+    }
+    // the wall sits on the first grid point outside the well, so the width the grid "sees" is (inside + 1) h
+    st.wEff = (inside + 1) * h;
+  }
+
+  // number of eigenvalues strictly below lam (Sturm sequence)
+  function sturmCount(lam) {
+    let q = dg[0] - lam, c = 0;
+    if (q < 0) c++;
+    for (let i = 1; i < N; i++) {
+      if (q === 0) q = 1e-300;
+      q = dg[i] - lam - off2 / q;
+      if (q < 0) c++;
+    }
+    return c;
+  }
+
+  function bisect(k, lo, hi) {
+    for (let it = 0; it < 120; it++) {
+      const mid = 0.5 * (lo + hi);
+      if (sturmCount(mid) > k) hi = mid; else lo = mid;
+      if (hi - lo < 1e-12 * Math.max(1, Math.abs(mid))) break;
+    }
+    return 0.5 * (lo + hi);
+  }
+
+  // Solve (T - s I) y = b in place (b -> y). Tridiagonal Gaussian elimination with partial pivoting (LAPACK dgtsv scheme).
+  function triSolve(s, b) {
+    for (let i = 0; i < N; i++) { wd[i] = dg[i] - s; wl[i] = off; wu[i] = off; }
+    for (let i = 0; i < N - 1; i++) {
+      if (Math.abs(wd[i]) >= Math.abs(wl[i])) {
+        if (wd[i] === 0) wd[i] = 1e-300;
+        const f = wl[i] / wd[i];
+        wd[i + 1] -= f * wu[i];
+        b[i + 1] -= f * b[i];
+        wl[i] = 0;                        // no second super-diagonal entry
+      } else {
+        const f = wd[i] / wl[i];
+        wd[i] = wl[i];
+        const t = wd[i + 1];
+        wd[i + 1] = wu[i] - f * t;
+        if (i < N - 2) { wl[i] = wu[i + 1]; wu[i + 1] = -f * wl[i]; } else wl[i] = 0;
+        wu[i] = t;
+        const tb = b[i]; b[i] = b[i + 1]; b[i + 1] = tb - f * b[i + 1];
+      }
+    }
+    if (wd[N - 1] === 0) wd[N - 1] = 1e-300;
+    b[N - 1] /= wd[N - 1];
+    b[N - 2] = (b[N - 2] - wu[N - 2] * b[N - 1]) / wd[N - 2];
+    for (let i = N - 3; i >= 0; i--) b[i] = (b[i] - wu[i] * b[i + 1] - wl[i] * b[i + 2]) / wd[i];
+  }
+
+  function inverseIteration(lam, k, prev) {
+    const x = new Float64Array(N);
+    for (let i = 0; i < N; i++) x[i] = 1 + 0.5 * Math.sin(0.37 * i + 1.3 * k) + 0.3 * Math.cos(0.11 * i * (k + 1));
+    const s = lam + 1e-11 * Math.max(1, Math.abs(lam));
+    for (let it = 0; it < 4; it++) {
+      triSolve(s, x);
+      for (let j = 0; j < prev.length; j++) {     // Gram–Schmidt against earlier states
+        const p = prev[j];
+        let dot = 0;
+        for (let i = 0; i < N; i++) dot += x[i] * p[i];
+        for (let i = 0; i < N; i++) x[i] -= dot * p[i];
+      }
+      let nrm = 0;
+      for (let i = 0; i < N; i++) nrm += x[i] * x[i];
+      nrm = Math.sqrt(nrm);
+      if (!(nrm > 0) || !isFinite(nrm)) { for (let i = 0; i < N; i++) x[i] = Math.sin((k + 1) * Math.PI * (i + 1) / (N + 1)); nrm = Math.sqrt(N / 2); }
+      for (let i = 0; i < N; i++) x[i] /= nrm;
+    }
+    // sign convention: first significant lobe positive
+    let mx = 0;
+    for (let i = 0; i < N; i++) mx = Math.max(mx, Math.abs(x[i]));
+    for (let i = 0; i < N; i++) {
+      if (Math.abs(x[i]) > 0.2 * mx) { if (x[i] < 0) for (let j = 0; j < N; j++) x[j] = -x[j]; break; }
+    }
+    return x;                                     // unit 2-norm (orthonormal vectors)
+  }
+
+  function solve() {
+    buildPotential();
+    let gmin = Infinity, gmax = -Infinity;
+    for (let i = 0; i < N; i++) {
+      gmin = Math.min(gmin, dg[i] - 2 * Math.abs(off));
+      gmax = Math.max(gmax, dg[i] + 2 * Math.abs(off));
+    }
+    const E = [], vecs = [];
+    let lo = gmin;
+    for (let k = 0; k < st.ns; k++) {
+      const e = bisect(k, lo, gmax);
+      E.push(e);
+      lo = e - 1e-9 * Math.max(1, Math.abs(e));
+      vecs.push(inverseIteration(e, k, vecs));
+    }
+    st.E = E;
+    st.psi = vecs.map(v => { const p = new Float64Array(N); const s = 1 / Math.sqrt(h); for (let i = 0; i < N; i++) p[i] = v[i] * s; return p; });
+    if (st.sel >= st.ns) st.sel = -1;
+  }
+
+  function exactE(n) {
+    if (st.preset === "harmonic") return (n + 0.5) * st.p1;
+    if (st.preset === "box") return Math.pow((n + 1) * Math.PI / st.wEff, 2) / 2;
+    return null;
+  }
+
+  // ---- drawing ----
+  const PL = 52, PR = 108, PT = 14, PB = 34;     // plot margins (right margin holds the level diagram)
+  let yMap = null;
+  function draw() {
+    ctx.clearRect(0, 0, CW, CH);
+    const E = st.E, ns = E.length;
+    if (!ns) return;
+    let vmin = Infinity;
+    for (let i = 0; i < N; i++) vmin = Math.min(vmin, V[i]);
+    const eLo = Math.min(vmin, E[0]), eHi = E[ns - 1];
+    const span = Math.max(eHi - eLo, 0.5);
+    const amp = 0.55 * span / (ns + 1);           // display amplitude of a wavefunction (energy units)
+    const lo = Math.min(vmin, E[0] - (st.sq ? 0 : amp)) - 0.05 * span;
+    const hi = eHi + amp * (st.sq ? 1.8 : 1.2) + 0.08 * span;
+    const X = x => PL + (x - XL) / (XR - XL) * (CW - PL - PR);
+    const Y = e => CH - PB - (e - lo) / (hi - lo) * (CH - PT - PB);
+    yMap = { lo, hi, Y };
+
+    // axes frame
+    ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.lineWidth = 1;
+    ctx.strokeRect(PL, PT, CW - PL - PR, CH - PT - PB);
+    ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+    for (let x = -10; x <= 10; x += 5) { ctx.fillText(String(x), X(x), CH - PB + 14); }
+    ctx.fillText("x (Bohr)", (PL + CW - PR) / 2, CH - 6);
+    ctx.save(); ctx.translate(14, (PT + CH - PB) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText("energy (Hartree)", 0, 0); ctx.restore();
+    // energy ticks
+    ctx.textAlign = "right";
+    const step = niceStep((hi - lo) / 6);
+    for (let k = Math.ceil(lo / step); k * step <= hi; k++) {
+      const e = k * step, y = Y(e);
+      ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillText(fmt(e, step), PL - 5, y + 4);
+      ctx.strokeStyle = "rgba(255,255,255,.07)"; ctx.beginPath(); ctx.moveTo(PL, y); ctx.lineTo(CW - PR, y); ctx.stroke();
+    }
+
+    // potential (filled)
+    ctx.save();
+    ctx.beginPath(); ctx.rect(PL, PT, CW - PL - PR, CH - PT - PB); ctx.clip();
+    ctx.beginPath();
+    ctx.moveTo(X(XL), CH - PB);
+    ctx.lineTo(X(XL), PT);
+    for (let i = 0; i < N; i++) ctx.lineTo(X(xs[i]), Math.max(PT, Y(V[i])));
+    ctx.lineTo(X(XR), PT);
+    ctx.lineTo(X(XR), CH - PB);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(160,170,200,.16)"; ctx.fill();
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) { const y = Math.max(PT, Y(V[i])); if (i === 0) ctx.moveTo(X(xs[i]), y); else ctx.lineTo(X(xs[i]), y); }
+    ctx.strokeStyle = "rgba(220,225,240,.85)"; ctx.lineWidth = 2; ctx.stroke();
+
+    // wavefunctions
+    let mx = 0;
+    for (const p of st.psi) for (let i = 0; i < N; i++) mx = Math.max(mx, st.sq ? p[i] * p[i] : Math.abs(p[i]));
+    const sc = mx > 0 ? amp / mx * (st.sq ? 1.6 : 1) : 0;
+    for (let n = 0; n < ns; n++) {
+      const col = COLORS[n % COLORS.length];
+      const faded = st.sel >= 0 && st.sel !== n;
+      ctx.globalAlpha = faded ? 0.15 : 1;
+      ctx.setLineDash([3, 4]); ctx.lineWidth = 1; ctx.strokeStyle = col;
+      ctx.beginPath(); ctx.moveTo(PL, Y(E[n])); ctx.lineTo(CW - PR, Y(E[n])); ctx.stroke();
+      ctx.setLineDash([]);
+      const p = st.psi[n];
+      ctx.beginPath();
+      for (let i = 0; i < N; i++) {
+        const val = st.sq ? p[i] * p[i] : p[i];
+        const y = Y(E[n] + sc * val);
+        if (i === 0) ctx.moveTo(X(xs[i]), y); else ctx.lineTo(X(xs[i]), y);
+      }
+      ctx.lineWidth = st.sel === n ? 2.6 : 1.8; ctx.stroke();
+      if (st.sq) { ctx.lineTo(X(xs[N - 1]), Y(E[n])); ctx.lineTo(X(xs[0]), Y(E[n])); ctx.closePath(); ctx.fillStyle = col; ctx.globalAlpha = faded ? 0.04 : 0.18; ctx.fill(); }
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    // level diagram on the right
+    const lx0 = CW - PR + 16, lx1 = CW - PR + 52;
+    ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.textAlign = "center"; ctx.font = "11px sans-serif";
+    ctx.fillText("levels", (lx0 + lx1) / 2, PT + 10);
+    ctx.textAlign = "left";
+    let lastLabelY = Infinity;
+    for (let n = 0; n < ns; n++) {
+      const y = Y(E[n]);
+      ctx.strokeStyle = COLORS[n % COLORS.length]; ctx.lineWidth = st.sel === n ? 3 : 2;
+      ctx.globalAlpha = st.sel >= 0 && st.sel !== n ? 0.3 : 1;
+      ctx.beginPath(); ctx.moveTo(lx0, y); ctx.lineTo(lx1, y); ctx.stroke();
+      if (lastLabelY - y > 11) { ctx.fillStyle = COLORS[n % COLORS.length]; ctx.fillText("n=" + n, lx1 + 4, y + 4); lastLabelY = y; }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function niceStep(raw) {
+    const p = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1e-9))));
+    const m = raw / p;
+    return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
+  }
+  function fmt(v, step) { const d = step >= 1 ? 0 : Math.min(4, Math.ceil(-Math.log10(step))); return v.toFixed(d); }
+
+  function updateReadout() {
+    const parts = [];
+    for (let n = 0; n < st.E.length; n++) {
+      const ex = exactE(n);
+      let s = `<span style="color:${n === st.sel ? "var(--c-elec)" : "inherit"}">E${sub(n)} = ${st.E[n].toFixed(5)}`;
+      if (ex !== null) s += ` <span style="color:var(--ink-faint)">(exact ${ex.toFixed(5)}, err ${(100 * Math.abs(st.E[n] - ex) / Math.abs(ex)).toFixed(3)}%)</span>`;
+      parts.push(s + "</span>");
+    }
+    let extra = "";
+    if (st.preset === "double" && st.E.length >= 2) {
+      const dE = Math.abs(st.E[1] - st.E[0]);
+      extra = dE < 1e-10 * Math.max(1, Math.abs(st.E[0]))
+        ? " · tunnelling splitting E₁−E₀ ≈ 0 (below machine precision: the two wells are effectively decoupled)"
+        : ` · tunnelling splitting E₁−E₀ = ${dE.toExponential(2)} Ha`;
+    }
+    if (st.preset === "crystal") extra = ` · ${st.nw} wells → expect bands of ${st.nw} states each (below the barrier)`;
+    if (st.preset === "finite") extra = " · states with E > 0 are not bound: they only feel the walls of the 20-Bohr box";
+    if (st.preset === "box") extra = ` · the wall is resolved to the grid, so “exact” uses the grid width w = ${st.wEff.toFixed(3)}; the remaining error is the O(h²) finite-difference error`;
+    readout.innerHTML = `<div class="lvl-list">${parts.join("")}</div><div>N = ${N} grid points, h = ${h.toFixed(4)} Bohr${extra}</div>`;
+  }
+  function sub(n) { const s = "₀₁₂₃₄₅₆₇₈₉"; return String(n).split("").map(c => s[+c]).join(""); }
+
+  function recompute() { solve(); draw(); updateReadout(); }
+
+  // ---- controls ----
+  function configure(preset) {
+    st.preset = preset; st.sel = -1;
+    const P = PRESETS[preset];
+    document.querySelectorAll("#sch-presets .btn").forEach(b => b.classList.toggle("sel", b.dataset.p === preset));
+    document.getElementById("sch-p1-lab").style.display = P.p1 ? "" : "none";
+    document.getElementById("sch-p2-lab").style.display = P.p2 ? "" : "none";
+    document.getElementById("sch-nw-lab").style.display = P.nw ? "" : "none";
+    if (P.p1) { document.getElementById("sch-p1-name").textContent = P.p1.name; p1In.min = P.p1.min; p1In.max = P.p1.max; p1In.step = (P.p1.max - P.p1.min) / 200; p1In.value = P.p1.def; st.p1 = P.p1.def; }
+    if (P.p2) { document.getElementById("sch-p2-name").textContent = P.p2.name; p2In.min = P.p2.min; p2In.max = P.p2.max; p2In.step = (P.p2.max - P.p2.min) / 200; p2In.value = P.p2.def; st.p2 = P.p2.def; }
+    if (P.nw) { nwIn.value = 5; st.nw = 5; }
+    nsIn.value = P.ns; st.ns = P.ns;
+    p1Out.textContent = (+p1In.value).toFixed(2); p2Out.textContent = (+p2In.value).toFixed(2);
+    nwOut.textContent = nwIn.value; nsOut.textContent = nsIn.value;
+    recompute();
+  }
+  document.querySelectorAll("#sch-presets .btn").forEach(b => b.addEventListener("click", () => configure(b.dataset.p)));
+  p1In.addEventListener("input", () => { st.p1 = +p1In.value; p1Out.textContent = st.p1.toFixed(2); recompute(); });
+  p2In.addEventListener("input", () => { st.p2 = +p2In.value; p2Out.textContent = st.p2.toFixed(2); recompute(); });
+  nwIn.addEventListener("input", () => { st.nw = +nwIn.value; nwOut.textContent = nwIn.value; if (st.preset === "crystal") { st.ns = Math.min(16, 2 * st.nw); nsIn.value = st.ns; nsOut.textContent = st.ns; } recompute(); });
+  nsIn.addEventListener("input", () => { st.ns = +nsIn.value; nsOut.textContent = nsIn.value; recompute(); });
+  modeBtn.addEventListener("click", () => { st.sq = !st.sq; modeBtn.textContent = st.sq ? "Show ψ" : "Show |ψ|²"; draw(); });
+  canvas.addEventListener("click", ev => {
+    if (!yMap || !st.E.length) return;
+    const r = canvas.getBoundingClientRect();
+    const y = (ev.clientY - r.top) / r.height * CH;
+    let best = -1, bd = Infinity;
+    for (let n = 0; n < st.E.length; n++) { const d = Math.abs(yMap.Y(st.E[n]) - y); if (d < bd) { bd = d; best = n; } }
+    st.sel = (bd < 30 && best !== st.sel) ? best : -1;
+    draw(); updateReadout();
+  });
+
+  configure("harmonic");
+})();
+
+/* ===================== Pseudopotential schematic (static SVG) ===================== */
+(function () {
+  const svg = document.getElementById("pp-svg");
+  if (!svg) return;
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, a, parent) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); (parent || svg).appendChild(e); return e; };
+  const rc = 1.6, Z = 4, RMAX = 6;
+  const f = r => Math.sin(1.25 * r + 0.55) * Math.exp(-0.22 * r);                 // smooth valence tail
+  const df = r => (f(r + 1e-5) - f(r - 1e-5)) / 2e-5;
+  const g = r => r < rc ? -2.2 * Math.sin(2 * Math.PI * r / rc) * Math.pow(1 - r / rc, 2) : 0;  // core oscillation (two nodes), smooth at r_c
+  const psAE = r => f(r) + g(r);
+  const b = df(rc) / (2 * rc), a = f(rc) - b * rc * rc;
+  const psPS = r => r < rc ? a + b * r * r : f(r);
+  const vAE = r => -Z / Math.max(r, 1e-3);
+  const vPS = r => r < rc ? -Z / rc * (1.5 - 0.5 * r * r / (rc * rc)) : -Z / r;
+
+  function panel(x0, title, fA, fP, ylo, yhi, labA, labP, labY) {
+    const w = 290, top = 26, bot = 200;
+    const X = r => x0 + r / RMAX * w;
+    const Y = v => bot - (v - ylo) / (yhi - ylo) * (bot - top);
+    el("rect", { x: x0, y: top, width: w, height: bot - top, fill: "#fff", stroke: "#e2ded4" });
+    if (ylo < 0 && yhi > 0) el("line", { x1: x0, x2: x0 + w, y1: Y(0), y2: Y(0), stroke: "#d8d4ca" });
+    el("rect", { x: x0, y: top, width: X(rc) - x0, height: bot - top, fill: "#7b4bc4", "fill-opacity": 0.06 });
+    el("line", { x1: X(rc), x2: X(rc), y1: top, y2: bot, stroke: "#7b4bc4", "stroke-dasharray": "4 4" });
+    let t = el("text", { x: X(rc) + 4, y: bot - 6, "font-size": 12, fill: "#7b4bc4" }); t.textContent = "r_c";
+    t = el("text", { x: x0, y: 16, "font-size": 13, "font-weight": 700, fill: "#1d2330" }); t.textContent = title;
+    t = el("text", { x: x0 + w - 4, y: bot + 18, "font-size": 11, fill: "#4b5468", "text-anchor": "end" }); t.textContent = "distance from nucleus r →";
+    const path = fn => { let d = ""; for (let i = 0; i <= 300; i++) { const r = 0.02 + i / 300 * (RMAX - 0.02); const v = Math.max(ylo, Math.min(yhi, fn(r))); d += (i ? "L" : "M") + X(r).toFixed(1) + " " + Y(v).toFixed(1); } return d; };
+    el("path", { d: path(fA), fill: "none", stroke: "#c4532f", "stroke-width": 2 });
+    el("path", { d: path(fP), fill: "none", stroke: "#2f5bd3", "stroke-width": 2.4, "stroke-dasharray": "7 4" });
+    t = el("text", { x: x0 + w - 8, y: labY, "font-size": 12, fill: "#c4532f", "text-anchor": "end" }); t.textContent = labA;
+    t = el("text", { x: x0 + w - 8, y: labY + 16, "font-size": 12, fill: "#2f5bd3", "text-anchor": "end" }); t.textContent = labP;
+  }
+  panel(20, "Potential", vAE, vPS, -6, 0.5, "all-electron −Z/r (diverges)", "pseudopotential (smooth)", 150);
+  panel(350, "Valence wavefunction", psAE, psPS, -1, 1.2, "all-electron (nodes in core)", "pseudo-wavefunction (nodeless)", 42);
+})();
+
+/* ===================== Widget B: SCF loop (toy model) ===================== */
+(function () {
+  const canvas = document.getElementById("scf-canvas");
+  if (!canvas) return;
+  const CW = 420, CH = 300;
+  const ctx = Site.setupCanvas(canvas, CW, CH);
+  const nodes = [1, 2, 3, 4, 5].map(i => document.getElementById("scf-n" + i));
+  const start = document.getElementById("scf-n0");
+  const alphaIn = document.getElementById("scf-alpha"), alphaOut = document.getElementById("scf-alpha-out");
+  const kerker = document.getElementById("scf-kerker");
+  const runBtn = document.getElementById("scf-run"), resetBtn = document.getElementById("scf-reset");
+  const readout = document.getElementById("scf-readout");
+  const TOL = 1e-6, MAXIT = 40;
+
+  let alpha = 0.2, running = false, visible = false, timer = null;
+  let it = 0, phase = 0, res = [], e1 = 1, e2 = 0.6, status = "ready";
+
+  function rates() {
+    // error factor per iteration of each mode: 1 - alpha * (1 + response). Plain mixing converges only for alpha < 2/7.5
+    const chiSlow = kerker.checked ? 1.5 : 7.5;    // (1 + response) of the long-wavelength "sloshing" mode
+    return [1 - alpha * 2.0, 1 - alpha * chiSlow];
+  }
+  function reset() {
+    it = 0; phase = 0; e1 = 1; e2 = 0.6; res = [Math.abs(e1) + Math.abs(e2)]; status = "ready";
+    setNode(-1); start.classList.add("on");
+    draw(); report();
+  }
+  function setNode(k) {
+    start.classList.remove("on");
+    nodes.forEach((n, i) => { n.classList.remove("on", "done", "fail"); if (i === k) n.classList.add("on"); });
+  }
+  function finished() { return status === "converged" || status === "diverged" || status === "max"; }
+  function tick() {
+    if (finished()) { finish(); return; }
+    setNode(phase);
+    if (phase === 2) {                      // new density computed -> new residual
+      const r = rates();
+      e1 *= r[0]; e2 *= r[1]; it++;
+      res.push(Math.abs(e1) + Math.abs(e2));
+      draw();
+    }
+    if (phase === 3) {                      // convergence check
+      const last = res[res.length - 1];
+      if (last < TOL) status = "converged";
+      else if (!(last < 1e3)) status = "diverged";
+      else if (it >= MAXIT) status = "max";
+      if (finished()) { nodes[3].classList.remove("on"); nodes[3].classList.add(status === "converged" ? "done" : "fail"); }
+      report();
+      if (finished()) { finish(); return; }
+    }
+    phase = (phase + 1) % 5;
+  }
+  function halt() { if (timer) { clearInterval(timer); timer = null; } }
+  function finish() { halt(); running = false; runBtn.textContent = "Run"; }
+  function play() {
+    if (!running || !visible || timer) return;
+    if (finished()) reset();
+    status = "running";
+    timer = setInterval(tick, 90);
+  }
+  runBtn.addEventListener("click", () => {
+    if (running) { running = false; halt(); runBtn.textContent = "Run"; return; }
+    running = true; runBtn.textContent = "Pause"; play();
+  });
+  resetBtn.addEventListener("click", () => { finish(); reset(); });
+  Site.bindRange(alphaIn, alphaOut, v => v.toFixed(2), v => { alpha = v; if (!running) reset(); });
+  kerker.addEventListener("change", () => { if (!running) reset(); });
+
+  function report() {
+    const r = rates();
+    const rho = Math.max(Math.abs(r[0]), Math.abs(r[1]));
+    let msg = `iteration ${it} · ‖Δn‖ = ${res[res.length - 1].toExponential(2)} · worst error factor per iteration = ${rho.toFixed(2)}`;
+    if (status === "converged") msg += ` · converged in ${it} iterations ✔`;
+    else if (status === "diverged") msg += " · diverged: charge sloshing (reduce α or precondition)";
+    else if (status === "max") msg += ` · not converged after ${MAXIT} iterations`;
+    else if (rho >= 1) msg += " · factor ≥ 1: this setting will not converge";
+    readout.textContent = msg;
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, CW, CH);
+    const L = 46, R = 12, T = 14, B = 36;
+    const X = k => L + k / MAXIT * (CW - L - R);
+    const Y = lg => T + (2 - lg) / (2 + 8) * (CH - T - B);     // log10 range [-8, 2]
+    ctx.strokeStyle = "#e2ded4"; ctx.lineWidth = 1; ctx.font = "11px sans-serif"; ctx.fillStyle = "#4b5468";
+    ctx.textAlign = "right";
+    for (let lg = -8; lg <= 2; lg += 2) { const y = Y(lg); ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(CW - R, y); ctx.stroke(); ctx.fillText("1e" + lg, L - 4, y + 4); }
+    ctx.textAlign = "center";
+    for (let k = 0; k <= MAXIT; k += 10) ctx.fillText(String(k), X(k), CH - B + 14);
+    ctx.fillText("SCF iteration", (L + CW - R) / 2, CH - 6);
+    ctx.save(); ctx.translate(11, (T + CH - B) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText("‖n_out − n_in‖", 0, 0); ctx.restore();
+    // tolerance
+    ctx.strokeStyle = "#2e9a4f"; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(L, Y(-6)); ctx.lineTo(CW - R, Y(-6)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#2e9a4f"; ctx.textAlign = "right"; ctx.fillText("tolerance", CW - R - 2, Y(-6) - 4);
+    // residual curve
+    ctx.strokeStyle = "#7b4bc4"; ctx.fillStyle = "#7b4bc4"; ctx.lineWidth = 2;
+    ctx.beginPath();
+    res.forEach((r, k) => { const lg = Math.max(-8, Math.min(2, Math.log10(Math.max(r, 1e-12)))); const x = X(k), y = Y(lg); if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+    ctx.stroke();
+    res.forEach((r, k) => { const lg = Math.max(-8, Math.min(2, Math.log10(Math.max(r, 1e-12)))); ctx.beginPath(); ctx.arc(X(k), Y(lg), 2.5, 0, 2 * Math.PI); ctx.fill(); });
+  }
+
+  Site.whenVisible(canvas, () => { visible = true; play(); }, () => { visible = false; halt(); });
+  reset();
+})();
+</script>
+</body>
+</html>

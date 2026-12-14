@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Physics: fields and their laws — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  details { margin: .5em 0; } details summary { cursor: pointer; font-weight: 600; }
+  .tbl-wrap { overflow-x: auto; }
+  .ftab { min-width: 940px; table-layout: fixed; }
+  .ftab td, .ftab th { font-size: .86rem; }
+  .ftab th:nth-child(1) { width: 10%; } .ftab th:nth-child(2) { width: 13%; } .ftab th:nth-child(3) { width: 22%; }
+  .ftab th:nth-child(4) { width: 19%; } .ftab th:nth-child(5) { width: 13%; } .ftab th:nth-child(6) { width: 15%; } .ftab th:nth-child(7) { width: 8%; }
+  .ftab .sub { display: block; font-size: .8rem; color: var(--ink-soft); }
+  /* three axes diagram */
+  .axes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 1em 0 .4em; }
+  .axis { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; position: relative; }
+  .axis h3 { margin: 0 0 2px; font-size: 1.05rem; }
+  .axis .q { font-size: .84rem; color: var(--ink-soft); margin: 0 0 8px; }
+  .axis .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .axis .chip { font-size: .8rem; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-alt); color: var(--ink-soft); }
+  .axis .chip.on { color: #fff; font-weight: 600; border-color: transparent; }
+  .axis-top { height: 5px; border-radius: 3px; margin: -4px 0 10px; }
+  .axes-sum { text-align: center; font-size: .92rem; color: var(--ink-soft); }
+  .axes-sum b { color: var(--ink); }
+  @media (max-width: 760px) { .axes { grid-template-columns: 1fr; } }
+  /* coupling matrix */
+  .cm-wrap { display: grid; grid-template-columns: minmax(0, 430px) minmax(0, 1fr); gap: 18px; align-items: start; }
+  .cm-wrap > * { min-width: 0; }
+  @media (max-width: 900px) { .cm-wrap { grid-template-columns: 1fr; } }
+  .cm-scroll { overflow-x: auto; }
+  table.cm { border-collapse: separate; border-spacing: 3px; width: auto; margin: 0; font-size: .8rem; }
+  table.cm th, table.cm td { border: none; padding: 0; text-align: center; vertical-align: middle; background: none; }
+  table.cm thead th { font-weight: 600; color: var(--ink-soft); height: 30px; line-height: 1.1; }
+  table.cm tbody th { text-align: right; padding-right: 6px; font-weight: 600; color: var(--ink-soft); white-space: nowrap; }
+  table.cm th.corner { font-size: .7rem; color: var(--ink-faint); font-weight: 400; text-align: left; }
+  .cm-cell { width: 40px; height: 40px; border-radius: 7px; border: 1px solid var(--line); cursor: pointer; font: inherit;
+    font-size: .95rem; display: grid; place-items: center; color: var(--ink); background: #fff; position: relative; padding: 0; }
+  .cm-cell.s3 { background: var(--c-phys); color: #fff; border-color: var(--c-phys); }
+  .cm-cell.s2 { background: rgba(138, 109, 31, .45); color: #fff; border-color: rgba(138, 109, 31, .5); }
+  .cm-cell.s1 { background: rgba(138, 109, 31, .13); color: var(--ink-soft); }
+  .cm-cell.diag { background: repeating-linear-gradient(45deg, #f2f0ea, #f2f0ea 4px, #fff 4px, #fff 8px); color: var(--ink-faint); }
+  .cm-cell:hover { outline: 2px solid var(--ink-soft); outline-offset: 1px; }
+  .cm-cell.sel { outline: 3px solid var(--accent); outline-offset: 1px; z-index: 2; }
+  .cm-cell.br-keep::after, .cm-cell.br-drop::after { content: "B"; position: absolute; top: -6px; right: -6px; width: 15px; height: 15px;
+    border-radius: 50%; font-size: .62rem; font-weight: 700; line-height: 15px; color: #fff; background: #c4532f; }
+  .cm-cell.br-drop::after { background: #8a92a3; }
+  .cm-cell.br-keep { box-shadow: 0 0 0 2px #c4532f; }
+  .cm-cell.br-drop { box-shadow: 0 0 0 2px #8a92a3; }
+  .cm-key { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .78rem; color: var(--ink-soft); margin-top: 10px; align-items: center; }
+  .cm-key i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 5px; border: 1px solid var(--line); }
+  .cm-panel { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; min-height: 340px; }
+  .cm-panel h3 { margin: 0 0 4px; font-size: 1.08rem; }
+  .cm-panel .dirline { font-size: .82rem; color: var(--ink-soft); margin: 0 0 6px; }
+  .cm-panel .katex-display { margin: .5em 0; }
+  .cm-panel dl { margin: 6px 0 0; font-size: .9rem; }
+  .cm-panel dt { font-weight: 700; font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-faint); margin-top: 8px; }
+  .cm-panel dd { margin: 2px 0 0; }
+  .cm-badge { display: inline-block; font-size: .74rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; color: #fff; margin-right: 6px; }
+  .cm-bracket { margin-top: 10px; border-left: 4px solid #c4532f; background: #fbefe9; padding: 6px 12px; border-radius: 0 8px 8px 0; font-size: .9rem; }
+  .cm-links { margin-top: 10px; font-size: .86rem; }
+  @media (max-width: 480px) {
+    table.cm { border-spacing: 2px; font-size: .72rem; }
+    .cm-cell { width: 34px; height: 34px; font-size: .85rem; }
+    table.cm tbody th { padding-right: 3px; }
+    .cm-panel { padding: 10px 10px; }
+  }
+</style>
+</head>
+<body data-root="../" data-page="physics">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-phys)">Section 3 · Physics</div>
+  <h1>Physics: fields and their laws</h1>
+  <p class="lede">Heat, solid mechanics, fluid flow, mass transport, electricity, magnetism and phase field look like seven
+    different subjects. They are seven versions of one pattern: a field, a balance law, a material law, and the PDE that comes
+    out. This section is the reference for each field. This page shows the shared pattern, how far the analogies between fields
+    go, and, in a live matrix, how each field acts on the others.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#axes">Three axes: where, what, how</a></li>
+    <li><a href="#pattern">The common pattern</a></li>
+    <li><a href="#not-here">Why electrons and atoms are not here</a></li>
+    <li><a href="#analogy">One law, five names</a></li>
+    <li><a href="#coupling">Live: the coupling matrix</a></li>
+    <li><a href="#bracket">In the bracket</a></li>
+    <li><a href="#pages">The field pages</a></li>
+    <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References and further reading</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="axes">1. Three axes: where, what, how</h2>
+  <p>Every simulation on this site is one choice on each of three independent axes. <b>Levels</b> say <em>where</em>: the
+    length and time scale, from electrons to engineering parts. <b>Physics</b> says <em>what</em>: which field is computed and
+    which laws govern it. <b>Methods</b> say <em>how</em>: the numerics that turn the equations into numbers. The axes are
+    independent. Heat conduction is the same physics whether you solve it with finite differences or finite elements, and
+    finite elements solve heat, elasticity and magnetism alike.</p>
+  <div class="axes" role="figure" aria-label="Three axes: levels (where), physics (what), methods (how), with the bracket's choice highlighted on each">
+    <div class="axis"><div class="axis-top" style="background:var(--c-cont)"></div>
+      <h3>Levels: where</h3><p class="q">Which scale? (Section 2)</p>
+      <div class="chips">
+        <a class="chip" href="../levels/electronic.html">electronic</a>
+        <a class="chip" href="../levels/atomistic.html">atomistic</a>
+        <a class="chip" href="../levels/mesoscale.html">mesoscale</a>
+        <a class="chip on" style="background:var(--c-cont)" href="../levels/continuum.html">continuum</a>
+      </div></div>
+    <div class="axis"><div class="axis-top" style="background:var(--c-phys)"></div>
+      <h3>Physics: what</h3><p class="q">Which field, which laws? (this section)</p>
+      <div class="chips">
+        <a class="chip on" style="background:var(--c-phys)" href="heat.html">heat</a>
+        <a class="chip on" style="background:var(--c-phys)" href="solid-mechanics.html">solid mechanics</a>
+        <a class="chip" href="fluid-flow.html">fluid flow</a>
+        <a class="chip" href="mass-transport.html">mass transport</a>
+        <a class="chip" href="electricity.html">electricity</a>
+        <a class="chip" href="magnetism.html">magnetism</a>
+        <a class="chip" href="phase-field.html">phase field</a>
+      </div></div>
+    <div class="axis"><div class="axis-top" style="background:var(--c-fem)"></div>
+      <h3>Methods: how</h3><p class="q">Which numerics? (Section 4)</p>
+      <div class="chips">
+        <a class="chip" href="../methods/fdm.html">FDM</a>
+        <a class="chip" href="../methods/fvm.html">FVM</a>
+        <a class="chip on" style="background:var(--c-fem)" href="../methods/fem.html">FEM</a>
+        <a class="chip" href="../methods/advanced-discretisation.html#spectral">spectral</a>
+        <a class="chip" href="../methods/meshless-particle.html">particles</a>
+        <a class="chip" href="../methods/time-integration.html">time stepping</a>
+      </div></div>
+  </div>
+  <p class="axes-sum">Highlighted: the <a href="../modelling/index.html">Modelling</a> section's bracket =
+    <b>continuum</b> × <b>heat + solid mechanics</b> × <b>FEM</b>. The <a href="../map.html">map</a> tabulates which methods are
+    used for which level and which field.</p>
+  <p>The <a href="../modelling/index.html">Modelling</a> pages teach how to <em>choose</em> along these axes for a given
+    problem. The Physics pages are the reference you consult while doing so: for one field, the laws, the material data,
+    the boundary conditions, the regimes, and the couplings.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="pattern">2. The common pattern of every field theory</h2>
+  <div class="flow">
+    <span class="node"><b>field</b> $T,\ \mathbf u,\ \mathbf v,\ c,\ V,\ \mathbf A,\ \phi$</span><span class="arrow">→</span>
+    <span class="node"><b>balance law</b> (exact)</span><span class="arrow">+</span>
+    <span class="node" style="border-color:var(--c-phys)"><b>constitutive / flux law</b> (material)</span><span class="arrow">=</span>
+    <span class="node"><b>PDE</b></span><span class="arrow">→</span>
+    <span class="node"><b>type</b>: elliptic · parabolic · hyperbolic</span><span class="arrow">+</span>
+    <span class="node"><b>boundary &amp; initial conditions</b></span>
+  </div>
+  <p>The <b>balance law</b> says what is conserved: energy, momentum, mass, species, charge, magnetic flux. It is the same
+    for every material. The <b>constitutive law</b> says how this material responds: the flux that a gradient drives, or
+    the stress that a strain causes. It is approximate and has parameters that you measure or compute at a lower level
+    <a class="cite" href="#ref-2">[2]</a>. Together they give a PDE, and the PDE's <b>type</b> decides how information
+    travels and therefore which solver suits it (see
+    <a href="../levels/continuum.html#classes">elliptic, parabolic, hyperbolic</a>). Every field page uses the same
+    sections in the same order: <code>#field</code>, <code>#balance</code>, <code>#constitutive</code>, <code>#pde</code>,
+    <code>#bc</code>, <code>#demo</code>, <code>#methods</code>, <code>#coupling</code>, <code>#scales</code>,
+    <code>#bracket</code>.</p>
+  <div class="tbl-wrap"><table class="ftab">
+    <tr><th>Field</th><th>Field variable</th><th>Balance law</th><th>Flux / constitutive law</th><th>PDE type</th><th>Key dimensionless number</th><th>Page</th></tr>
+    <tr><td><b>Heat</b></td><td>temperature $T$ [K]<span class="sub">scalar</span></td>
+      <td>energy: $\rho c\,\partial_t T + \nabla\cdot\mathbf q = r$</td><td>Fourier: $\mathbf q = -k\nabla T$</td>
+      <td>parabolic (transient), elliptic (steady)</td>
+      <td>Biot $hL/k$, Fourier $at/L^2$<span class="sub">5 mm Al strap in air: Bi ≈ 10⁻³</span></td>
+      <td><a href="heat.html">Heat →</a></td></tr>
+    <tr><td><b>Solid mechanics</b></td><td>displacement $\mathbf u$ [m]<span class="sub">vector; stress is a tensor</span></td>
+      <td>momentum: $\rho\ddot{\mathbf u} = \nabla\cdot\boldsymbol\sigma + \mathbf b$</td><td>Hooke: $\boldsymbol\sigma = \mathbf C:\boldsymbol\varepsilon$ (+ plasticity)</td>
+      <td>elliptic (static), hyperbolic (dynamic)</td>
+      <td>strain $\varepsilon$, $\sigma/\sigma_y$, load time / wave transit<span class="sub">bracket: 600 s vs 20 µs → static</span></td>
+      <td><a href="solid-mechanics.html">Solid mechanics →</a></td></tr>
+    <tr><td><b>Fluid flow</b></td><td>velocity $\mathbf v$ [m/s], pressure $p$ [Pa]<span class="sub">vector + scalar</span></td>
+      <td>mass + momentum: $\nabla\cdot\mathbf v = 0$, $\rho\,D\mathbf v/Dt = \nabla\cdot\boldsymbol\sigma + \mathbf f$</td>
+      <td>Newtonian: $\boldsymbol\sigma = -p\mathbf I + 2\mu\mathbf D$</td>
+      <td>mixed: advection–diffusion + elliptic pressure constraint</td>
+      <td>Reynolds $UL/\nu$<span class="sub">pipe flow turbulent above ≈ 2300</span></td>
+      <td><a href="fluid-flow.html">Fluid flow →</a></td></tr>
+    <tr><td><b>Mass transport</b></td><td>concentration $c$ [mol/m³]<span class="sub">scalar (one per species)</span></td>
+      <td>species: $\partial_t c + \nabla\cdot\mathbf J = r_c$</td><td>Fick: $\mathbf J = -D\nabla c$ (+ advection $c\mathbf v$)</td>
+      <td>parabolic; near-hyperbolic when advection dominates</td>
+      <td>Péclet $UL/D$, Damköhler<span class="sub">salt in water, 1 cm/s over 1 cm: Pe ≈ 7×10⁴</span></td>
+      <td><a href="mass-transport.html">Mass transport →</a></td></tr>
+    <tr><td><b>Electricity</b></td><td>potential $V$ [V]<span class="sub">scalar; $\mathbf E = -\nabla V$</span></td>
+      <td>charge: $\partial_t\rho_q + \nabla\cdot\mathbf j = 0$ → $\nabla\cdot\mathbf j = 0$</td><td>Ohm: $\mathbf j = -\sigma_e\nabla V$; $\mathbf D = \epsilon\mathbf E$</td>
+      <td>elliptic (quasi-static)</td>
+      <td>charge relaxation $\epsilon/\sigma_e$ vs process time<span class="sub">metals: ≈ 10⁻¹⁹ s → always quasi-static</span></td>
+      <td><a href="electricity.html">Electricity →</a></td></tr>
+    <tr><td><b>Magnetism &amp; EM waves</b></td><td>vector potential $\mathbf A$ [Wb/m]<span class="sub">$\mathbf B = \nabla\times\mathbf A$</span></td>
+      <td>Maxwell: $\nabla\times\mathbf H = \mathbf j + \partial_t\mathbf D$, $\nabla\times\mathbf E = -\partial_t\mathbf B$, $\nabla\cdot\mathbf B = 0$</td>
+      <td>$\mathbf B = \mu\mathbf H$ (+ Ohm for eddy currents)</td>
+      <td>elliptic (static), parabolic (eddy currents), hyperbolic (waves)</td>
+      <td>size / skin depth $L/\delta$, $\delta = \sqrt{2/\omega\mu\sigma_e}$<span class="sub">copper at 50 Hz: δ ≈ 9 mm</span></td>
+      <td><a href="magnetism.html">Magnetism →</a></td></tr>
+    <tr><td><b>Phase field</b></td><td>order parameter $\phi$ or composition $c$<span class="sub">scalar(s), dimensionless</span></td>
+      <td>none for $\phi$ (relaxation); species for $c$</td><td>free-energy functional $F[\phi]$; $\partial_t\phi = -L\,\delta F/\delta\phi$ or $\mathbf J = -M\nabla\,\delta F/\delta c$</td>
+      <td>parabolic, nonlinear, 2nd (Allen–Cahn) or 4th (Cahn–Hilliard) order</td>
+      <td>interface width / pattern size<span class="sub">must be small and must not change the answer</span></td>
+      <td><a href="phase-field.html">Phase field →</a></td></tr>
+  </table></div>
+  <p>Two rows stand out. <b>Electricity</b> has a time derivative in its balance law, but in a conductor that term
+    disappears almost instantly, so the problem is elliptic even when the current changes. <b>Phase field</b> is built
+    differently. Its "constitutive law" is an energy functional, and for a non-conserved order parameter there is no balance
+    law at all: the field simply relaxes downhill in energy. It belongs here because it is a field theory, not a numerical
+    method.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="not-here">3. Why electrons and atoms are not here</h2>
+  <p>The fields above are <b>continuum fields</b>: averages over a volume that contains many atoms, defined at every point,
+    obeying local balance laws. One description holds for a microchip and for a bridge, wherever the continuum hypothesis
+    holds. Electrons and atoms are different on two counts:</p>
+  <ul>
+    <li><b>They belong to one scale.</b> The Schrödinger or Kohn–Sham equation for electrons describes ångströms and
+      femtoseconds; Newton's equations for atoms describe nanometres and nanoseconds. They are levels of description, and they
+      have their own pages: <a href="../levels/electronic.html">electronic structure</a> and
+      <a href="../levels/atomistic.html">atomistic</a>.</li>
+    <li><b>They are not continuum fields.</b> An atom's position is a particle coordinate, not a field over space. The electron
+      density is a field, but it comes from an eigenvalue problem with no flux law of the form "flux = property × gradient".</li>
+  </ul>
+  <p>The two levels still matter to this section, because they <em>supply</em> its constitutive parameters. DFT gives
+    elastic constants and Seebeck coefficients; molecular dynamics gives diffusivities, viscosities and thermal
+    conductivities; the mesoscale gives effective properties of microstructures. Each field page's <code>#scales</code>
+    section says where its continuum description breaks down.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="analogy">4. One law, five names: flux = − property × gradient</h2>
+  <p>Fourier, Fick, Ohm and Darcy all wrote the same law for different quantities. Each says that a flux flows down the
+    gradient of a potential, in proportion to a material property <a class="cite" href="#ref-1">[1]</a>. Hooke's law looks
+    similar but differs in an important way.</p>
+  <div class="tbl-wrap"><table>
+    <tr><th>Law</th><th>Flux</th><th>= − property ×</th><th>gradient of</th><th>Where the analogy breaks</th></tr>
+    <tr><td><b>Fourier</b> (heat)</td><td>heat flux $\mathbf q$ [W/m²]</td><td>conductivity $k$ [W/(m K)]</td><td>temperature $T$</td>
+      <td>Below the phonon mean free path (nanostructures) and at picosecond times. Anisotropic crystals need a tensor $k$.</td></tr>
+    <tr><td><b>Fick</b> (species)</td><td>molar flux $\mathbf J$ [mol/(m² s)]</td><td>diffusivity $D$ [m²/s]</td><td>concentration $c$</td>
+      <td>The real driving force is the chemical potential, not $c$. Species can diffuse <em>uphill</em> (spinodal decomposition →
+        <a href="phase-field.html">phase field</a>) or be driven by stress <a class="cite" href="#ref-8">[8]</a>.</td></tr>
+    <tr><td><b>Ohm</b> (charge)</td><td>current density $\mathbf j$ [A/m²]</td><td>conductivity $\sigma_e$ [S/m]</td><td>potential $V$</td>
+      <td>Semiconductor junctions, very high fields and superconductors. In a magnetic field (Hall effect) $\sigma_e$ becomes a tensor.</td></tr>
+    <tr><td><b>Darcy</b> (porous flow)</td><td>volume flux $\mathbf q$ [m/s]</td><td>$\kappa/\mu$ (permeability / viscosity)</td><td>pressure $p$</td>
+      <td>Fails when inertia in the pores matters (Forchheimer correction) and for gas in very fine pores (slip).</td></tr>
+    <tr><td><b>Hooke</b> (stress)</td><td>stress $\boldsymbol\sigma$ (momentum flux) [Pa]</td><td>stiffness $\mathbf C$ (rank-4 tensor)</td><td>displacement $\mathbf u$ (via $\boldsymbol\varepsilon$)</td>
+      <td>Formally it fits: $-\boldsymbol\sigma$ is the momentum flux. But the property is a rank-4 tensor acting on the gradient of a
+        vector field, and the momentum balance has no first-order storage term. Statics is therefore elliptic, and dynamics
+        ($\rho\ddot{\mathbf u}$) gives <b>waves</b>, not diffusion. Hooke's law also fails at yield and at large strain.</td></tr>
+  </table></div>
+  <p>Combined with a balance law that has a storage term, the first four laws give the same <b>diffusion equation</b>
+    $\partial_t\theta = \nabla\cdot(\mathcal D\nabla\theta)$, so one solver can handle all of them. Each field then has a
+    <em>diffusivity</em>: thermal $a = k/\rho c$, species $D$, momentum $\nu = \mu/\rho$, and magnetic $\eta = 1/\mu_0\sigma_e$.
+    The time to cross a length $L$ is about $L^2/\mathcal D$, and ratios of diffusivities give the classic numbers
+    (Prandtl $\nu/a$, Schmidt $\nu/D$, Lewis $a/D$):</p>
+  <div class="tbl-wrap"><table>
+    <tr><th>What diffuses</th><th>Material</th><th>Diffusivity [m²/s]</th><th>Time to cross 1 cm ($L^2/\mathcal D$)</th></tr>
+    <tr><td>magnetic field</td><td>copper ($\sigma_e = 5.96\times10^7$ S/m)</td><td>1.3×10⁻²</td><td>7.5 ms</td></tr>
+    <tr><td>heat</td><td>aluminium (the bracket)</td><td>6.2×10⁻⁵</td><td>1.6 s</td></tr>
+    <tr><td>momentum</td><td>air</td><td>1.5×10⁻⁵</td><td>7 s</td></tr>
+    <tr><td>momentum</td><td>water</td><td>1.0×10⁻⁶</td><td>100 s</td></tr>
+    <tr><td>heat</td><td>water</td><td>1.4×10⁻⁷</td><td>12 min</td></tr>
+    <tr><td>dissolved salt</td><td>water</td><td>1.5×10⁻⁹</td><td>19 h</td></tr>
+  </table></div>
+  <div class="callout idea"><p><b>Where the analogy stops being useful.</b> (1) Real materials have <em>cross</em> terms:
+    a temperature gradient drives current (Seebeck) and species (Soret), and a current carries heat (Peltier). Onsager showed
+    that these cross coefficients are symmetric <a class="cite" href="#ref-3">[3]</a>. They are the couplings in the matrix
+    below. (2) The property often depends on the field itself ($k(T)$, $D(c)$, $\mu(H)$), which makes the PDE nonlinear.
+    (3) A moving medium adds advection, and when advection dominates the equation behaves hyperbolically. (4) Charge has
+    almost no storage in a conductor, so Ohm's law gives an elliptic equation, not a diffusion equation.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="coupling">5. Live: the coupling matrix</h2>
+  <p>A coupling is a term in one field's equation that contains another field (<a href="../modelling/coupling.html">Modelling:
+    coupling decisions</a> explains how to estimate whether it matters). The matrix lists the known couplings between the seven
+    fields. The <b>row</b> is the cause and the <b>column</b> is the field affected. Click a cell to see the term, what it means
+    physically, a rough size, an example, and whether the coupling is usually one-way or two-way.</p>
+  <div class="widget" id="cm">
+    <p class="widget-title">Coupling matrix: row acts on column</p>
+    <p class="widget-sub">Colour = how often the coupling decides the answer in practice. Arrow: ⇄ usually two-way, → this
+      direction usually dominates, · usually weak or niche. The <b>B</b> badges trace the bracket of the Modelling section: heat →
+      solid mechanics kept, solid mechanics → heat estimated and dropped.</p>
+    <div class="cm-wrap">
+      <div>
+        <div class="cm-scroll"><table class="cm" id="cm-table" aria-label="Coupling matrix between seven fields"></table></div>
+        <div class="cm-key">
+          <span><i style="background:var(--c-phys)"></i>often decisive</span>
+          <span><i style="background:rgba(138,109,31,.45)"></i>problem-dependent</span>
+          <span><i style="background:rgba(138,109,31,.13)"></i>weak or niche</span>
+          <span><i style="background:repeating-linear-gradient(45deg,#f2f0ea,#f2f0ea 3px,#fff 3px,#fff 6px)"></i>self (nonlinearity)</span>
+        </div>
+      </div>
+      <div class="cm-panel" id="cm-panel" aria-live="polite"></div>
+    </div>
+    <div class="readout" id="cm-readout"></div>
+  </div>
+  <p>Some patterns in the matrix. <b>Heat is the hub.</b> Almost every dissipative process ends as heat (Joule, eddy currents,
+    plastic work, reactions), and almost every property depends on temperature, so the heat row and column are the busiest.
+    <b>Electricity and magnetism</b> are one field theory, Maxwell's <a class="cite" href="#ref-4">[4]</a>, split in two because at
+    low frequency the coupling between them can be handled one way at a time. <b>Phase field couples to everything</b> through
+    extra terms in its free energy. That is its strength, and also its trap: each term needs a mechanism and a magnitude (see
+    the <a href="../modelling/coupling.html#lesson">17-orders-of-magnitude lesson</a>).</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="bracket">6. In the bracket</h2>
+  <div class="callout ok" id="bracket-box"><p><b>The bracket needs two fields and one coupling.</b> The aluminium strap
+    (100 × 30 × 5 mm, Ø8 mm fitted bolt hole, cycled 20 ↔ 120 °C) needs <a href="heat.html#bracket">heat</a> and
+    <a href="solid-mechanics.html#bracket">solid mechanics</a>, joined by one cell of the matrix: <b>heat → solid mechanics</b>
+    through the thermal strain. Fully held, that gives $E\alpha\Delta T\approx 160$ MPa; with restraint factor 0.8 and $K_t\approx 3.3$ at
+    the hole the elastic peak is ≈ 425 MPa, above the 275 MPa yield. The reverse cell was estimated and dropped. Thermoelastic
+    heating is $\alpha T_0\Delta\sigma/\rho c\approx 0.5$ K <a class="cite" href="#ref-5">[5]</a> and plastic dissipation about
+    0.2 K <a class="cite" href="#ref-6">[6]</a>, both against a 100 K swing, so $r_{u\to T}\approx 0.005$. The model is therefore
+    <b>one-way</b>: solve the temperature, then use it as the mechanical load (<a href="../modelling/coupling.html#bracket">Modelling:
+    the bracket's couplings</a>). The other five fields do not enter. No current flows, the air enters only through a
+    heat-transfer coefficient in a boundary condition, and no phase change is modelled (120 °C is below the ≈ 160–180 °C used to age 6061-T6).</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="pages">7. The field pages</h2>
+  <div class="grid grid-3">
+    <a class="card" href="heat.html"><span class="band" style="background:var(--c-phys)"></span><h3>Heat</h3>
+      <p>Temperature, Fourier's law, the heat equation; conduction, convection and radiation boundary conditions; Biot and Fourier numbers.</p></a>
+    <a class="card" href="solid-mechanics.html"><span class="band" style="background:var(--c-phys)"></span><h3>Solid mechanics</h3>
+      <p>Displacement, stress and strain; elasticity, plasticity and microstructure; static equilibrium and elastic waves.</p></a>
+    <a class="card" href="fluid-flow.html"><span class="band" style="background:var(--c-phys)"></span><h3>Fluid flow</h3>
+      <p>Navier–Stokes, the pressure constraint, the Reynolds number, boundary layers and turbulence.</p></a>
+    <a class="card" href="mass-transport.html"><span class="band" style="background:var(--c-phys)"></span><h3>Mass transport</h3>
+      <p>Diffusion, advection and reaction; Fick's law and its limits; Péclet and Damköhler numbers.</p></a>
+    <a class="card" href="electricity.html"><span class="band" style="background:var(--c-phys)"></span><h3>Electricity</h3>
+      <p>Potential, Ohm's law and charge conservation; electrostatics and current flow; Joule heating.</p></a>
+    <a class="card" href="magnetism.html"><span class="band" style="background:var(--c-phys)"></span><h3>Magnetism &amp; EM waves</h3>
+      <p>Maxwell's equations, the vector potential, eddy currents and skin depth, electromagnetic waves.</p></a>
+    <a class="card" href="phase-field.html"><span class="band" style="background:var(--c-phys)"></span><h3>Phase field</h3>
+      <p>Order parameters and free-energy functionals; Allen–Cahn and Cahn–Hilliard; dendrites, precipitates, fracture.</p></a>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">8. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>Fourier's and Hooke's laws both read "flux = property × gradient". Why does heat diffuse while a struck bar rings?</summary>
+      <p>The heat balance has a <em>first</em> time derivative of the stored quantity, $\rho c\,\partial_t T$, which gives a
+        parabolic equation that smooths. The momentum balance has a <em>second</em> derivative, $\rho\ddot{\mathbf u}$, which gives
+        a hyperbolic equation that carries waves at finite speed. In statics there is no storage term at all, so the problem is
+        elliptic.</p></details>
+    <details><summary>Why is the electricity equation elliptic even when the current changes in time?</summary>
+      <p>The storage term in the charge balance relaxes in the charge-relaxation time $\epsilon/\sigma_e$, about $10^{-19}$ s in a
+        metal (in reality limited by electron collisions, ~10⁻¹⁴ s). Either way it is instantaneous on engineering time scales,
+        so $\nabla\cdot\mathbf j = 0$ holds at every moment and the potential follows the boundary conditions at once.</p></details>
+    <details><summary>A 1 cm copper bar: which reaches its new state faster after a sudden change, the magnetic field or the temperature?</summary>
+      <p>Magnetic diffusivity $1/\mu_0\sigma_e\approx 1.3\times10^{-2}$ m²/s gives $L^2/\eta\approx 7.5$ ms. Thermal diffusivity
+        of copper $\approx 1.2\times10^{-4}$ m²/s gives ≈ 0.9 s. The field settles more than 100 times faster, which is why
+        induction heating is solved as a fast electromagnetic problem inside each step of a slow thermal one.</p></details>
+    <details><summary>Which cells of the matrix does the bracket use, and why only one direction?</summary>
+      <p>Heat → solid mechanics (thermal strain, ≈ 160 MPa fully held) is the load. Solid mechanics → heat (thermoelastic
+        0.5 K, plastic 0.2 K) is below 1 % of the 100 K swing, so it is dropped and the coupling is one-way.</p></details>
+    <details><summary>Is "phase field" a numerical method?</summary>
+      <p>No. It is a field theory: an order parameter, a free energy, and gradient-flow dynamics. The resulting PDE is then
+        solved with FDM, FFT spectral or FEM, like any other field on this page.</p></details>
+  </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Bird, R. B., Stewart, W. E. &amp; Lightfoot, E. N. (2002). <i>Transport Phenomena</i>, 2nd ed. Wiley, New York.
+      <span class="why">The parallel treatment of momentum, heat and mass transport: the flux laws and their analogies.</span></li>
+    <li id="ref-2">Gurtin, M. E., Fried, E. &amp; Anand, L. (2010). <i>The Mechanics and Thermodynamics of Continua</i>. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9780511762956">doi:10.1017/CBO9780511762956</a>
+      <span class="why">Balance laws and thermodynamically consistent constitutive theory, the common pattern of Section 2.</span></li>
+    <li id="ref-3">Onsager, L. (1931). Reciprocal relations in irreversible processes. I. <i>Physical Review</i> 37, 405–426.
+      <a href="https://doi.org/10.1103/PhysRev.37.405">doi:10.1103/PhysRev.37.405</a>
+      <span class="why">Cross-coupled fluxes (Seebeck/Peltier, Soret) and the symmetry of their coefficients.</span></li>
+    <li id="ref-4">Jackson, J. D. (1999). <i>Classical Electrodynamics</i>, 3rd ed. Wiley, New York.
+      <span class="why">Maxwell's equations, induction and the Lorentz force behind the electricity–magnetism cells.</span></li>
+    <li id="ref-5">Biot, M. A. (1956). Thermoelasticity and irreversible thermodynamics. <i>Journal of Applied Physics</i> 27, 240–253.
+      <a href="https://doi.org/10.1063/1.1722351">doi:10.1063/1.1722351</a>
+      <span class="why">Coupled thermoelasticity: the solid mechanics → heat term estimated for the bracket.</span></li>
+    <li id="ref-6">Taylor, G. I. &amp; Quinney, H. (1934). The latent energy remaining in a metal after cold working. <i>Proceedings of the Royal Society of London A</i> 143, 307–326.
+      <a href="https://doi.org/10.1098/rspa.1934.0004">doi:10.1098/rspa.1934.0004</a>
+      <span class="why">About 90 % of plastic work becomes heat: the plastic-dissipation coupling.</span></li>
+    <li id="ref-7">Black, J. R. (1969). Electromigration — a brief survey and some recent results. <i>IEEE Transactions on Electron Devices</i> 16, 338–347.
+      <a href="https://doi.org/10.1109/T-ED.1969.16754">doi:10.1109/T-ED.1969.16754</a>
+      <span class="why">Electromigration lifetime of conductor lines: the electricity → mass cell.</span></li>
+    <li id="ref-8">Larché, F. C. &amp; Cahn, J. W. (1985). The interactions of composition and stress in crystalline solids. <i>Acta Metallurgica</i> 33, 331–357.
+      <a href="https://doi.org/10.1016/0001-6160(85)90077-X">doi:10.1016/0001-6160(85)90077-X</a>
+      <span class="why">Stress-driven diffusion and diffusion-induced stress: the solid mechanics ⇄ mass cells.</span></li>
+    <li id="ref-9">Davidson, P. A. (2001). <i>An Introduction to Magnetohydrodynamics</i>. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9780511626333">doi:10.1017/CBO9780511626333</a>
+      <span class="why">Lorentz force on liquid metals, magnetic Reynolds number: the magnetism ⇄ fluid cells.</span></li>
+  </ol>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* Coupling matrix: static (no time stepping), redraws on click. Row = cause, column = affected field. */
+(function () {
+  const R = String.raw;
+  const F = [
+    { id: "heat", short: "Heat", name: "Heat", href: "heat.html" },
+    { id: "solid", short: "Solid", name: "Solid mechanics", href: "solid-mechanics.html" },
+    { id: "fluid", short: "Fluid", name: "Fluid flow", href: "fluid-flow.html" },
+    { id: "mass", short: "Mass", name: "Mass transport", href: "mass-transport.html" },
+    { id: "elec", short: "Elec.", name: "Electricity", href: "electricity.html" },
+    { id: "mag", short: "Mag.", name: "Magnetism", href: "magnetism.html" },
+    { id: "pf", short: "PF", name: "Phase field", href: "phase-field.html" },
+  ];
+  // s: 3 often decisive, 2 problem-dependent, 1 weak/niche.  w: "2" usually two-way, "1" this direction dominates, "n" usually weak/neglected.
+  const C = {
+    "heat>solid": { s: 3, w: "1", name: "Thermal expansion (thermal strain)",
+      term: R`\boldsymbol\sigma = \mathbf C:\big(\boldsymbol\varepsilon - \alpha\,(T - T_0)\,\mathbf I\big),\qquad E(T),\ \sigma_y(T)`,
+      mean: "Material wants to expand when heated; if it is held, the blocked expansion becomes stress. Temperature also softens it through $E(T)$ and $\\sigma_y(T)$.",
+      size: "Fully held aluminium: $E\\alpha\\Delta T = 70\\,\\text{GPa}\\times23\\times10^{-6}\\,\\text{K}^{-1}\\times100\\,\\text{K}\\approx 160$ MPa.",
+      ex: "The bracket; thermal fatigue of solder joints and die attach in power modules; turbine blades.",
+      dir: "Usually one-way heat → solid: the reverse is tiny unless loading is fast or plastic dissipation is large.",
+      br: "keep", brtxt: "<b>Kept in the bracket</b>: this coupling <em>is</em> the load ($r_{T\\to u}\\approx 1$). Restraint 0.8 and $K_t\\approx 3.3$ give an elastic peak ≈ 425 MPa at the hole." },
+    "solid>heat": { s: 1, w: "n", name: "Thermoelastic heating and plastic dissipation",
+      term: R`\rho c\,\dot T = \nabla\cdot(k\nabla T) - \alpha T\,\mathrm{tr}\,\dot{\boldsymbol\sigma} + \beta\,\boldsymbol\sigma:\dot{\boldsymbol\varepsilon}_p`,
+      mean: "Elastic compression warms a solid and tension cools it, reversibly (Biot [5]). Plastic work is mostly converted into heat: $\\beta\\approx 0.9$ (Taylor–Quinney [6]).",
+      size: "Adiabatic thermoelastic change $\\Delta T = \\alpha T_0\\Delta\\sigma/\\rho c = 23\\times10^{-6}\\times343\\times160\\times10^{6}/2.43\\times10^{6}\\approx 0.5$ K.",
+      ex: "Thermoelastic stress analysis (infrared cameras read mK signals); adiabatic shear bands in high-speed machining and impact, where plastic heating dominates.",
+      dir: "Usually negligible, so heat → solid stays one-way. Becomes two-way at high strain rates (adiabatic heating).",
+      br: "drop", brtxt: "<b>Estimated and dropped in the bracket</b>: 0.5 K thermoelastic + 0.2 K plastic vs the 100 K swing, $r_{u\\to T}\\approx 0.005$." },
+    "heat>fluid": { s: 2, w: "2", name: "Buoyancy and temperature-dependent viscosity",
+      term: R`\mathbf f = -\rho_0\,\beta_T\,(T - T_0)\,\mathbf g\quad\text{(Boussinesq)},\qquad \mu = \mu(T)`,
+      mean: "Warm fluid is lighter and rises; oils thin dramatically when heated.",
+      size: "Natural convection is set by the Rayleigh number $Ra = g\\beta_T\\Delta T L^3/(\\nu a)$; along a vertical plate it turns turbulent around $10^9$.",
+      ex: "Room air, fan-less cooling fins, convection in melt pools, Earth's mantle.",
+      dir: "Two-way with convection: natural convection is a genuinely coupled problem." },
+    "fluid>heat": { s: 3, w: "1", name: "Convection (advection of heat)",
+      term: R`\rho c\,\big(\partial_t T + \mathbf v\cdot\nabla T\big) = \nabla\cdot(k\nabla T) + q`,
+      mean: "Moving fluid carries its heat with it. Near walls this sets the heat-transfer coefficient $h$ that solid models use as a boundary condition.",
+      size: "Péclet number $Pe = UL/a$: air at 1 m/s over 0.1 m gives $Pe\\approx 5000$, so conduction alone is irrelevant.",
+      ex: "Fans and heat sinks, heat exchangers, weld pools.",
+      dir: "One-way fluid → heat for forced convection with constant properties; two-way once buoyancy or $\\mu(T)$ matter.",
+      brtxt: "In the bracket the air enters only through a heat-transfer coefficient $h$ in a Robin boundary condition; the flow is not solved." },
+    "heat>mass": { s: 3, w: "1", name: "Thermally activated diffusion; thermodiffusion (Soret)",
+      term: R`D = D_0\,e^{-Q/RT},\qquad \mathbf J = -D\,\nabla c - D_T\,c\,\nabla T`,
+      mean: "Diffusivity in solids grows exponentially with temperature. A temperature gradient can also drive species directly (Soret effect, an Onsager cross term [3]).",
+      size: "With $Q = 140$ kJ/mol, heating from 300 °C to 500 °C raises $D$ about 2000-fold.",
+      ex: "Carburising and nitriding, intermetallic growth in solder joints, sintering.",
+      dir: "Usually one-way heat → mass." },
+    "mass>heat": { s: 2, w: "2", name: "Heat of reaction, mixing and absorption",
+      term: R`\rho c\,\dot T = \nabla\cdot(k\nabla T) - \textstyle\sum_i \Delta H_i\, r_i`,
+      mean: "Reactions and absorption release or absorb heat.",
+      size: "Problem-dependent. It becomes decisive when the reaction rate itself grows with temperature (Arrhenius): a runaway loop.",
+      ex: "Battery thermal runaway, curing of epoxies and composites, combustion, hydride storage.",
+      dir: "Two-way with heat → mass: the classic thermal-runaway loop." },
+    "heat>elec": { s: 2, w: "2", name: "Seebeck effect and $\\sigma_e(T)$",
+      term: R`\mathbf j = \sigma_e(T)\,\big(\mathbf E - S\,\nabla T\big)`,
+      mean: "The resistivity of metals rises by about 0.4 % per kelvin. A temperature gradient also drives a current (Seebeck coefficient $S$).",
+      size: "Copper $S\\approx 2$ µV/K; thermocouple pairs ≈ 40 µV/K; thermoelectric Bi₂Te₃ ≈ 200 µV/K.",
+      ex: "Thermocouples, thermoelectric generators and Peltier coolers; the resistance rise of hot busbars.",
+      dir: "Two-way with Joule (and Peltier) heating." },
+    "elec>heat": { s: 3, w: "2", name: "Joule heating (and Peltier heat)",
+      term: R`q = \mathbf j\cdot\mathbf E = \frac{|\mathbf j|^2}{\sigma_e},\qquad q_\text{Peltier} = \Pi\,\mathbf j\cdot\mathbf n\ \ \text{at junctions}`,
+      mean: "Current dissipates energy in a resistive conductor; at a junction of two materials heat is absorbed or released (Peltier).",
+      size: "Copper busbar at 2 A/mm²: $q = (2\\times10^6)^2/5.96\\times10^7\\approx 6.7\\times10^4$ W/m³; with $\\sigma_e(T)$ the loop gain is ≈ 0.13.",
+      ex: "Busbars, fuses, bond wires and die attach in power modules, resistance welding.",
+      dir: "Two-way through $\\sigma_e(T)$: staggered iteration usually converges; a loop gain ≥ 1 is physical thermal runaway." },
+    "heat>mag": { s: 2, w: "2", name: "Curie point; $\\mu(T)$ and $\\sigma_e(T)$",
+      term: R`\mu = \mu(T),\ \ \mu_r\to 1\ \text{above}\ T_\text{Curie},\qquad \delta = \sqrt{2/(\omega\mu\sigma_e)}`,
+      mean: "Ferromagnets lose their magnetism at the Curie temperature (iron: 770 °C), and conductivity falls with temperature. Both change the skin depth $\\delta$.",
+      size: "Steel at 10 kHz: $\\delta\\approx 0.5$ mm below the Curie point ($\\mu_r\\approx 100$), ≈ 5 mm above it ($\\sigma_e\\approx 10^6$ S/m).",
+      ex: "Induction hardening: the heating pattern changes as the surface passes the Curie point.",
+      dir: "Two-way with induction heating." },
+    "mag>heat": { s: 3, w: "2", name: "Induction heating: eddy-current and hysteresis losses",
+      term: R`q = \frac{|\mathbf j_e|^2}{\sigma_e},\qquad \mathbf j_e = -\sigma_e\,\partial_t\mathbf A\quad(\text{time-harmonic: } \bar q = \tfrac12\sigma_e\omega^2|\hat{\mathbf A}|^2)`,
+      mean: "A changing magnetic field induces eddy currents, which dissipate as heat. Magnetic materials add hysteresis loss.",
+      size: "Concentrated within the skin depth: copper at 50 Hz, $\\delta\\approx 9$ mm; steel at 10 kHz, ≈ 0.5 mm.",
+      ex: "Induction cooktops and furnaces, induction hardening, transformer and motor core losses.",
+      dir: "Two-way through $\\mu(T)$ and $\\sigma_e(T)$; usually solved staggered because the time scales differ by orders of magnitude." },
+    "heat>pf": { s: 3, w: "2", name: "Undercooling drives solidification",
+      term: R`\Delta f \approx L_h\,\frac{T_m - T}{T_m}\qquad\text{(tilts the double well toward the solid)}`,
+      mean: "Below the melting point the solid well of the free energy is deeper, and the further below, the faster the front moves. Curvature lowers the local melting point (Gibbs–Thomson).",
+      size: "Interface undercoolings in metal casting are typically a few kelvin.",
+      ex: "Dendrites in castings and welds (the Kobayashi widget on the phase-field page).",
+      dir: "Two-way with latent heat: temperature and phase field are solved together." },
+    "pf>heat": { s: 3, w: "2", name: "Latent heat release",
+      term: R`\rho c\,\partial_t T = \nabla\cdot(k\nabla T) + L_h\,\partial_t h(\phi)`,
+      mean: "The solidifying front releases latent heat that must diffuse away. This makes the front unstable (Mullins–Sekerka) and produces dendrites.",
+      size: "Aluminium: $L_h/c\\approx 397\\,\\text{kJ/kg}/900\\,\\text{J/(kg K)}\\approx 440$ K equivalent, far more than the undercooling, so heat release controls growth.",
+      ex: "Casting, welding, melt pools in additive manufacturing; Stefan problems.",
+      dir: "Two-way." },
+    "solid>fluid": { s: 2, w: "2", name: "Moving walls (fluid–structure kinematics)",
+      term: R`\mathbf v_f = \dot{\mathbf u}_s\quad\text{on the fluid–solid interface}`,
+      mean: "A deforming or vibrating structure pushes the fluid and changes the flow domain.",
+      size: "Added-mass ratio $\\rho_f R/(\\rho_s h)$: ≈ 6 for an artery, ≪ 1 for a steel pipe carrying gas.",
+      ex: "Heart valves and arteries, flapping flags and wings, pump impellers.",
+      dir: "Two-way fluid–structure interaction when the wall moves enough to change the flow." },
+    "fluid>solid": { s: 2, w: "1", name: "Pressure and shear loads",
+      term: R`\boldsymbol\sigma_s\,\mathbf n = \big(-p\,\mathbf I + 2\mu\,\mathbf D(\mathbf v)\big)\,\mathbf n`,
+      mean: "The fluid's traction is a boundary load for the structure.",
+      size: "Dynamic pressure $\\tfrac12\\rho U^2$: wind at 30 m/s ≈ 550 Pa; water at 5 m/s ≈ 12.5 kPa.",
+      ex: "Wind on buildings and bridges, pressure vessels, aircraft wings (flutter when it becomes two-way).",
+      dir: "One-way fluid → solid for stiff structures; two-way for flexible ones (aeroelasticity)." },
+    "solid>mass": { s: 2, w: "2", name: "Stress-driven diffusion",
+      term: R`\mathbf J = -D\,\nabla c + \frac{D\,c\,\Omega}{RT}\,\nabla\sigma_h`,
+      mean: "Solute atoms with a positive partial molar volume $\\Omega$ are drawn toward tensile hydrostatic stress $\\sigma_h$ [8].",
+      size: "Hydrogen in steel ($\\Omega\\approx 2$ cm³/mol) at $\\sigma_h$ = 1 GPa: equilibrium concentration × $e^{\\Omega\\sigma_h/RT}\\approx 2.2$ at room temperature.",
+      ex: "Hydrogen embrittlement at crack tips, diffusional creep, stress voiding in interconnects.",
+      dir: "Two-way with diffusion-induced stress (chemo-mechanics)." },
+    "mass>solid": { s: 2, w: "2", name: "Diffusion-induced stress and swelling",
+      term: R`\boldsymbol\varepsilon = \boldsymbol\varepsilon_e + \tfrac13\,\Omega\,(c - c_0)\,\mathbf I`,
+      mean: "Inserted atoms expand the lattice. A non-uniform concentration therefore creates stress, just as a non-uniform temperature does.",
+      size: "Silicon anodes swell about 300 % in volume on full lithiation, graphite about 10 %; wood and polymers swell with moisture.",
+      ex: "Cracking of battery electrode particles, moisture warping of wood and composites, oxidation stresses.",
+      dir: "Two-way with stress-driven diffusion [8]." },
+    "fluid>mass": { s: 3, w: "1", name: "Advection",
+      term: R`\partial_t c + \mathbf v\cdot\nabla c = \nabla\cdot(D\,\nabla c) + r_c`,
+      mean: "Flow carries species along. Molecular diffusion alone is extremely slow in liquids.",
+      size: "Péclet $Pe = UL/D$: salt in water at 1 cm/s over 1 cm, $Pe\\approx 7\\times10^4$.",
+      ex: "Pollutant plumes, mixing in reactors, drug delivery, flow-battery electrolytes.",
+      dir: "One-way fluid → mass unless the concentration changes density or viscosity." },
+    "mass>fluid": { s: 2, w: "2", name: "Solutal buoyancy, $\\mu(c)$, Marangoni flow",
+      term: R`\mathbf f = -\rho_0\,\beta_c\,(c - c_0)\,\mathbf g,\qquad \mu = \mu(c),\qquad \boldsymbol\tau_s = \nabla_s\gamma(c)`,
+      mean: "Dissolved species change density, viscosity and surface tension, and each of these drives flow.",
+      size: "Problem-dependent. Double-diffusive convection can appear even when the overall density gradient is stable.",
+      ex: "Thermohaline ocean circulation, salt fingers, freckle segregation in castings, Marangoni flow in weld pools.",
+      dir: "Two-way." },
+    "elec>mass": { s: 2, w: "1", name: "Electromigration and ionic migration",
+      term: R`\mathbf J = -D\,\nabla c + \frac{D\,c}{k_BT}\,Z^{*}e\,\rho_e\,\mathbf j\ \ \text{(metals)},\qquad \mathbf J = -D\Big(\nabla c + \frac{zF}{RT}\,c\,\nabla\varphi\Big)\ \ \text{(ions)}`,
+      mean: "In metals the 'electron wind' pushes atoms along the current. In electrolytes the field drives ions (Nernst–Planck).",
+      size: "Matters at current densities of about $10^9$–$10^{10}$ A/m² (interconnects, solder bumps). Black's law: life $\\propto j^{-n}e^{Q/kT}$ [7].",
+      ex: "Voids and hillocks in chip interconnects and solder joints; batteries and electroplating.",
+      dir: "Mostly one-way electricity → mass in metals; two-way in electrolytes (Poisson–Nernst–Planck)." },
+    "mass>elec": { s: 2, w: "2", name: "Composition-dependent conductivity and potentials",
+      term: R`\sigma_e = \sigma_e(c),\qquad \Delta\varphi = \frac{RT}{zF}\,\ln\frac{c_1}{c_2}\quad\text{(Nernst)}`,
+      mean: "Voids, oxides and concentration changes alter the resistance; concentration differences create potentials.",
+      size: "A growing electromigration void raises the line resistance until the line fails open.",
+      ex: "Interconnect resistance drift, concentration overpotential in batteries, corrosion cells.",
+      dir: "Two-way in electrochemistry." },
+    "solid>elec": { s: 2, w: "2", name: "Piezoelectricity and piezoresistivity",
+      term: R`\mathbf D = \mathbf e:\boldsymbol\varepsilon + \boldsymbol\epsilon^{S}\,\mathbf E,\qquad \sigma_e = \sigma_e(\boldsymbol\varepsilon)`,
+      mean: "Straining a crystal without a centre of symmetry polarises it. Strain also changes resistance, which is the basis of strain gauges.",
+      size: "Quartz $d_{11}\\approx 2.3$ pC/N; PZT $d_{33}\\approx 300$–600 pC/N; gauge factor ≈ 2 for metal foil, ~100 for silicon.",
+      ex: "Quartz oscillators, ultrasound transducers, pressure sensors, strain gauges.",
+      dir: "Two-way in piezoelectrics, usually solved monolithically." },
+    "elec>solid": { s: 2, w: "2", name: "Converse piezoelectricity, electrostatic forces",
+      term: R`\boldsymbol\sigma = \mathbf C^{E}:\boldsymbol\varepsilon - \mathbf e^{\mathsf T}\cdot\mathbf E,\qquad \mathbf f = \rho_q\,\mathbf E`,
+      mean: "A field strains a piezoelectric. Charges and jumps in permittivity feel forces (Maxwell stress).",
+      size: "PZT at 2 kV/mm: strain ≈ $d_{33}E\\approx 500\\,\\text{pm/V}\\times2\\times10^6$ V/m $=10^{-3}$.",
+      ex: "Piezo actuators and fuel injectors, MEMS comb drives, dielectric elastomer actuators.",
+      dir: "Two-way." },
+    "elec>mag": { s: 3, w: "2", name: "Ampère's law: currents make magnetic fields",
+      term: R`\nabla\times\mathbf H = \mathbf j + \partial_t\mathbf D`,
+      mean: "Every current is surrounded by a magnetic field. At high frequency the displacement current $\\partial_t\\mathbf D$ closes the loop and gives waves.",
+      size: "Straight conductor: $B = \\mu_0 I/(2\\pi r)$; 1 kA at 1 cm gives 20 mT.",
+      ex: "Coils, electromagnets, busbar stray fields, antennas.",
+      dir: "Two-way with Faraday induction. Together they are Maxwell's equations [4]; separating 'electricity' and 'magnetism' is a low-frequency approximation." },
+    "mag>elec": { s: 3, w: "2", name: "Faraday induction",
+      term: R`\nabla\times\mathbf E = -\partial_t\mathbf B\qquad\Rightarrow\qquad \text{EMF} = -\frac{d\Phi}{dt}`,
+      mean: "A changing magnetic flux induces an electric field and hence eddy currents in conductors.",
+      size: "Skin depth $\\delta = \\sqrt{2/(\\omega\\mu\\sigma_e)}$: copper at 50 Hz ≈ 9 mm, so thicker conductors carry current only near the surface.",
+      ex: "Transformers, generators, eddy-current sensors and brakes, wireless charging.",
+      dir: "Two-way (the eddy-current problem)." },
+    "mag>solid": { s: 2, w: "1", name: "Lorentz force, magnetostriction, Maxwell stress",
+      term: R`\mathbf f = \mathbf j\times\mathbf B,\qquad \boldsymbol\varepsilon = \boldsymbol\varepsilon_e + \boldsymbol\varepsilon_\lambda(\mathbf M)`,
+      mean: "A current in a field feels a force. Magnetic materials change length when magnetised (magnetostriction), which is the hum of transformers.",
+      size: "Two busbars 10 cm apart carrying a 50 kA short-circuit current: $\\mu_0I^2/(2\\pi d)\\approx 5$ kN per metre.",
+      ex: "Electric motors, short-circuit forces in switchgear, electromagnetic forming, transformer hum.",
+      dir: "Mostly one-way magnetism → solid; two-way when the motion changes the field (actuators, forming)." },
+    "solid>mag": { s: 1, w: "1", name: "Motional EMF and the Villari effect",
+      term: R`\mathbf j = \sigma_e\big(\mathbf E + \mathbf v\times\mathbf B\big),\qquad \mu = \mu(\boldsymbol\sigma)`,
+      mean: "A conductor moving through a field carries induced currents. Stress changes the permeability of magnetic materials (inverse magnetostriction).",
+      size: "Small unless speeds are high or the material is strongly magnetoelastic.",
+      ex: "Eddy-current brakes, generators, magnetoelastic torque sensors.",
+      dir: "Two-way in electromechanical machines; otherwise negligible." },
+    "mag>fluid": { s: 2, w: "1", name: "Lorentz force on conducting fluids (MHD)",
+      term: R`\rho\,\frac{D\mathbf v}{Dt} = -\nabla p + \mu\nabla^2\mathbf v + \mathbf j\times\mathbf B`,
+      mean: "Liquid metals and plasmas are pushed by magnetic fields: stirring, pumping, braking [9].",
+      size: "The Hartmann number $Ha = BL\\sqrt{\\sigma_e/\\mu}$ compares magnetic with viscous forces.",
+      ex: "Electromagnetic stirring in continuous casting, EM pumps for liquid sodium, aluminium reduction cells.",
+      dir: "One-way magnetism → fluid at low magnetic Reynolds number, which covers most industrial flows." },
+    "fluid>mag": { s: 1, w: "n", name: "Induction by moving conductors",
+      term: R`\partial_t\mathbf B = \nabla\times(\mathbf v\times\mathbf B) + \frac{1}{\mu_0\sigma_e}\nabla^2\mathbf B`,
+      mean: "A flowing conductor drags and stretches field lines. The magnetic Reynolds number $Rm = \\mu_0\\sigma_e UL$ measures how much.",
+      size: "Liquid steel stirred at 0.1 m/s in a 0.1 m mould: $Rm\\approx 0.01$, negligible. Earth's core: $Rm\\sim10^3$, the geodynamo [9].",
+      ex: "Geodynamo, solar magnetic fields, liquid-metal flow meters.",
+      dir: "Negligible in industrial flows ($Rm\\ll1$); two-way in geo- and astrophysics." },
+    "elec>fluid": { s: 1, w: "1", name: "Electrohydrodynamics and electro-osmosis",
+      term: R`\mathbf f = \rho_q\,\mathbf E - \tfrac12|\mathbf E|^2\nabla\epsilon`,
+      mean: "Net charge, for example in the thin charged layer at a wall, pulls the fluid along the field.",
+      size: "Electro-osmotic speed $u = \\epsilon\\zeta E/\\mu$: water, $\\zeta$ = 50 mV, $E$ = 10 kV/m gives ≈ 0.35 mm/s.",
+      ex: "Microfluidic pumping, electrospray, electrostatic precipitators.",
+      dir: "Mostly one-way electricity → fluid." },
+    "fluid>elec": { s: 1, w: "n", name: "Streaming current (advection of charge)",
+      term: R`\mathbf j = \sigma_e\,\mathbf E + \rho_q\,\mathbf v`,
+      mean: "Flow carries the charged layer along a wall, creating a streaming current and potential.",
+      size: "Tiny in conductors; matters for insulating liquids and porous rocks.",
+      ex: "Electrostatic charging of fuel in pipelines, streaming potentials in geophysics.",
+      dir: "Weak; usually neglected." },
+    "mag>mass": { s: 1, w: "n", name: "Magnetophoresis",
+      term: R`\mathbf F = \frac{V\,\Delta\chi}{\mu_0}\,(\mathbf B\cdot\nabla)\,\mathbf B`,
+      mean: "Particles whose susceptibility differs from their surroundings drift in field gradients.",
+      size: "Needs strong gradients (~100 T/m) and magnetic particles; negligible for ordinary dissolved species.",
+      ex: "Magnetic separation in mining and biotechnology, magnetic drug targeting.",
+      dir: "One-way and niche." },
+    "mass>mag": { s: 1, w: "n", name: "Composition-dependent permeability and conductivity",
+      term: R`\mu = \mu(c),\qquad \sigma_e = \sigma_e(c)`,
+      mean: "Composition and phase content change magnetic and electrical properties.",
+      size: "Small, but large enough to measure.",
+      ex: "Eddy-current testing of case-hardening depth and of heat-treatment state.",
+      dir: "One-way; used for measurement rather than modelled as a coupling." },
+    "solid>pf": { s: 3, w: "2", name: "Elastic energy in the free energy; crack driving force",
+      term: R`F_{el} = \tfrac12\!\int_\Omega\big(\boldsymbol\varepsilon - \boldsymbol\varepsilon^0(\phi)\big):\mathbf C:\big(\boldsymbol\varepsilon - \boldsymbol\varepsilon^0(\phi)\big)\,dV,\qquad \text{fracture: } g(d)\,\psi_e(\boldsymbol\varepsilon)`,
+      mean: "Stored elastic energy favours some phase shapes and orientations. In phase-field fracture it is the force that grows the damage field.",
+      size: "Damage starts when the elastic energy density reaches ~$G_c/(2\\ell)$: $1.6\\times10^8$ J/m³ for $G_c$ = 4000 J/m², $\\ell$ = 12.5 µm.",
+      ex: "γ′ rafting in nickel superalloys, martensite, phase-field fracture.",
+      dir: "Two-way." },
+    "pf>solid": { s: 3, w: "2", name: "Eigenstrain and degraded stiffness",
+      term: R`\boldsymbol\varepsilon^0 = \boldsymbol\varepsilon^{00}\,h(\phi),\qquad \mathbf C(d) = (1-d)^2\,\mathbf C_0`,
+      mean: "A new phase has a different lattice parameter (misfit eigenstrain); a damaged region carries no load.",
+      size: "Misfit strains of 0.1–1 % give coherency stresses of order 100 MPa or more in stiff alloys.",
+      ex: "Precipitation hardening, transformation stresses, crack growth.",
+      dir: "Two-way." },
+    "fluid>pf": { s: 2, w: "2", name: "Advection of the interface",
+      term: R`\partial_t c + \mathbf v\cdot\nabla c = \nabla\cdot\big(M\,\nabla\mu_c\big)`,
+      mean: "Flow carries the diffuse interface along (Cahn–Hilliard–Navier–Stokes); convection in a melt reshapes dendrites.",
+      size: "The capillary number $Ca = \\mu U/\\gamma$ compares viscous forces with surface tension.",
+      ex: "Droplets and bubbles, emulsions, solidification with melt convection.",
+      dir: "Two-way." },
+    "pf>fluid": { s: 2, w: "2", name: "Capillary (Korteweg) force; drag in the mushy zone",
+      term: R`\mathbf f = \mu_c\,\nabla c\ \ \text{(surface tension)},\qquad \mathbf f = -\frac{\mu}{K(\phi)}\,\mathbf v\ \ \text{(solid blocks flow)}`,
+      mean: "The diffuse interface exerts surface tension on the fluid; solidifying regions block the flow.",
+      size: "Laplace pressure $2\\gamma/R$: a water drop with $R$ = 1 mm, ≈ 140 Pa.",
+      ex: "Two-phase flow in microchannels, inkjet printing, casting.",
+      dir: "Two-way." },
+    "mass>pf": { s: 3, w: "2", name: "Composition as the conserved order parameter",
+      term: R`\partial_t c = \nabla\cdot\Big(M\,\nabla\frac{\delta F}{\delta c}\Big)`,
+      mean: "In Cahn–Hilliard models the phase field <em>is</em> the composition. In alloy solidification (KKS) the solute shifts the local melting point.",
+      size: "Built into the model rather than added to it.",
+      ex: "Spinodal decomposition, precipitation, lithium phase separation in battery particles, alloy dendrites.",
+      dir: "Two-way, often the same equation." },
+    "pf>mass": { s: 3, w: "2", name: "Phase-dependent diffusivity and solute partitioning",
+      term: R`D = D(\phi),\qquad c_s = k_p\,c_l\ \ \text{at the interface}`,
+      mean: "Diffusion is thousands of times faster in a liquid than in a solid, and a growing solid rejects solute that piles up ahead of the front.",
+      size: "Liquid metals $D\\approx10^{-9}$ m²/s; solids near melting about $10^{-12}$–$10^{-13}$ m²/s.",
+      ex: "Microsegregation and coring in castings, intercalation fronts.",
+      dir: "Two-way." },
+    "elec>pf": { s: 1, w: "2", name: "Electric energy in the free energy",
+      term: R`F = \int_\Omega\Big(f_L(\mathbf P) + \tfrac{\kappa}{2}|\nabla\mathbf P|^2 - \mathbf E\cdot\mathbf P\Big)\,dV`,
+      mean: "An applied field favours the polarisation domains aligned with it. In electrodeposition the overpotential drives the interface.",
+      size: "Problem-dependent; always compare with the chemical or elastic driving force (see the 17-orders-of-magnitude lesson).",
+      ex: "Ferroelectric domain switching, lithium dendrites, electromigration-driven void motion.",
+      dir: "Two-way in ferroelectrics and electrodeposition. Beware terms without a mechanism." },
+    "pf>elec": { s: 2, w: "1", name: "Phase- or damage-dependent conductivity",
+      term: R`\sigma_e(d) = (1-d)^2\,\sigma_{e,0} + \sigma_\text{res}`,
+      mean: "A crack or a non-conducting phase blocks the current, which crowds around it.",
+      size: "Current crowding at a crack tip multiplies the local Joule heating.",
+      ex: "Cracked solder joints and die attach, battery electrodes, the coupled fracture project.",
+      dir: "Usually one-way phase field → electricity. This was the fix in the Modelling section's lesson." },
+    "mag>pf": { s: 1, w: "2", name: "Magnetic (Zeeman) energy in the free energy",
+      term: R`F = \int_\Omega\Big(f(\phi) + \tfrac{\kappa}{2}|\nabla\phi|^2 - \mu_0\,\mathbf M(\phi)\cdot\mathbf H\Big)\,dV`,
+      mean: "A field favours the phase or variant whose magnetisation is aligned with it.",
+      size: "Zeeman energy $\\mu_0 M_s H$: about $5\\times10^5$ J/m³ for $M_s = 5\\times10^5$ A/m at $\\mu_0H$ = 1 T.",
+      ex: "Magnetic shape-memory alloys (Ni–Mn–Ga), magnetic domain evolution.",
+      dir: "Two-way and niche." },
+    "pf>mag": { s: 1, w: "1", name: "Microstructure-dependent magnetic properties",
+      term: R`\mu = \mu(\phi),\qquad \mathbf M = \mathbf M(\phi)`,
+      mean: "Phases, grains and domain walls set the permeability, coercivity and losses.",
+      size: "Grain size and precipitates change coercivity by orders of magnitude.",
+      ex: "Soft magnetic steels and ferrites, Nd–Fe–B permanent magnets.",
+      dir: "Mostly one-way, through effective properties." },
+  };
+  const SELF = {
+    heat: ["Nonlinear heat", R`k = k(T),\quad c = c(T),\quad q_\text{rad} = \varepsilon\sigma_{SB}\big(T^4 - T_\infty^4\big)`, "Temperature-dependent properties and radiation make the heat equation nonlinear."],
+    solid: ["Nonlinear solid mechanics", R`\boldsymbol\sigma = \boldsymbol\sigma(\boldsymbol\varepsilon,\boldsymbol\varepsilon_p),\quad \mathbf F = \mathbf I + \nabla\mathbf u`, "Plasticity, contact and large deformation (the bracket yields at the hole)."],
+    fluid: ["The convective nonlinearity", R`\rho\,\mathbf v\cdot\nabla\mathbf v`, "The flow carries its own momentum, which produces turbulence at high Reynolds number."],
+    mass: ["Nonlinear transport", R`D = D(c),\qquad r_c = r_c(c)`, "Concentration-dependent diffusivity and reaction kinetics."],
+    elec: ["Nonlinear conduction", R`\mathbf j = \sigma_e(\mathbf E)\,\mathbf E`, "Semiconductors, varistors, arcs and gas discharges."],
+    mag: ["Magnetic saturation and hysteresis", R`\mathbf B = \mu(|\mathbf H|)\,\mathbf H`, "Iron saturates near 2 T, and hysteresis makes the B–H relation history-dependent."],
+    pf: ["The double well", R`f(\phi) = \tfrac{W}{4}\,(1-\phi^2)^2`, "In phase field the nonlinearity is the model: it creates the two phases."],
+  };
+  const fieldById = id => F.find(f => f.id === id);
+  const tbl = document.getElementById("cm-table"), panel = document.getElementById("cm-panel"), ro = document.getElementById("cm-readout");
+  const glyph = { "2": "⇄", "1": "→", "n": "·" };
+  const wtext = { "2": ["usually two-way", "#2e9a4f"], "1": ["this direction dominates", "#2f5bd3"], "n": ["usually weak / neglected", "#8a92a3"] };
+  const stext = { 3: "often decisive", 2: "problem-dependent", 1: "weak or niche" };
+
+  let html = `<thead><tr><th class="corner">from ↓ to →</th>` + F.map(f => `<th scope="col" title="${f.name}">${f.short}</th>`).join("") + `</tr></thead><tbody>`;
+  F.forEach(a => {
+    html += `<tr><th scope="row" title="${a.name}">${a.short}</th>`;
+    F.forEach(b => {
+      if (a.id === b.id) {
+        html += `<td><button type="button" class="cm-cell diag" data-k="${a.id}" aria-label="${a.name}: self-coupling">∘</button></td>`;
+      } else {
+        const k = a.id + ">" + b.id, c = C[k];
+        const cls = "cm-cell s" + c.s + (c.br ? " br-" + c.br : "");
+        html += `<td><button type="button" class="${cls}" data-k="${k}" aria-label="${a.name} acts on ${b.name}: ${c.name.replace(/\$[^$]*\$/g, "")}">${glyph[c.w]}</button></td>`;
+      }
+    });
+    html += `</tr>`;
+  });
+  tbl.innerHTML = html + `</tbody>`;
+
+  function show(k) {
+    tbl.querySelectorAll(".cm-cell").forEach(x => x.classList.toggle("sel", x.dataset.k === k));
+    let h;
+    if (!k.includes(">")) {
+      const f = fieldById(k), s = SELF[k];
+      h = `<h3>${f.name} → itself: ${s[0]}</h3><p class="dirline">Diagonal cell: not a coupling but the field's own nonlinearity.</p>
+        $$${s[1]}$$<p>${s[2]}</p>
+        <div class="cm-links">Field page: <a href="${f.href}">${f.name} →</a></div>`;
+      ro.textContent = `${f.name}: self-coupling (nonlinearity)`;
+    } else {
+      const [ia, ib] = k.split(">"), a = fieldById(ia), b = fieldById(ib), c = C[k], rev = C[ib + ">" + ia];
+      const w = wtext[c.w];
+      h = `<h3>${a.name} → ${b.name}: ${c.name}</h3>
+        <p class="dirline"><span class="cm-badge" style="background:${w[1]}">${w[0]}</span>${stext[c.s]}</p>
+        $$${c.term}$$
+        <dl><dt>Physical meaning</dt><dd>${c.mean}</dd>
+        <dt>Rough size</dt><dd>${c.size}</dd>
+        <dt>Example</dt><dd>${c.ex}</dd>
+        <dt>One-way or two-way?</dt><dd>${c.dir}</dd></dl>` +
+        (c.brtxt ? `<div class="cm-bracket">${c.brtxt}</div>` : "") +
+        `<div class="cm-links">Reverse direction: <a href="#cm" data-go="${ib}>${ia}">${b.name} → ${a.name}</a> (${rev.name}) ·
+          <a href="${a.href}#coupling">${a.name}: couplings</a> · <a href="${b.href}#coupling">${b.name}: couplings</a> ·
+          <a href="../modelling/coupling.html">how to estimate a coupling</a></div>`;
+      ro.textContent = `row ${a.name} → column ${b.name} · ${w[0]} · ${stext[c.s]}`;
+    }
+    panel.innerHTML = h;
+    panel.querySelectorAll("a[data-go]").forEach(x => x.addEventListener("click", e => { e.preventDefault(); show(x.dataset.go); }));
+    if (window.SiteMath) window.SiteMath.render(panel);
+  }
+  tbl.addEventListener("click", e => { const b = e.target.closest(".cm-cell"); if (b) show(b.dataset.k); });
+  show("heat>solid");
+})();
+</script>
+</body>
+</html>

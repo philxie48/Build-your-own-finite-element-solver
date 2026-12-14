@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PAGE TITLE — Simulation Encyclopedia</title>
+<!-- pages in docs/levels/ and docs/methods/ use ../ ; docs/index.html uses ./ -->
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  /* page-specific styles only */
+</style>
+</head>
+<body data-root="../" data-page="PAGE-ID">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-cont)">Section · Page</div>
+  <h1>Page title</h1>
+  <p class="lede">One-paragraph plain-language summary of what this page teaches.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#idea">The idea</a></li>
+  </ol></div>
+
+  <h2 id="idea">1. The idea</h2>
+  <p>Inline math $E = mc^2$ and display math $$\nabla\cdot\sigma = 0.$$</p>
+
+  <!-- interactive widget pattern -->
+  <div class="widget" id="demo1">
+    <p class="widget-title">Demo title</p>
+    <p class="widget-sub">One sentence: what to try.</p>
+    <canvas id="demo1-canvas"></canvas>
+    <div class="controls">
+      <label>Parameter <input type="range" id="demo1-p" min="0" max="1" step="0.01" value="0.5"><output id="demo1-p-out"></output></label>
+      <button class="btn primary" id="demo1-run">Run</button>
+      <button class="btn" id="demo1-reset">Reset</button>
+    </div>
+    <div class="readout" id="demo1-readout"></div>
+  </div>
+
+  <ol class="steps">
+    <li><strong>Step title</strong>Step explanation.</li>
+  </ol>
+
+  <div class="callout">Note.</div>
+  <div class="callout warn">Common mistake.</div>
+  <div class="callout ok">Check that catches it.</div>
+  <div class="callout idea">Intuition.</div>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* Widget code: vanilla JS, no external libraries besides KaTeX (loaded by site.js).
+   Use Site.setupCanvas(canvas, cssW, cssH), Site.bindRange(input, output, fmt, cb),
+   Site.whenVisible(el, start, stop) (start only runs after the reader presses the widget's Start button, and pauses the other running widgets; set data-gate-label on the .widget to change the button text), Site.colormap(t in [0,1]) -> [r,g,b], Site.diverging(t in [-1,1]).
+   Wrap each widget in its own IIFE. Animate with requestAnimationFrame; stop when off-screen. */
+</script>
+</body>
+</html>

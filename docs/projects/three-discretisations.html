@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FDM vs FVM vs FEM — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .compare .col { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+  .compare .col h3 { margin: 0; padding: 12px 16px; color: #fff; font-size: 1.1rem; }
+  .compare .col dl { margin: 0; padding: 6px 16px 14px; }
+  .compare .col dt { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-faint); margin-top: 10px; font-weight: 700; }
+  .compare .col dd { margin: 2px 0 0; font-size: .93rem; }
+  .fig-missing { padding: 26px; border: 1px dashed var(--line); border-radius: 8px; color: var(--ink-faint); font-size: .88rem; text-align: center; background: var(--bg-alt); }
+  #conv-table td, #conv-table th, #mat-table td, #mat-table th { font-family: var(--mono); font-size: .85rem; }
+  #conv-table th:first-child, #mat-table th:first-child { font-family: var(--font); }
+  .rate { color: var(--ink-faint); font-size: .8em; }
+  .decide .card { padding-top: 14px; }
+  .decide .card h3 { margin-bottom: .3em; }
+  .decide ul { padding-left: 18px; margin: .4em 0; }
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; }
+</style>
+</head>
+<body data-root="../" data-page="compare">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-fvm)">Project 1 · One problem, three discretisations</div>
+  <h1>FDM vs FVM vs FEM</h1>
+  <p class="lede">Three different philosophies — differentiate at points, balance fluxes over cells, or test a weak form
+    on elements — applied to the <em>same</em> problem with the same mesh size. On a unit square they give nearly the
+    same answer with the same $O(h^2)$ accuracy; the differences show up in geometry, conservation, and what the matrix
+    looks like.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#benchmark">The benchmark</a></li>
+    <li><a href="#side">Side by side</a></li>
+    <li><a href="#results">Solutions &amp; errors</a></li>
+    <li><a href="#convergence">Convergence table (live data)</a></li>
+    <li><a href="#matrices">The matrices</a></li>
+    <li><a href="#which">Which should I use?</a></li>
+    <li><a href="#run">How to run the code</a></li>
+    <li><a href="#references">References</a></li>
+  </ol></div>
+
+  <h2 id="benchmark">1. The benchmark</h2>
+  <div class="eqbox">$$-\nabla^2u=f\ \text{ on }\Omega=(0,1)^2,\qquad u=0\ \text{ on }\partial\Omega,\qquad
+    f=2\pi^2\sin(\pi x)\sin(\pi y)\ \Rightarrow\ u_{\text{exact}}=\sin(\pi x)\sin(\pi y).$$</div>
+  <p>This is a <em>manufactured solution</em> <a class="cite" href="#ref-6">[6]</a>. Because the exact solution is known, the error of each method can be measured exactly and plotted against the mesh
+    size $h$. Each method is implemented from scratch in a few dozen lines of NumPy/SciPy:
+    <a href="../methods/fdm.html">FDM</a> on a node grid, <a href="../methods/fvm.html">FVM</a> on square cells, <a href="../methods/fem.html">FEM</a> with
+    linear triangles.</p>
+
+  <h2 id="side">2. Side by side</h2>
+  <div class="compare">
+    <div class="col">
+      <h3 style="background:var(--c-fdm)">FDM — finite differences</h3>
+      <dl>
+        <dt>Unknowns live at</dt><dd>grid nodes $u_{i,j}\approx u(x_i,y_j)$</dd>
+        <dt>Equation per unknown</dt><dd>Taylor-series stencil (5-point Laplacian) at the node</dd>
+        <dt>Geometry</dt><dd>regular (structured) grids; curved boundaries need special stencils</dd>
+        <dt>Conservation</dt><dd>not built in (only if written in conservative flux form)</dd>
+        <dt>Boundary conditions</dt><dd>Dirichlet direct; Neumann via ghost nodes</dd>
+        <dt>Matrix for $-\nabla^2$</dt><dd>symmetric, 5 non-zeros per row, SPD</dd>
+        <dt>Typical use</dt><dd>heat/wave equations on boxes, seismic &amp; acoustic FDTD, finance, quick prototypes</dd>
+      </dl>
+    </div>
+    <div class="col">
+      <h3 style="background:var(--c-fvm)">FVM — finite volumes</h3>
+      <dl>
+        <dt>Unknowns live at</dt><dd>cell centres (cell averages $\bar u_P$)</dd>
+        <dt>Equation per unknown</dt><dd>flux balance: Σ face fluxes = source × volume</dd>
+        <dt>Geometry</dt><dd>any cells — polygons/polyhedra, unstructured</dd>
+        <dt>Conservation</dt><dd>exact local conservation by construction</dd>
+        <dt>Boundary conditions</dt><dd>via boundary-face fluxes (Neumann natural; Dirichlet with $h/2$ distance)</dd>
+        <dt>Matrix for $-\nabla^2$</dt><dd>symmetric on orthogonal grids; non-symmetric with upwinding or non-orthogonal corrections</dd>
+        <dt>Typical use</dt><dd>CFD (OpenFOAM, Fluent), combustion, shallow water, shocks, transport</dd>
+      </dl>
+    </div>
+    <div class="col">
+      <h3 style="background:var(--c-fem)">FEM — finite elements</h3>
+      <dl>
+        <dt>Unknowns live at</dt><dd>nodes of the elements (coefficients of shape functions)</dd>
+        <dt>Equation per unknown</dt><dd>weak form tested with that node's shape function $N_i$</dd>
+        <dt>Geometry</dt><dd>any mesh — triangles, quads, tets, curved isoparametric elements</dd>
+        <dt>Conservation</dt><dd>global; local only in a weak (averaged) sense, recoverable by post-processing</dd>
+        <dt>Boundary conditions</dt><dd>Neumann natural (in the weak form); Dirichlet essential (imposed)</dd>
+        <dt>Matrix for $-\nabla^2$</dt><dd>symmetric positive definite (Galerkin on a self-adjoint operator)</dd>
+        <dt>Typical use</dt><dd>structural mechanics (Abaqus, ANSYS), electromagnetics, multiphysics (COMSOL, FEniCS)</dd>
+      </dl>
+    </div>
+  </div>
+  <div class="callout idea"><b>Same stencil, different reasons.</b> On a uniform square grid all three methods produce
+    essentially the 5-point Laplacian. (FEM with a structured "right-triangle" mesh gives exactly the same interior
+    stencil — the diagonal-edge couplings cancel.) What differs is <em>how they generalise</em>: FDM through Taylor series
+    on grids, FVM through fluxes on arbitrary cells, FEM through the weak form on arbitrary elements — which also gives
+    FEM a rigorous error theory and an easy path to higher-order elements.</div>
+
+  <h2 id="results">3. Solutions &amp; errors</h2>
+  <figure>
+    <img src="../assets/img/solvers/compare_solutions.png" alt="Numerical solutions of the benchmark by FDM, FVM and FEM" style="width:100%">
+    <figcaption>The three numerical solutions of the benchmark. Visually indistinguishable from each other and from
+      $\sin\pi x\sin\pi y$.</figcaption>
+  </figure>
+  <figure>
+    <img src="../assets/img/solvers/compare_errors.png" alt="Pointwise error of FDM, FVM and FEM" style="width:100%">
+    <figcaption>Pointwise error $|u_h-u_{\text{exact}}|$ for each method on the same mesh size. Errors are smooth and
+      typically largest where the curvature of $u$ is largest (near the centre) — the signature of truncation error, not of a bug.</figcaption>
+  </figure>
+  <figure>
+    <img src="../assets/img/solvers/convergence.png" alt="Log-log convergence plot of the three methods" style="max-width:640px;width:100%">
+    <figcaption>Error vs mesh size on log–log axes. All three lines have slope ≈ 2: halving $h$ cuts the error by 4.
+      A slope of 1 would point to a first-order boundary treatment; a flat line to a bug.</figcaption>
+  </figure>
+
+  <h2 id="convergence">4. Convergence table (live data)</h2>
+  <p>Read at page load from <code>assets/data/convergence.json</code>, written by <code>python -m solvers.run_all</code>.
+    The small grey numbers are observed orders between consecutive meshes,
+    $p=\log(e_{k-1}/e_k)/\log(h_{k-1}/h_k)$. The FDM and FVM errors agree to round-off although the grids differ (nodes vs
+    cell centres): for this particular $u$, $\sin\pi x\sin\pi y$ sampled at the cell centres is an exact eigenvector of the FVM
+    matrix (the half-cell wall coefficient 2 acts like an antisymmetric ghost cell), with the same eigenvalue as the FDM
+    stencil, so both make the same relative error. Do not expect this for other solutions.</p>
+  <div id="conv-wrap"><p class="meta">Loading convergence data…</p></div>
+
+  <h2 id="matrices">5. The matrices</h2>
+  <figure>
+    <img src="../assets/img/solvers/sparsity.png" alt="Sparsity patterns of the FDM, FVM and FEM matrices" style="width:100%">
+    <figcaption>Sparsity patterns. FDM and FVM: five diagonals (neighbours at $\pm1$ and $\pm n$). FEM: the pattern
+      follows the mesh connectivity — entry $(i,j)$ is non-zero only if nodes $i$ and $j$ share an element. On the
+      perturbed (irregular) mesh shown, the diagonal mesh edges add couplings: 7 non-zeros per row. On the regular mesh
+      FEM reproduces exactly the FDM 5-point pattern. Renumbering nodes (e.g. reverse Cuthill–McKee <a class="cite" href="#ref-7">[7]</a>) changes the picture
+      but not the solution.</figcaption>
+  </figure>
+  <div id="mat-wrap"></div>
+
+  <h2 id="which">6. Which should I use?</h2>
+  <div class="grid grid-3 decide">
+    <div class="card"><span class="band" style="background:var(--c-fdm)"></span>
+      <h3>Choose FDM when…</h3>
+      <ul>
+        <li>the domain is a box (or maps to one)</li>
+        <li>you need explicit time stepping of waves/diffusion fast and simple</li>
+        <li>you are prototyping or teaching</li>
+        <li>data already lives on a grid (images, seismic volumes)</li>
+      </ul></div>
+    <div class="card"><span class="band" style="background:var(--c-fvm)"></span>
+      <h3>Choose FVM when…</h3>
+      <ul>
+        <li>the physics is a conservation law (mass, momentum, energy)</li>
+        <li>you have advection-dominated flow, shocks or sharp fronts</li>
+        <li>local conservation must hold exactly (pollutant mass, charge)</li>
+        <li>you use a CFD code (OpenFOAM, Fluent, Star-CCM+)</li>
+      </ul></div>
+    <div class="card"><span class="band" style="background:var(--c-fem)"></span>
+      <h3>Choose FEM when…</h3>
+      <ul>
+        <li>the geometry is complex (engineering parts, curved boundaries)</li>
+        <li>you solve solid mechanics, or diffusion with jumping coefficients</li>
+        <li>you want higher-order accuracy, adaptivity and error estimates</li>
+        <li>you couple several physics in one weak form (multiphysics)</li>
+      </ul></div>
+  </div>
+  <div class="callout"><b>Rule of thumb:</b> fluids → FVM, solids → FEM, boxes and waves → FDM. The boundaries blur in
+    practice: discontinuous Galerkin FEM is locally conservative like FVM, and FVM on unstructured meshes handles complex
+    geometry like FEM.</div>
+
+  <h2 id="run">7. How to run the code</h2>
+  <p>All three solvers, the figure generator and the tests are plain Python (NumPy, SciPy, Matplotlib):</p>
+  <pre><code>pip install -r requirements.txt
+python -m solvers.run_all      # solves the benchmark on a sequence of meshes, writes figures + convergence.json
+python -m tests.test_solvers   # convergence orders, FEM patch test, FVM mass conservation, FDM explicit stability limit</code></pre>
+  <table>
+    <tr><th>File</th><th>What it contains</th></tr>
+    <tr><td><a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/solvers/fdm.py"><code>solvers/fdm.py</code></a></td><td>5-point Laplacian on a node grid, sparse assembly, Dirichlet BCs</td></tr>
+    <tr><td><a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/solvers/fvm.py"><code>solvers/fvm.py</code></a></td><td>cell-centred finite volumes with two-point fluxes and half-cell boundary faces</td></tr>
+    <tr><td><a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/solvers/fem.py"><code>solvers/fem.py</code></a></td><td>linear triangles: mesh, Jacobian, $K_e$, assembly, Dirichlet elimination, error norms</td></tr>
+    <tr><td><a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/solvers/run_all.py"><code>solvers/run_all.py</code></a></td><td>runs all three, makes the figures on these pages and <code>convergence.json</code></td></tr>
+    <tr><td><a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/tests/test_solvers.py"><code>tests/test_solvers.py</code></a></td><td>verification tests (L² convergence order ≈ 2 for all three, FEM patch test on a distorted mesh, exact mass conservation of FVM advection, explicit heat equation stable at $r=0.24$ and unstable at $r=0.26$)</td></tr>
+  </table>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">LeVeque, R. J. (2007). <i>Finite Difference Methods for Ordinary and Partial Differential Equations: Steady-State and Time-Dependent Problems</i>. SIAM.
+      <a href="https://doi.org/10.1137/1.9780898717839">doi:10.1137/1.9780898717839</a>
+      <span class="why">The 5-point Laplacian, its $O(h^2)$ truncation error and the explicit stability limit $r\le1/4$.</span></li>
+    <li id="ref-2">LeVeque, R. J. (2002). <i>Finite Volume Methods for Hyperbolic Problems</i>. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9780511791253">doi:10.1017/CBO9780511791253</a>
+      <span class="why">Flux form, conservation, upwind and Lax–Wendroff fluxes used in the advection demo.</span></li>
+    <li id="ref-3">Versteeg, H. K. &amp; Malalasekera, W. (2007). <i>An Introduction to Computational Fluid Dynamics: The Finite Volume Method</i>, 2nd ed. Pearson.
+      <span class="why">Cell-centred diffusion with two-point fluxes and half-cell boundary faces.</span></li>
+    <li id="ref-4">Hughes, T. J. R. (2000). <i>The Finite Element Method: Linear Static and Dynamic Finite Element Analysis</i>. Dover (reprint of Prentice-Hall, 1987).
+      <span class="why">Weak form, isoparametric mapping and $J^{-T}$, assembly, essential vs natural boundary conditions.</span></li>
+    <li id="ref-5">Strang, G. &amp; Fix, G. J. (1973). <i>An Analysis of the Finite Element Method</i>. Prentice-Hall (2nd ed. Wellesley-Cambridge Press, 2008).
+      <span class="why">The error theory behind "FEM has a rigorous error theory" and the $O(h^2)$ $L^2$ rate of linear elements.</span></li>
+    <li id="ref-6">Roache, P. J. (2002). Code verification by the method of manufactured solutions. <i>J. Fluids Eng.</i> 124(1), 4–10.
+      <a href="https://doi.org/10.1115/1.1436090">doi:10.1115/1.1436090</a>
+      <span class="why">The manufactured-solution benchmark and observed-order check used on this page.</span></li>
+    <li id="ref-7">Cuthill, E. &amp; McKee, J. (1969). Reducing the bandwidth of sparse symmetric matrices. <i>Proc. 24th ACM National Conference</i>, 157–172.
+      <a href="https://doi.org/10.1145/800195.805928">doi:10.1145/800195.805928</a>
+      <span class="why">The node renumbering mentioned under the sparsity patterns.</span></li>
+  </ol>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+
+<script>
+/* ---------- missing-figure placeholders ---------- */
+(function () {
+  function mark(img) {
+    if (img.dataset.missing) return;
+    img.dataset.missing = "1";
+    const d = document.createElement("div");
+    d.className = "fig-missing";
+    d.textContent = "Figure not generated yet (" + img.getAttribute("src").split("/").pop() + ") — run  python -m solvers.run_all";
+    img.replaceWith(d);
+  }
+  document.querySelectorAll("figure img").forEach(function (img) {
+    if (img.complete && img.naturalWidth === 0) mark(img);
+    else img.addEventListener("error", function () { mark(img); });
+  });
+})();
+</script>
+
+<script>
+/* ---------- convergence table from ../assets/data/convergence.json ---------- */
+(function () {
+  const wrap = document.getElementById("conv-wrap"), mwrap = document.getElementById("mat-wrap");
+  if (!wrap) return;
+  const M = [["fdm", "FDM", "var(--c-fdm)"], ["fvm", "FVM", "var(--c-fvm)"], ["fem", "FEM", "var(--c-fem)"]];
+  function num(v) { return typeof v === "number" && isFinite(v) ? v : null; }
+  function fmtE(v) { v = num(v); return v === null ? "—" : v.toExponential(3); }
+  function fail(msg) {
+    wrap.innerHTML = "";
+    const d = document.createElement("div");
+    d.className = "callout warn";
+    d.innerHTML = "<b>Convergence data not available.</b> ";
+    d.appendChild(document.createTextNode(msg + " Browsers block fetch() for pages opened directly from disk (file://): serve the " +
+      "docs folder instead, e.g. "));
+    const code = document.createElement("code"); code.textContent = "python -m http.server --directory docs";
+    d.appendChild(code);
+    d.appendChild(document.createTextNode(", and generate the data with "));
+    const code2 = document.createElement("code"); code2.textContent = "python -m solvers.run_all";
+    d.appendChild(code2);
+    d.appendChild(document.createTextNode("."));
+    wrap.appendChild(d);
+  }
+  function build(data) {
+    const h = Array.isArray(data.h) ? data.h : [];
+    if (!h.length) { fail("The JSON file has no \"h\" array."); return; }
+    let html = '<table id="conv-table"><thead><tr><th>h</th>';
+    M.forEach(function (m) { html += '<th style="color:' + m[2] + '">' + m[1] + " L² error</th>"; });
+    html += "</tr></thead><tbody>";
+    for (let k = 0; k < h.length; k++) {
+      html += "<tr><td>" + (num(h[k]) === null ? "—" : (+h[k]).toPrecision(4)) + "</td>";
+      M.forEach(function (m) {
+        const arr = Array.isArray(data[m[0]]) ? data[m[0]] : [];
+        let cell = fmtE(arr[k]);
+        if (k > 0) {
+          const e0 = num(arr[k - 1]), e1 = num(arr[k]), h0 = num(h[k - 1]), h1 = num(h[k]);
+          if (e0 && e1 && h0 && h1 && e0 > 0 && e1 > 0 && h0 !== h1) {
+            cell += ' <span class="rate">(p = ' + (Math.log(e0 / e1) / Math.log(h0 / h1)).toFixed(2) + ")</span>";
+          }
+        }
+        html += "<td>" + cell + "</td>";
+      });
+      html += "</tr>";
+    }
+    html += "</tbody>";
+    if (data.rates && typeof data.rates === "object") {
+      html += '<tfoot><tr><th>fitted order</th>';
+      M.forEach(function (m) { const r = num(data.rates[m[0]]); html += "<td><b>" + (r === null ? "—" : r.toFixed(2)) + "</b></td>"; });
+      html += "</tr></tfoot>";
+    }
+    html += "</table>";
+    wrap.innerHTML = html;
+
+    if (mwrap && data.matrix && typeof data.matrix === "object") {
+      const rows = M.slice();
+      if (data.matrix.fem_perturbed) rows.push(["fem_perturbed", "FEM (perturbed mesh)", "var(--c-fem)"]);
+      let mh = '<table id="mat-table"><thead><tr><th>Matrix</th><th>unknowns n</th><th>non-zeros</th><th>non-zeros per row</th><th>fill (nnz / n²)</th></tr></thead><tbody>';
+      rows.forEach(function (m) {
+        const x = data.matrix[m[0]] || {}, n = num(x.n), z = num(x.nnz);
+        mh += '<tr><th style="color:' + m[2] + '">' + m[1] + "</th><td>" + (n === null ? "—" : n) + "</td><td>" + (z === null ? "—" : z) +
+          "</td><td>" + (n && z !== null ? (z / n).toFixed(2) : "—") + "</td><td>" + (n && z !== null ? (z / (n * n)).toExponential(2) : "—") + "</td></tr>";
+      });
+      mh += "</tbody></table>";
+      mwrap.innerHTML = mh;
+      if (data.notes && typeof data.notes.matrix === "string") {
+        const p = document.createElement("p"); p.className = "meta"; p.textContent = "Note from run_all: " + data.notes.matrix;
+        mwrap.appendChild(p);
+      }
+    }
+    if (data.notes && typeof data.notes.error_norm === "string") {
+      const p = document.createElement("p"); p.className = "meta"; p.textContent = "Error norm: " + data.notes.error_norm;
+      wrap.appendChild(p);
+    }
+  }
+  if (!window.fetch) { fail("This browser has no fetch()."); return; }
+  fetch("../assets/data/convergence.json", { cache: "no-cache" })
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(build)
+    .catch(function (e) { fail("Could not load ../assets/data/convergence.json (" + (e && e.message ? e.message : e) + ")."); });
+})();
+</script>
+</body>
+</html>

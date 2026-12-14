@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Time integration — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .82rem; color: var(--ink-soft); margin-top: 6px; }
+  .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+  .legend i.dash { background: repeating-linear-gradient(90deg, #1d2330 0 5px, transparent 5px 9px) !important; }
+  .readout.pre { white-space: pre-wrap; }
+  .controls select { font: inherit; font-size: .86rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .usedat { font-size: .92rem; color: var(--ink-soft); }
+  .usedat b { color: var(--ink); margin-right: 4px; }
+  .pc h3 { margin: .1em 0 .4em; font-size: 1.02rem; }
+  .pc ul { margin: 0; padding-left: 18px; }
+  .pc.plus h3 { color: #2e9a4f; } .pc.minus h3 { color: #c4532f; }
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; }
+  .sw { font-size: .92rem; }
+  details { margin: .5em 0; } details summary { cursor: pointer; font-weight: 600; }
+  #sr-canvas { touch-action: none; cursor: crosshair; }
+  .stab-ok { color: #2e9a4f; font-weight: 700; } .stab-bad { color: #c4532f; font-weight: 700; }
+  .tbl-wrap { overflow-x: auto; }
+  /* KaTeX's hidden MathML copy is absolutely positioned; anchor it so it cannot widen the page on phones */
+  .katex { position: relative; }
+</style>
+</head>
+<body data-root="../" data-page="time-integration">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-fem)">Methods · Time integration</div>
+  <h1>Time integration: marching a simulation forward in time</h1>
+  <p class="lede">Discretise space in a PDE, or write Newton's equations for a set of atoms, and you are left with a large system of
+    ordinary differential equations $\dot{\mathbf y} = \mathbf f(t,\mathbf y)$. A <b>time integrator</b> turns it into a recipe
+    $\mathbf y_n \mapsto \mathbf y_{n+1}$. Two questions decide which recipe to use: is it <em>accurate</em> (how fast does the
+    error shrink with $\Delta t$?) and is it <em>stable</em> (do small errors stay small, or explode)? This page builds up the
+    standard families — Euler, Runge–Kutta, θ-schemes, Newmark, symplectic, IMEX — and the stability theory that connects them.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#model">The model problem $y'=\lambda y$</a></li>
+    <li><a href="#euler">Explicit &amp; implicit Euler</a></li>
+    <li><a href="#rk">Runge–Kutta methods</a></li>
+    <li><a href="#theta">Crank–Nicolson &amp; θ-schemes</a></li>
+    <li><a href="#newmark">Newmark &amp; generalised-α</a></li>
+    <li><a href="#symplectic">Symplectic integrators</a></li>
+    <li><a href="#imex">IMEX &amp; operator splitting</a></li>
+    <li><a href="#stability">Stability regions &amp; the CFL condition</a></li>
+    <li><a href="#compare">Comparison table</a></li>
+    <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="model">0. The model problem: one equation tells you almost everything</h2>
+  <p>Almost all of time-integration theory can be read off one scalar equation, Dahlquist's <b>test equation</b></p>
+  $$y'=\lambda y,\qquad y(0)=1,\qquad \text{exact: } y(t_n)=e^{\lambda t_n}\ \Rightarrow\ y_{n+1}=e^{\lambda\Delta t}\,y_n .$$
+  <p>Why is that enough? A linear system $\mathbf y'=A\mathbf y$ decouples into eigen-modes, each obeying $y'=\lambda y$ with
+    $\lambda$ an eigenvalue of $A$ (and a nonlinear system behaves locally like its Jacobian). Every one-step method applied to the
+    test equation multiplies the solution by a fixed number per step — the <b>amplification factor</b> or stability function
+    $R(z)$ with $z=\lambda\Delta t$:</p>
+  <div class="eqbox">$$y_{n+1}=R(z)\,y_n,\qquad y_n=R(z)^n y_0,\qquad \text{stable}\iff |R(z)|\le 1 .$$</div>
+  <ul>
+    <li><b>Accuracy</b>: how well $R(z)$ matches $e^{z}$ near $z=0$. If $R(z)=e^z+O(z^{p+1})$ the method has <b>order</b> $p$:
+      the global error after reaching a fixed time scales like $\Delta t^{p}$.</li>
+    <li><b>Stability</b>: where in the complex $z$-plane $|R(z)|\le1$. Real negative $\lambda$ = decay (diffusion, damping),
+      imaginary $\lambda$ = oscillation (waves, vibrations, orbits).</li>
+    <li><b>Stiffness</b>: when the eigenvalues of $A$ span many orders of magnitude (e.g. $\lambda_{\min}\approx-1$,
+      $\lambda_{\max}\approx-10^6$), the fastest mode — long decayed and irrelevant to the answer — still dictates the step of an
+      explicit method. A fine-grid diffusion problem has $|\lambda_{\max}|\sim 4D/h^2$: halving $h$ makes it 4× stiffer.</li>
+  </ul>
+
+  <!-- ===================================================================== -->
+  <h2 id="euler">1. Explicit &amp; implicit Euler</h2>
+  <p><b>The idea.</b> Follow the slope for one step. Use the slope at the <em>start</em> of the step and the update is a
+    formula (explicit). Use the slope at the <em>end</em> and the unknown appears on both sides, so each step is an equation to
+    solve (implicit). Both are first order; their stability is opposite.</p>
+  <div class="grid grid-2">
+    <div class="card"><h3>Explicit (forward) Euler</h3>
+      $$\mathbf y_{n+1}=\mathbf y_n+\Delta t\,\mathbf f(t_n,\mathbf y_n),\qquad R(z)=1+z.$$
+      <p>Stable only inside the disc $|1+z|\le1$ (centre $-1$, radius 1). For real decay $\lambda\lt0$ this means
+        $\Delta t\le 2/|\lambda|$; for pure oscillation ($z=i\omega\Delta t$) $|R|=\sqrt{1+\omega^2\Delta t^2}>1$ — <b>always
+        unstable</b>: the amplitude grows every step.</p></div>
+    <div class="card"><h3>Implicit (backward) Euler</h3>
+      $$\mathbf y_{n+1}=\mathbf y_n+\Delta t\,\mathbf f(t_{n+1},\mathbf y_{n+1}),\qquad R(z)=\frac{1}{1-z}.$$
+      <p>$|R|\le1$ for the whole left half-plane: <b>A-stable</b>. Moreover $R(z)\to0$ as $z\to-\infty$ (<b>L-stable</b>): stiff
+        modes are killed in one step, exactly as physics would. The price: it also damps oscillations that should not decay.</p></div>
+  </div>
+  <p><b>The main process</b> (implicit Euler for a nonlinear system, e.g. a semi-discretised PDE):</p>
+  <ol class="steps">
+    <li><strong>Predict</strong>Start Newton from the old state or an explicit extrapolation: $\mathbf y^{(0)}=\mathbf y_n$.</li>
+    <li><strong>Residual</strong>$\mathbf r(\mathbf y)=\mathbf y-\mathbf y_n-\Delta t\,\mathbf f(t_{n+1},\mathbf y)$ — we want $\mathbf r=\mathbf 0$.</li>
+    <li><strong>Newton step</strong>Solve $\big(I-\Delta t\,J\big)\,\delta\mathbf y=-\mathbf r(\mathbf y^{(k)})$ with
+      $J=\partial\mathbf f/\partial\mathbf y$, then $\mathbf y^{(k+1)}=\mathbf y^{(k)}+\delta\mathbf y$. For a linear PDE
+      ($\mathbf f=A\mathbf y+\mathbf b$) one solve with $I-\Delta tA$ is the whole step.</li>
+    <li><strong>Converged?</strong>Stop when $\|\mathbf r\|$ and $\|\delta\mathbf y\|$ are below tolerance; otherwise iterate. If
+      Newton fails, cut $\Delta t$ and retry.</li>
+    <li><strong>Accept</strong>$\mathbf y_{n+1}=\mathbf y^{(k+1)}$, $t_{n+1}=t_n+\Delta t$, and go to the next step.</li>
+  </ol>
+
+  <div class="widget" id="stiff">
+    <p class="widget-title">A stiff ODE: explicit blow-up vs implicit stability</p>
+    <p class="widget-sub">$y'=-k\,(y-\cos t)$, $y(0)=0$. After a transient lasting $\sim1/k$ the solution simply follows
+      $\cos t$ — a step of 0.1 would resolve it easily. Yet explicit Euler is stable only for $\Delta t\lt 2/k$. Push $\Delta t$ past
+      that line and watch it explode, while implicit Euler stays smooth at any step and Crank–Nicolson stays bounded but rings.</p>
+    <canvas id="stiff-canvas" class="light"></canvas>
+    <div class="legend">
+      <span><i class="dash"></i>exact</span>
+      <span><i style="background:#c4532f"></i>explicit Euler</span>
+      <span><i style="background:#2e9a4f"></i>implicit Euler</span>
+      <span><i style="background:#2f5bd3"></i>Crank–Nicolson</span>
+      <span><i style="background:#7b4bc4"></i>RK4</span>
+    </div>
+    <div class="controls">
+      <label>log₁₀ Δt <input type="range" id="stiff-dt" min="-4" max="-0.5" step="0.01" value="-2.62"><output id="stiff-dt-out"></output></label>
+      <label>stiffness k <input type="range" id="stiff-k" min="1" max="4" step="0.05" value="3"><output id="stiff-k-out"></output></label>
+      <label><input type="checkbox" id="stiff-ee" checked> explicit Euler</label>
+      <label><input type="checkbox" id="stiff-ie" checked> implicit Euler</label>
+      <label><input type="checkbox" id="stiff-cn" checked> Crank–Nicolson</label>
+      <label><input type="checkbox" id="stiff-rk" > RK4</label>
+    </div>
+    <div class="readout pre" id="stiff-readout"></div>
+  </div>
+
+  <p class="usedat"><b>Used at:</b> <span class="tag cont">Continuum</span><span class="tag meso">Mesoscale</span><span class="tag atom">Atomistic (rarely)</span></p>
+  <div class="grid grid-2 sw">
+    <div class="card pc plus"><h3>Strengths</h3><ul>
+      <li>Explicit: trivial to code, no linear algebra, perfectly parallel, cheap per step.</li>
+      <li>Implicit: unconditionally stable on diffusion and stiff chemistry; L-stable so stiff transients vanish cleanly; the
+        robust default for quasi-static and steady-state continuation.</li></ul></div>
+    <div class="card pc minus"><h3>Weaknesses</h3><ul>
+      <li>Both only first order: the error falls only linearly with $\Delta t$.</li>
+      <li>Explicit: step limited by the fastest mode (stiffness), unstable for undamped oscillations.</li>
+      <li>Implicit: a (non)linear solve per step; artificial damping of waves and vibrations.</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> (1) “Stable” is not “accurate”: implicit Euler with a huge step gives a smooth,
+    plausible and wrong transient. Always do a step-size study. (2) An explicit run that is only <em>slightly</em> unstable grows
+    slowly — it may look fine for 1000 steps and then explode; monitor the highest-frequency content, not just the mean.
+    (3) In implicit codes an inexact Jacobian does not change the answer, only the Newton convergence rate — but a wrong residual
+    does.</div>
+  <p class="sw"><b>Typical software:</b> every PDE framework — FEniCS/dolfinx, deal.II, MOOSE, COMSOL (BDF family), Abaqus (backward
+    Euler for quasi-static and creep), PETSc TS, SUNDIALS CVODE/IDA (variable-order BDF, of which implicit Euler is order 1).<br>
+    <b>Links:</b> <a href="fdm.html#time">FDM page: explicit vs implicit heat equation (live)</a> ·
+    <a href="solving-methods.html">nonlinear solvers for the implicit step</a> · <a href="#stability">stability regions below</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="rk">2. Runge–Kutta methods</h2>
+  <p><b>The idea.</b> Euler samples the slope once per step. Runge–Kutta (RK) methods sample it at several trial points
+    (“stages”) inside the step and combine them with weights chosen so that the Taylor expansion of the result matches the exact
+    solution to higher order. Still one-step and explicit, so still easy to code — just $s$ function evaluations per step.</p>
+  <ol class="steps">
+    <li><strong>Stages</strong>For $i=1..s$: $\ \mathbf k_i=\mathbf f\big(t_n+c_i\Delta t,\ \mathbf y_n+\Delta t\sum_{j\lt i}a_{ij}\mathbf k_j\big)$.</li>
+    <li><strong>Combine</strong>$\mathbf y_{n+1}=\mathbf y_n+\Delta t\sum_{i=1}^{s}b_i\mathbf k_i$. The coefficients $(a_{ij},b_i,c_i)$
+      form the <b>Butcher tableau</b> <a class="cite" href="#ref-3">[3]</a>.</li>
+    <li><strong>Error estimate (embedded pair)</strong>A second set of weights $\hat b_i$ gives a lower-order solution
+      $\hat{\mathbf y}_{n+1}$ from the <em>same</em> stages; $\mathrm{err}=\|\mathbf y_{n+1}-\hat{\mathbf y}_{n+1}\|$ estimates the local error for free.</li>
+    <li><strong>Accept or reject</strong>If $\mathrm{err}\le\mathrm{tol}$ accept the step, otherwise repeat it with a smaller $\Delta t$.</li>
+    <li><strong>Choose the next step</strong>$$\Delta t_{\text{new}}=\Delta t\cdot\min\!\big(5,\max(0.2,\ 0.9\,(\mathrm{tol}/\mathrm{err})^{1/(p+1)})\big)$$ — grow in quiet
+      phases, shrink where the solution changes quickly.</li>
+  </ol>
+  <div class="grid grid-2">
+    <div class="card"><h3>RK2 (midpoint) and classical RK4</h3>
+      $$\text{RK2: }\ \mathbf k_1=\mathbf f(\mathbf y_n),\ \ \mathbf k_2=\mathbf f\!\big(\mathbf y_n+\tfrac{\Delta t}{2}\mathbf k_1\big),\ \ \mathbf y_{n+1}=\mathbf y_n+\Delta t\,\mathbf k_2$$
+      $$\text{RK4 tableau: }\ \begin{array}{c|cccc} 0 & & & & \\ \tfrac12 & \tfrac12 & & & \\ \tfrac12 & 0 & \tfrac12 & & \\ 1 & 0 & 0 & 1 & \\ \hline & \tfrac16 & \tfrac13 & \tfrac13 & \tfrac16 \end{array}$$
+      <p>Stability functions are the Taylor polynomials of $e^z$:
+        $R_{2}=1+z+\tfrac{z^2}{2}$, $R_{4}=1+z+\tfrac{z^2}{2}+\tfrac{z^3}{6}+\tfrac{z^4}{24}$. RK4 is stable on the real axis to
+        $z\approx-2.79$ and on the imaginary axis to $|z|=2\sqrt2\approx2.83$ <a class="cite" href="#ref-1">[1]</a>.</p></div>
+    <div class="card"><h3>Adaptive stepping in action</h3>
+      <figure style="margin:.2em 0">
+        <img src="../assets/img/methods/time_rk_adaptive.png" alt="Adaptive RK45 steps on an eccentric Kepler orbit" style="width:100%">
+        <figcaption>Dormand–Prince RK45 (tolerance $10^{-6}$) on a comet-like orbit: steps crowd near the sun, where the
+          velocity changes fastest, and the step size varies by more than three orders of magnitude.</figcaption>
+      </figure></div>
+  </div>
+  <p>Embedded pairs in common use: Bogacki–Shampine 3(2) (<code>ode23</code>), <b>Dormand–Prince 5(4)</b> (<code>ode45</code>,
+    <code>RK45</code>), Tsitouras 5(4), Verner 9(8). Implicit RK methods (Gauss–Legendre, Radau IIA, SDIRK) fill the full tableau,
+    need a nonlinear solve per stage, and can be A- or L-stable at high order — Radau IIA (order 5) is a classic stiff solver.</p>
+  <p class="usedat"><b>Used at:</b> <span class="tag cont">Continuum</span><span class="tag meso">Mesoscale</span><span class="tag elec">Electronic (TDDFT propagation)</span></p>
+  <div class="grid grid-2 sw">
+    <div class="card pc plus"><h3>Strengths</h3><ul>
+      <li>High order for the cost: RK4 is 4th order with 4 evaluations and no solves.</li>
+      <li>Self-starting, easy step-size changes, cheap error estimates with embedded pairs.</li>
+      <li>Strong-stability-preserving (SSP) RK variants keep shock-capturing FVM schemes free of new oscillations.</li></ul></div>
+    <div class="card pc minus"><h3>Weaknesses</h3><ul>
+      <li>Explicit RK has a bounded stability region: useless for stiff problems (step limited like Euler).</li>
+      <li>Not symplectic: slow energy drift over long orbits or MD runs.</li>
+      <li>Error control is local; global error can still accumulate over long runs.</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> An adaptive explicit RK on a stiff problem does not fail loudly — it silently takes
+    millions of tiny steps (its error estimator is detecting the instability). If <code>RK45</code> is mysteriously slow, switch
+    to an implicit method (BDF, Radau, <code>LSODA</code>). Also, the stage values $c_i$ matter for time-dependent boundary
+    conditions: apply the BC at $t_n+c_i\Delta t$, not at $t_n$, or you lose order.</div>
+  <p class="sw"><b>Typical software:</b> SciPy <code>solve_ivp</code>, MATLAB <code>ode45/ode23/ode15s</code>, Julia
+    DifferentialEquations.jl, SUNDIALS ARKODE, Boost.Odeint, PETSc TS (RK, SSP-RK).<br>
+    <b>Links:</b> <a href="#stability">RK2/RK4 stability regions (widget)</a> · <a href="fvm.html">FVM page (SSP time stepping for advection)</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="theta">3. Crank–Nicolson &amp; θ-schemes</h2>
+  <p><b>The idea.</b> Blend the slopes at both ends of the step with a weight $\theta$:</p>
+  <div class="eqbox">$$\mathbf y_{n+1}=\mathbf y_n+\Delta t\big[(1-\theta)\,\mathbf f(t_n,\mathbf y_n)+\theta\,\mathbf f(t_{n+1},\mathbf y_{n+1})\big],
+    \qquad R(z)=\frac{1+(1-\theta)z}{1-\theta z}.$$</div>
+  <p>$\theta=0$ is explicit Euler, $\theta=1$ implicit Euler, and $\theta=\tfrac12$ — the trapezoidal rule, called
+    <b>Crank–Nicolson</b> (CN) for PDEs <a class="cite" href="#ref-4">[4]</a> — is the only member that is second order. It is A-stable for every $\theta\ge\tfrac12$.</p>
+  <ol class="steps">
+    <li><strong>Assemble</strong>For a linear semi-discrete PDE $M\dot{\mathbf u}=-K\mathbf u+\mathbf F$:
+      $\ (M+\theta\Delta t K)\,\mathbf u_{n+1}=(M-(1-\theta)\Delta t K)\,\mathbf u_n+\Delta t\,[\theta\mathbf F_{n+1}+(1-\theta)\mathbf F_n].$</li>
+    <li><strong>Factorise once</strong>With fixed $\Delta t$ the matrix $M+\theta\Delta tK$ never changes: factorise it once (or
+      build its preconditioner once) and reuse it every step.</li>
+    <li><strong>Step</strong>Each step is one right-hand-side evaluation and one back-substitution.</li>
+    <li><strong>Damp the start (if needed)</strong>For rough initial or boundary data take 2–4 implicit-Euler steps first
+      (Rannacher smoothing), then switch to CN.</li>
+  </ol>
+  <figure>
+    <img src="../assets/img/methods/time_theta_R.png" alt="Amplification factor of theta-schemes for real negative z" style="max-width:760px;width:100%">
+    <figcaption>Amplification factor along the negative real axis (decaying modes). The exact factor $e^{z}$ (dashed) falls to 0
+      for stiff modes. Implicit Euler follows it (L-stable); Crank–Nicolson tends to $-1$: stiff modes neither grow nor decay but
+      <b>flip sign every step</b>. $\theta$ slightly above ½ adds damping at the cost of first-order accuracy.</figcaption>
+  </figure>
+  <p>The limit $R(-\infty)=-(1-\theta)/\theta$ is what matters for stiff problems. CN is <em>A-stable but not L-stable</em> <a class="cite" href="#ref-2">[2]</a>. Try
+    it in the <a href="#stiff">stiff widget</a> above with a large step: the CN solution oscillates around $\cos t$ with an
+    envelope that barely decays. Remedies with second order <em>and</em> L-stability: BDF2, TR-BDF2, SDIRK2, or Radau IIA.</p>
+  <p class="usedat"><b>Used at:</b> <span class="tag cont">Continuum</span><span class="tag meso">Mesoscale</span><span class="tag elec">Electronic (Crank–Nicolson TDDFT, unitary)</span></p>
+  <div class="grid grid-2 sw">
+    <div class="card pc plus"><h3>Strengths</h3><ul>
+      <li>Second order and unconditionally stable for diffusion — the default for heat conduction and option pricing.</li>
+      <li>For the Schrödinger equation CN is <b>unitary</b> ($|R(i\omega\Delta t)|=1$): norm is conserved exactly.</li>
+      <li>One parameter interpolates between accuracy (½) and robustness (1).</li></ul></div>
+    <div class="card pc minus"><h3>Weaknesses</h3><ul>
+      <li>Undamped spurious oscillations for stiff modes and discontinuous data.</li>
+      <li>Not positivity-preserving: concentrations and temperatures can undershoot.</li>
+      <li>Implicit: a solve per step.</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> CN on a fine grid with a large step looks stable but shows checkerboard
+    ringing near sharp fronts or at a suddenly switched-on boundary condition; it does not go away by itself. Don't mistake it
+    for physics. Also: if you use CN in time but a first-order boundary treatment, the whole scheme is first order.</div>
+  <p class="sw"><b>Typical software:</b> COMSOL, FEniCS/Firedrake tutorials, MOOSE (<code>CrankNicolson</code>), OpenFOAM
+    (<code>CrankNicolson ψ</code> blending, ψ≈0.9), Octopus/GPAW (CN propagators for TDDFT).<br>
+    <b>Links:</b> <a href="fdm.html#time">FDM heat-equation widget with a CN switch</a> · <a href="#stability">CN stability region</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="newmark">4. Newmark &amp; generalised-α (structural dynamics)</h2>
+  <p><b>The idea.</b> Finite-element structural dynamics is second order in time, $M\ddot{\mathbf u}+C\dot{\mathbf u}+K\mathbf u=\mathbf F(t)$.
+    Instead of rewriting it as a first-order system, Newmark's family (1959) <a class="cite" href="#ref-5">[5]</a> updates displacement and velocity from Taylor-like
+    formulas that blend the old and new accelerations with two parameters $\beta$ and $\gamma$:</p>
+  <div class="eqbox">$$\mathbf u_{n+1}=\mathbf u_n+\Delta t\,\mathbf v_n+\Delta t^2\Big[\big(\tfrac12-\beta\big)\mathbf a_n+\beta\,\mathbf a_{n+1}\Big],\qquad
+    \mathbf v_{n+1}=\mathbf v_n+\Delta t\Big[(1-\gamma)\,\mathbf a_n+\gamma\,\mathbf a_{n+1}\Big],$$
+    $$M\mathbf a_{n+1}+C\mathbf v_{n+1}+K\mathbf u_{n+1}=\mathbf F_{n+1}.$$</div>
+  <ol class="steps">
+    <li><strong>Initial acceleration</strong>Solve $M\mathbf a_0=\mathbf F_0-C\mathbf v_0-K\mathbf u_0$ — do not just set $\mathbf a_0=0$.</li>
+    <li><strong>Predict</strong>$\tilde{\mathbf u}=\mathbf u_n+\Delta t\mathbf v_n+\Delta t^2(\tfrac12-\beta)\mathbf a_n$,
+      $\ \tilde{\mathbf v}=\mathbf v_n+\Delta t(1-\gamma)\mathbf a_n$.</li>
+    <li><strong>Solve for the new acceleration</strong>$\big(M+\gamma\Delta t\,C+\beta\Delta t^2K\big)\,\mathbf a_{n+1}=\mathbf F_{n+1}-C\tilde{\mathbf v}-K\tilde{\mathbf u}$
+      (for nonlinear $K$: Newton iterations on this equation with the tangent stiffness).</li>
+    <li><strong>Correct</strong>$\mathbf u_{n+1}=\tilde{\mathbf u}+\beta\Delta t^2\mathbf a_{n+1}$,
+      $\ \mathbf v_{n+1}=\tilde{\mathbf v}+\gamma\Delta t\,\mathbf a_{n+1}$. Next step.</li>
+  </ol>
+  <table>
+    <tr><th>Choice</th><th>β, γ</th><th>Properties</th></tr>
+    <tr><td>Average acceleration (trapezoidal)</td><td>¼, ½</td><td>implicit, unconditionally stable, 2nd order, <b>no numerical damping</b></td></tr>
+    <tr><td>Linear acceleration</td><td>⅙, ½</td><td>2nd order, conditionally stable ($\omega\Delta t\le2\sqrt3$)</td></tr>
+    <tr><td>Central difference</td><td>0, ½</td><td><b>explicit</b> with a lumped (diagonal) $M$; stable for $\omega_{\max}\Delta t\le2$; the engine of crash and impact codes</td></tr>
+    <tr><td>Damped Newmark</td><td>$\gamma>\tfrac12$, $\beta=\tfrac14(\gamma+\tfrac12)^2$</td><td>damps high frequencies but drops to <b>1st order</b></td></tr>
+  </table>
+  <p>Unconditional stability requires $2\beta\ge\gamma\ge\tfrac12$. The problem: FE meshes produce spurious high-frequency
+    modes that should be damped, but $\gamma>\tfrac12$ costs accuracy everywhere. <b>HHT-α</b> (Hilber–Hughes–Taylor) <a class="cite" href="#ref-6">[6]</a> and the
+    <b>generalised-α</b> method (Chung–Hulbert 1993) <a class="cite" href="#ref-7">[7]</a> fix this by evaluating the inertia and the internal forces at shifted
+    intermediate times:</p>
+  <div class="eqbox">$$M\mathbf a_{n+1-\alpha_m}+C\mathbf v_{n+1-\alpha_f}+K\mathbf u_{n+1-\alpha_f}=\mathbf F_{n+1-\alpha_f},\qquad x_{n+1-\alpha}=(1-\alpha)x_{n+1}+\alpha x_n,$$
+    $$\alpha_m=\frac{2\rho_\infty-1}{\rho_\infty+1},\quad \alpha_f=\frac{\rho_\infty}{\rho_\infty+1},\quad \gamma=\tfrac12-\alpha_m+\alpha_f,\quad \beta=\tfrac14\big(1-\alpha_m+\alpha_f\big)^2 .$$</div>
+  <p>One user parameter, the high-frequency spectral radius $\rho_\infty\in[0,1]$, sets how strongly unresolved modes are damped
+    ($\rho_\infty=1$: none; $\rho_\infty=0$: annihilated in one step) while the method stays second order and unconditionally stable.</p>
+  <figure>
+    <img src="../assets/img/methods/time_newmark_rho.png" alt="Spectral radius and period error of Newmark-family schemes" style="width:100%">
+    <figcaption>Left: spectral radius $\rho$ of the amplification matrix vs $\Omega=\omega\Delta t$ for an undamped oscillator.
+      Well-resolved modes ($\Omega\ll1$) must keep $\rho\approx1$; unresolved mesh modes ($\Omega\gg1$) should be damped.
+      Generalised-α does exactly that, with $\rho_\infty$ as the dial. Central difference is undamped but explodes beyond $\Omega=2$.
+      Right: every scheme also slightly lengthens (or, for central difference, shortens) the period.</figcaption>
+  </figure>
+  <p class="usedat"><b>Used at:</b> <span class="tag cont">Continuum</span> (structural dynamics, vibration, impact, seismic, fluid–structure interaction)</p>
+  <div class="grid grid-2 sw">
+    <div class="card pc plus"><h3>Strengths</h3><ul>
+      <li>Works directly with $M,C,K$ from any FE code; well understood stability and accuracy.</li>
+      <li>Generalised-α: 2nd order, unconditionally stable, tunable high-frequency dissipation.</li>
+      <li>Explicit central difference: no solves at all, scales to millions of elements.</li></ul></div>
+    <div class="card pc minus"><h3>Weaknesses</h3><ul>
+      <li>Implicit versions need a (Newton) solve per step; contact makes that hard.</li>
+      <li>Explicit version: $\Delta t\lesssim h_{\min}/c$ — one tiny or stiff element dictates the step for the whole model.</li>
+      <li>Energy is not conserved for nonlinear problems even with $\rho_\infty=1$ (use energy–momentum schemes if needed).</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> (1) Starting with $\mathbf a_0=0$ instead of solving for it introduces a spurious
+    transient. (2) In explicit dynamics “mass scaling” (adding artificial mass to tiny elements to raise $\Delta t$) changes the
+    physics — check the added mass is a small fraction of the total. (3) Average acceleration on a stiff contact problem can produce
+    endless high-frequency chatter; that is the cue for $\rho_\infty\approx0.6$–$0.9$.</div>
+  <p class="sw"><b>Typical software:</b> Abaqus/Standard (HHT), Abaqus/Explicit, LS-DYNA, ANSYS Mechanical, Code_Aster, OpenSees,
+    MOOSE (Newmark, HHT), FEBio, deal.II/FEniCS demos.<br>
+    <b>Links:</b> <a href="fem.html">FEM page (where $M$ and $K$ come from)</a> · <a href="#symplectic">explicit central difference = leapfrog (next section)</a> ·
+    <a href="../levels/continuum.html">continuum level</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="symplectic">5. Symplectic integrators</h2>
+  <p><b>The idea.</b> For a conservative (Hamiltonian) system $\dot q=\partial H/\partial p$, $\dot p=-\partial H/\partial q$ —
+    planets, molecules, an undamped structure — the exact flow preserves phase-space area (Liouville) and the energy $H$. A
+    <b>symplectic</b> integrator preserves the area exactly. It cannot also preserve $H$ exactly, but it does something almost as
+    good: up to exponentially small terms it is the exact solution of a slightly modified “shadow” Hamiltonian
+    $\tilde H=H+O(\Delta t^p)$, so the energy error <b>oscillates but does not drift</b> over exponentially long times —
+    provided the forces are smooth and $\Delta t$ is well inside the stability limit <a class="cite" href="#ref-8">[8]</a>.
+    (In floating point, round-off still adds a slow random walk.)</p>
+  <ol class="steps">
+    <li><strong>Half kick</strong>$p_{n+1/2}=p_n-\tfrac{\Delta t}{2}\,\nabla U(q_n)$</li>
+    <li><strong>Drift</strong>$q_{n+1}=q_n+\Delta t\,M^{-1}p_{n+1/2}$</li>
+    <li><strong>New force</strong>evaluate $\nabla U(q_{n+1})$ — the only expensive part, once per step</li>
+    <li><strong>Half kick</strong>$p_{n+1}=p_{n+1/2}-\tfrac{\Delta t}{2}\,\nabla U(q_{n+1})$. This is <b>velocity-Verlet</b>; merging the half
+      kicks of consecutive steps gives the <b>leapfrog</b> scheme (positions at integer, velocities at half steps), which is
+      identical to Newmark's explicit central difference.</li>
+  </ol>
+  <p>Velocity-Verlet is second order, symmetric (time-reversible: run it backwards with $-\Delta t$ and you retrace the path) and
+    symplectic, because it is a composition of two exactly solvable “kick” and “drift” flows, each of which is a shear in phase space
+    with Jacobian determinant 1. Higher orders come from compositions (Forest–Ruth/Yoshida 4th order) and splitting methods.</p>
+
+  <div class="widget" id="osc">
+    <p class="widget-title">Four integrators on an oscillator: drift vs bounded error</p>
+    <p class="widget-sub">All four methods integrate the same system with the same step. Left: phase space $(q,p)$ — the exact
+      orbit is the dashed closed curve. Right: relative energy error over time. Explicit Euler spirals out, implicit Euler spirals
+      in, RK4 decays slowly, velocity-Verlet wobbles but stays on a nearby closed curve forever. Use “zoom energy” to compare RK4 and Verlet.</p>
+    <div class="widget-row">
+      <canvas id="osc-phase" class="light"></canvas>
+      <canvas id="osc-energy" class="light"></canvas>
+    </div>
+    <div class="legend">
+      <span><i class="dash"></i>exact orbit</span>
+      <span><i style="background:#c4532f"></i>explicit Euler</span>
+      <span><i style="background:#2e9a4f"></i>implicit Euler</span>
+      <span><i style="background:#7b4bc4"></i>RK4</span>
+      <span><i style="background:#2f5bd3"></i>velocity-Verlet</span>
+    </div>
+    <div class="controls">
+      <label>System
+        <select id="osc-sys">
+          <option value="harm">harmonic oscillator</option>
+          <option value="pend">pendulum, 115° swing</option>
+        </select></label>
+      <label>Δt (ω = 1) <input type="range" id="osc-dt" min="0.02" max="0.8" step="0.01" value="0.2"><output id="osc-dt-out"></output></label>
+      <button class="btn primary" id="osc-run">Pause</button>
+      <button class="btn" id="osc-reset">Restart</button>
+      <button class="btn" id="osc-zoom">Zoom energy ×50</button>
+    </div>
+    <div class="readout pre" id="osc-readout"></div>
+  </div>
+
+  <figure>
+    <img src="../assets/img/methods/time_phase_area.png" alt="A disc of initial conditions of a pendulum mapped by three integrators" style="width:100%">
+    <figcaption>A disc of pendulum initial conditions carried along for 24 steps ($\Delta t=0.25$, snapshots every 6 steps).
+      Explicit Euler inflates the area, implicit Euler shrinks it; velocity-Verlet shears and bends the blob but keeps its area
+      exactly — that is what “symplectic” means.</figcaption>
+  </figure>
+  <p class="usedat"><b>Used at:</b> <span class="tag atom">Atomistic</span> (every MD code) <span class="tag cont">Continuum</span> (explicit dynamics, celestial mechanics) <span class="tag elec">Electronic</span> (ab-initio MD)</p>
+  <div class="grid grid-2 sw">
+    <div class="card pc plus"><h3>Strengths</h3><ul>
+      <li>No secular energy drift — essential for long MD and orbital runs.</li>
+      <li>Velocity-Verlet: 1 force call per step, 2nd order, time-reversible, tiny memory.</li>
+      <li>Correct long-time statistics (it samples the shadow Hamiltonian's ensemble).</li></ul></div>
+    <div class="card pc minus"><h3>Weaknesses</h3><ul>
+      <li>Only for Hamiltonian (conservative) dynamics; damping or thermostats break the property.</li>
+      <li>Fixed step: naive adaptive step-size destroys symplecticity.</li>
+      <li>Explicit: step limited by the fastest vibration, $\omega_{\max}\Delta t\lt2$.</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> (1) A non-smooth potential (a cut-off with a jump in force) breaks the shadow
+    Hamiltonian and causes drift — shift or smooth the cut-off. (2) Energy conservation is a test of the integrator, not of the
+    physics: a symplectic code can conserve energy beautifully for a wrong force field. (3) RK4 “looks” better than Verlet over
+    short times (smaller error per step) yet loses over long times; judge integrators on the run length you actually need.</div>
+  <p class="sw"><b>Typical software:</b> LAMMPS, GROMACS, NAMD, OpenMM, CP2K/VASP (ab-initio MD), REBOUND (planetary dynamics),
+    LS-DYNA/Abaqus Explicit (central difference).<br>
+    <b>Links:</b> <a href="sampling-dynamics.html#verlet">MD integrators in depth</a> ·
+    <a href="../levels/atomistic.html#verlet">live LJ molecular dynamics</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="imex">6. IMEX &amp; operator splitting</h2>
+  <p><b>The idea.</b> Most real right-hand sides are a sum of a <em>stiff, usually linear</em> part (diffusion, interface
+    energy, fast reactions) and a <em>non-stiff, often nonlinear</em> part (advection, slow chemistry, a double-well force). Treat
+    each part with the method that suits it: the stiff part implicitly — removing the step restriction — and the awkward nonlinear
+    part explicitly — avoiding Newton iterations. That is an <b>implicit–explicit (IMEX)</b> scheme. <b>Operator splitting</b>
+    goes further and advances each part separately, one after another, with its own best solver.</p>
+  <ol class="steps">
+    <li><strong>Split</strong>$\mathbf y'=\mathbf f_S(\mathbf y)+\mathbf f_N(\mathbf y)$ with $\mathbf f_S$ stiff (often $=L\mathbf y$, $L$ linear) and $\mathbf f_N$ non-stiff.</li>
+    <li><strong>IMEX Euler</strong>$\big(I-\Delta t L\big)\mathbf y_{n+1}=\mathbf y_n+\Delta t\,\mathbf f_N(\mathbf y_n)$: one <em>linear</em> solve with
+      a fixed matrix per step. Example — Allen–Cahn/Cahn–Hilliard in Fourier space: $\hat c^{\,n+1}_{\mathbf k}=\dfrac{\hat c^{\,n}_{\mathbf k}-\Delta t\,Mk^2\,\widehat{f'(c^n)}_{\mathbf k}}{1+\Delta t\,M\kappa k^4}$,
+      a division per wave-vector instead of a solve.</li>
+    <li><strong>Or split</strong>Lie: advance with $\mathbf f_S$ for $\Delta t$, then with $\mathbf f_N$ for $\Delta t$ (1st order).
+      Strang: $\tfrac12\Delta t$ of $\mathbf f_S$, $\Delta t$ of $\mathbf f_N$, $\tfrac12\Delta t$ of $\mathbf f_S$ (2nd order):
+      $\ \mathbf y_{n+1}=e^{\frac{\Delta t}{2}A}\,e^{\Delta t B}\,e^{\frac{\Delta t}{2}A}\,\mathbf y_n$.</li>
+    <li><strong>Higher order</strong>Additive Runge–Kutta (ARK, Kennedy–Carpenter) pairs an explicit and an implicit tableau that share
+      stages, with embedded error estimates; IMEX-BDF/SBDF2 is the multistep analogue.</li>
+  </ol>
+  <p>The splitting error comes from the commutator: $e^{\Delta tB}e^{\Delta tA}=e^{\Delta t(A+B)+\frac{\Delta t^2}{2}[B,A]+\dots}$.
+    If the operators commute ($[A,B]=0$) any splitting is exact; Strang's symmetric arrangement cancels the $\Delta t^2$ term <a class="cite" href="#ref-9">[9]</a>.</p>
+  <figure>
+    <img src="../assets/img/methods/time_split_order.png" alt="Lie vs Strang splitting error" style="max-width:640px;width:100%">
+    <figcaption>Splitting $\mathbf y'=(A+B)\mathbf y$ with two non-commuting $2\times2$ matrices, each sub-step solved exactly:
+      the remaining error is pure splitting error. Lie converges with slope 1, Strang with slope 2.</figcaption>
+  </figure>
+  <p class="usedat"><b>Used at:</b> <span class="tag meso">Mesoscale</span> (semi-implicit spectral phase-field) <span class="tag cont">Continuum</span> (reacting flow, <a href="../projects/cfd-solver.html">projection methods</a> for incompressible Navier–Stokes) <span class="tag atom">Atomistic</span> (RESPA multiple time stepping)</p>
+  <div class="grid grid-2 sw">
+    <div class="card pc plus"><h3>Strengths</h3><ul>
+      <li>Removes the stiff step limit without a nonlinear solve.</li>
+      <li>Reuses the best solver for each piece (FFT for diffusion, ODE solver for chemistry, Riemann solver for advection).</li>
+      <li>Semi-implicit spectral phase-field steps can be 100–1000× larger than explicit ones.</li></ul></div>
+    <div class="card pc minus"><h3>Weaknesses</h3><ul>
+      <li>Splitting error: steady states are generally not preserved exactly.</li>
+      <li>Order reduction near boundaries and for stiff sub-problems.</li>
+      <li>Explicit part still has its own stability limit (e.g. advective CFL).</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> (1) Large IMEX steps in Cahn–Hilliard stay stable but can give the wrong
+    coarsening dynamics — stability ≠ accuracy again; use convex splitting or stabilised schemes if you want energy decay
+    guaranteed. (2) In split schemes, boundary conditions must be consistent in every sub-step. (3) Compare against an
+    unsplit reference once, to measure the splitting error you are accepting.</div>
+  <p class="sw"><b>Typical software:</b> SUNDIALS ARKODE (ImEx ARK), PETSc TS (ARKIMEX), Dedalus, MOOSE, OpenFOAM (PISO/PIMPLE
+    projection splitting), Cantera + CFD codes (chemistry splitting), GROMACS/LAMMPS (RESPA).<br>
+    <b>Links:</b> <a href="../physics/phase-field.html#allen-cahn-cahn-hilliard">phase field: semi-implicit Allen–Cahn and Cahn–Hilliard</a> ·
+    <a href="solving-methods.html">staggered vs monolithic coupling</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="stability">7. Stability regions &amp; the CFL condition</h2>
+  <p><b>The idea.</b> Draw, for each method, the set of $z=\lambda\Delta t$ in the complex plane where $|R(z)|\le1$ — its
+    <b>stability region</b>. A run with a linear(ised) system is stable when <em>every</em> eigenvalue of the semi-discrete operator,
+    multiplied by $\Delta t$, lies inside that region. For a PDE the eigenvalues depend on the grid: that is where the famous
+    step limits come from.</p>
+  <ol class="steps">
+    <li><strong>Semi-discretise</strong>Write the PDE on the grid as $\mathbf u'=A\mathbf u$ (method of lines).</li>
+    <li><strong>Find the spectrum</strong>Insert a Fourier mode $u_j=e^{i\xi j}$ (von Neumann analysis) to get $\lambda(\xi)$, or
+      bound the eigenvalues (Gershgorin). Diffusion $D u_{xx}$ with the 3-point stencil: $\lambda=-\frac{4D}{h^2}\sin^2\frac\xi2\in[-4D/h^2,0]$.
+      Upwind advection $-a u_x$: $\lambda=-\frac{a}{h}(1-e^{-i\xi})$, a circle. Central advection: $\lambda=-i\frac{a}{h}\sin\xi$, on the imaginary axis.</li>
+    <li><strong>Scale by Δt</strong>The dimensionless numbers appear: diffusion number $r=D\Delta t/h^2$ and Courant number $C=a\Delta t/h$.</li>
+    <li><strong>Fit inside the region</strong>Forward Euler + diffusion: $-4r\ge-2\Rightarrow r\le\tfrac12$. Forward Euler + upwind: the
+      circle of radius $C$ fits in the unit disc iff $C\le1$. Forward Euler + central advection: imaginary axis ⇒ unstable for any $C>0$.</li>
+  </ol>
+
+  <div class="widget" id="sr">
+    <p class="widget-title">Stability-region explorer</p>
+    <p class="widget-sub">Shaded = $|R(z)|\le1$. <b>Drag the white point</b> $z=\lambda\Delta t$ anywhere to read off $|R(z)|$.
+      Then overlay the scaled spectrum of a discretised PDE and move its parameter: the scheme is stable when all dots are
+      inside the shaded region — that is the CFL / diffusion limit, found numerically below.</p>
+    <canvas id="sr-canvas" class="light"></canvas>
+    <div class="controls">
+      <label>Method
+        <select id="sr-method">
+          <option value="ee">explicit Euler</option>
+          <option value="ie">implicit Euler</option>
+          <option value="cn">Crank–Nicolson</option>
+          <option value="th">θ-scheme</option>
+          <option value="rk2">RK2</option>
+          <option value="rk4" selected>RK4</option>
+        </select></label>
+      <label id="sr-theta-lab">θ <input type="range" id="sr-theta" min="0" max="1" step="0.01" value="0.3"><output id="sr-theta-out"></output></label>
+      <label>Overlay spectrum
+        <select id="sr-spec">
+          <option value="none">none</option>
+          <option value="diff" selected>diffusion, 3-point (r = DΔt/h²)</option>
+          <option value="up">advection, upwind (C = aΔt/h)</option>
+          <option value="cen">advection, central (C = aΔt/h)</option>
+          <option value="osc">oscillator (ωΔt)</option>
+        </select></label>
+      <label id="sr-par-lab">r <input type="range" id="sr-par" min="0" max="3" step="0.01" value="0.6"><output id="sr-par-out"></output></label>
+    </div>
+    <div class="readout pre" id="sr-readout"></div>
+  </div>
+
+  <p>The <b>CFL condition</b> (Courant–Friedrichs–Lewy, 1928) <a class="cite" href="#ref-10">[10]</a> has a physical reading: in one explicit step information moves one
+    cell, so the numerical domain of dependence must contain the physical one — a wave travelling at speed $a$ must not cross more
+    than one cell per step, $C=a\Delta t/h\le C_{\max}$. It is <em>necessary</em> for any explicit scheme; the stability analysis
+    above gives the exact constant.</p>
+  <div class="tbl-wrap"><table>
+    <tr><th>Problem (explicit scheme)</th><th>Limit</th><th>Scaling</th></tr>
+    <tr><td>Diffusion, forward Euler, $d$ dimensions</td><td>$D\Delta t/h^2\le \frac{1}{2d}$</td><td>$\Delta t\propto h^2$ — brutal on fine grids</td></tr>
+    <tr><td>Advection, first-order upwind</td><td>$|a|\Delta t/h\le1$</td><td>$\Delta t\propto h$</td></tr>
+    <tr><td>Advection, central space + RK4</td><td>$|a|\Delta t/h\le2\sqrt2\approx2.83$</td><td>$\Delta t\propto h$</td></tr>
+    <tr><td>Waves, leapfrog / central difference</td><td>$c\Delta t/h\le1$ (1D), $\le1/\sqrt d$ on a square grid</td><td>$\Delta t\propto h$</td></tr>
+    <tr><td>Explicit structural dynamics</td><td>$\Delta t\le 2/\omega_{\max}\approx h_{\min}/c_{\text{wave}}$</td><td>smallest element rules</td></tr>
+    <tr><td>Molecular dynamics</td><td>$\Delta t\approx T_{\min}/10$–$T_{\min}/20$ (≈0.5–1 fs with H atoms)</td><td>fastest bond vibration rules</td></tr>
+  </table></div>
+  <p class="usedat"><b>Used at:</b> <span class="tag cont">Continuum</span><span class="tag meso">Mesoscale</span><span class="tag atom">Atomistic</span><span class="tag elec">Electronic</span> — every time-dependent simulation</p>
+  <div class="grid grid-2 sw">
+    <div class="card pc plus"><h3>What the theory gives you</h3><ul>
+      <li>The maximum stable step before you run anything.</li>
+      <li>Lax equivalence: for a consistent linear scheme, <b>stability ⇔ convergence</b>.</li>
+      <li>A rational choice between explicit (cheap steps, CFL) and implicit (expensive steps, no CFL).</li></ul></div>
+    <div class="card pc minus"><h3>Limits of the theory</h3><ul>
+      <li>Linear, constant-coefficient analysis; nonlinear problems need it applied to the local Jacobian (and a safety factor).</li>
+      <li>Non-normal operators (strong advection) can show transient growth even when all eigenvalues are inside.</li>
+      <li>Stability says nothing about accuracy.</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> (1) The limit is set by the <em>smallest</em> cell and the <em>largest</em> local
+    speed or diffusivity — one refined cell near a corner can cut the global $\Delta t$ by 100. (2) Adaptive mesh refinement
+    changes the CFL limit while the run proceeds; recompute it every step. (3) Implicit is not automatically “CFL-free” for
+    accuracy: with $C\gg1$ an implicit advection scheme smears fronts badly.</div>
+  <p class="sw"><b>Typical software:</b> every explicit code computes a CFL step (OpenFOAM <code>maxCo</code>, LS-DYNA
+    <code>TSSFAC</code>, Clawpack, PyClaw); stiff solvers estimate it implicitly through error control.<br>
+    <b>Links:</b> <a href="fdm.html#time">von Neumann analysis of the heat equation</a> · <a href="fvm.html#advection">FVM upwind advection with a CFL slider</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="compare">8. Comparison</h2>
+  <div class="tbl-wrap"><table>
+    <tr><th>Method</th><th>Type</th><th>Order</th><th>Stability</th><th>Cost / step</th><th>Best for</th></tr>
+    <tr><td>Explicit Euler</td><td>explicit, 1 stage</td><td>1</td><td>disc $|1+z|\le1$; unstable for oscillations</td><td>1 $f$-eval</td><td>teaching, very cheap diffusion on coarse grids</td></tr>
+    <tr><td>Implicit Euler</td><td>implicit</td><td>1</td><td>A- and L-stable</td><td>1 (non)linear solve</td><td>stiff problems, quasi-static, robust start-up</td></tr>
+    <tr><td>RK4 / RK45</td><td>explicit, 4–7 stages</td><td>4–5</td><td>bounded region (≈ |z| ≲ 2.8)</td><td>4–6 $f$-evals</td><td>smooth non-stiff ODEs, adaptive accuracy</td></tr>
+    <tr><td>Crank–Nicolson</td><td>implicit</td><td>2</td><td>A-stable, not L-stable</td><td>1 solve</td><td>diffusion, Schrödinger (unitary)</td></tr>
+    <tr><td>BDF2 / TR-BDF2</td><td>implicit</td><td>2</td><td>L-stable</td><td>1–2 solves</td><td>stiff PDEs and chemistry</td></tr>
+    <tr><td>Newmark avg. accel.</td><td>implicit, 2nd-order ODE</td><td>2</td><td>unconditional, no damping</td><td>1 solve</td><td>linear structural dynamics</td></tr>
+    <tr><td>Generalised-α</td><td>implicit, 2nd-order ODE</td><td>2</td><td>unconditional, tunable $\rho_\infty$</td><td>1 solve</td><td>nonlinear dynamics, contact, FSI</td></tr>
+    <tr><td>Velocity-Verlet / central diff.</td><td>explicit, symplectic</td><td>2</td><td>$\omega\Delta t\le2$</td><td>1 force eval</td><td>MD, explicit crash/impact, orbits</td></tr>
+    <tr><td>IMEX / Strang splitting</td><td>mixed</td><td>1–2 (ARK: 3–5)</td><td>explicit part's limit only</td><td>1 linear solve or FFT</td><td>phase-field, reaction–diffusion, flows</td></tr>
+  </table></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">9. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>A diffusion problem runs stably with forward Euler at Δt = 10⁻⁴ s on a 1 mm grid. You refine to 0.25 mm. What step do you need now?</summary>
+      <p>$\Delta t\propto h^2$: a 4× finer grid needs a 16× smaller step, $\Delta t\approx6\times10^{-6}$ s — and there are 4× more
+        cells (64× more in 3D). This is exactly when an implicit or IMEX scheme pays off.</p></details>
+    <details><summary>Why is explicit Euler unstable for an undamped oscillator for every Δt?</summary>
+      <p>The eigenvalues are $\pm i\omega$; $|R(i\omega\Delta t)|=|1+i\omega\Delta t|=\sqrt{1+\omega^2\Delta t^2}>1$. The imaginary axis lies
+        outside its stability disc except at the origin, so the amplitude grows by that factor each step.</p></details>
+    <details><summary>Crank–Nicolson is A-stable. Why can it still give ugly results for stiff problems?</summary>
+      <p>$R(z)\to-1$ as $z\to-\infty$: stiff modes are not damped, they flip sign every step and persist as oscillations. L-stable
+        methods (implicit Euler, BDF2, TR-BDF2) send $R\to0$.</p></details>
+    <details><summary>What does ρ∞ = 0.8 mean in generalised-α?</summary>
+      <p>Modes with $\omega\Delta t\to\infty$ (unresolved, usually spurious mesh modes) are multiplied by at most 0.8 per step and
+        die out, while well-resolved modes are hardly damped and the scheme stays second-order accurate.</p></details>
+    <details><summary>RK4 has a smaller error per step than velocity-Verlet. Why do MD codes still use Verlet?</summary>
+      <p>Over millions of steps RK4's tiny per-step energy loss accumulates into a drift; Verlet is symplectic and time-reversible,
+        so its energy error stays bounded. It also needs only one force evaluation per step instead of four.</p></details>
+    <details><summary>When is Strang splitting exact?</summary>
+      <p>When the two operators commute, $[A,B]=0$. Otherwise its error per unit time is $O(\Delta t^2)$, from the nested
+        commutators of $A$ and $B$.</p></details>
+  </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Hairer, E., Nørsett, S. P. &amp; Wanner, G. (1993). <i>Solving Ordinary Differential Equations I: Nonstiff Problems</i>, 2nd ed. Springer.
+      <a href="https://doi.org/10.1007/978-3-540-78862-1">doi:10.1007/978-3-540-78862-1</a>
+      <span class="why">Runge–Kutta theory, order conditions, embedded pairs, step-size control, stability regions.</span></li>
+    <li id="ref-2">Hairer, E. &amp; Wanner, G. (1996). <i>Solving Ordinary Differential Equations II: Stiff and Differential-Algebraic Problems</i>, 2nd ed. Springer.
+      <a href="https://doi.org/10.1007/978-3-642-05221-7">doi:10.1007/978-3-642-05221-7</a>
+      <span class="why">Stiffness, A- and L-stability, θ-methods, BDF and Radau IIA.</span></li>
+    <li id="ref-3">Butcher, J. C. (2016). <i>Numerical Methods for Ordinary Differential Equations</i>, 3rd ed. Wiley.
+      <a href="https://doi.org/10.1002/9781119121534">doi:10.1002/9781119121534</a>
+      <span class="why">Butcher tableaux and Runge–Kutta methods from their originator.</span></li>
+    <li id="ref-4">Crank, J. &amp; Nicolson, P. (1947). A practical method for numerical evaluation of solutions of partial differential equations of the heat-conduction type. <i>Proc. Cambridge Philos. Soc.</i> 43, 50–67.
+      <a href="https://doi.org/10.1017/S0305004100023197">doi:10.1017/S0305004100023197</a>
+      <span class="why">The original Crank–Nicolson scheme.</span></li>
+    <li id="ref-5">Newmark, N. M. (1959). A method of computation for structural dynamics. <i>J. Eng. Mech. Div. (ASCE)</i> 85(EM3), 67–94.
+      <a href="https://doi.org/10.1061/JMCEA3.0000098">doi:10.1061/JMCEA3.0000098</a>
+      <span class="why">The β–γ family and its stability conditions.</span></li>
+    <li id="ref-6">Hilber, H. M., Hughes, T. J. R. &amp; Taylor, R. L. (1977). Improved numerical dissipation for time integration algorithms in structural dynamics. <i>Earthquake Eng. Struct. Dyn.</i> 5, 283–292.
+      <a href="https://doi.org/10.1002/eqe.4290050306">doi:10.1002/eqe.4290050306</a>
+      <span class="why">The HHT-α method.</span></li>
+    <li id="ref-7">Chung, J. &amp; Hulbert, G. M. (1993). A time integration algorithm for structural dynamics with improved numerical dissipation: the generalized-α method. <i>J. Appl. Mech.</i> 60, 371–375.
+      <a href="https://doi.org/10.1115/1.2900803">doi:10.1115/1.2900803</a>
+      <span class="why">Generalised-α and the α<sub>m</sub>, α<sub>f</sub>, β, γ formulas in terms of ρ<sub>∞</sub>.</span></li>
+    <li id="ref-8">Hairer, E., Lubich, C. &amp; Wanner, G. (2006). <i>Geometric Numerical Integration</i>, 2nd ed. Springer.
+      <a href="https://doi.org/10.1007/3-540-30666-8">doi:10.1007/3-540-30666-8</a>
+      <span class="why">Symplectic integrators, backward error analysis and the shadow Hamiltonian; splitting and composition methods.</span></li>
+    <li id="ref-9">Strang, G. (1968). On the construction and comparison of difference schemes. <i>SIAM J. Numer. Anal.</i> 5, 506–517.
+      <a href="https://doi.org/10.1137/0705041">doi:10.1137/0705041</a>
+      <span class="why">Second-order symmetric (Strang) splitting.</span></li>
+    <li id="ref-10">Courant, R., Friedrichs, K. &amp; Lewy, H. (1928). Über die partiellen Differenzengleichungen der mathematischen Physik. <i>Math. Ann.</i> 100, 32–74.
+      <a href="https://doi.org/10.1007/BF01448839">doi:10.1007/BF01448839</a>
+      <span class="why">The CFL condition.</span></li>
+  </ol>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+
+<script>
+/* ---------- tiny plotting helper shared by the widgets on this page ---------- */
+(function () {
+  const SUP = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
+  function sup(k) { return "10" + String(k).split("").map(c => SUP[c] || c).join(""); }
+  function niceStep(span, n) {
+    const raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+    return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
+  }
+  function fmt(v) {
+    const a = Math.abs(v);
+    if (a === 0) return "0";
+    if (a >= 1e4 || a < 1e-3) return v.toExponential(0);
+    return String(+v.toPrecision(3));
+  }
+  function ticks(lo, hi, log, n) {
+    const out = [];
+    if (log) { for (let k = Math.ceil(lo - 1e-9); k <= Math.floor(hi + 1e-9); k++) out.push(k); return out; }
+    const s = niceStep(hi - lo, n);
+    for (let v = Math.ceil(lo / s - 1e-9) * s; v <= hi + 1e-9 * s; v += s) out.push(Math.abs(v) < 1e-9 * s ? 0 : v);
+    return out;
+  }
+  /* o = {x,y,w,h, xr:[a,b], yr:[c,d], xlabel, ylabel, logx, logy, nx, ny, title}; log axes take log10 values. */
+  function axes(g, o) {
+    const X = v => o.x + (v - o.xr[0]) / (o.xr[1] - o.xr[0]) * o.w;
+    const Y = v => o.y + o.h - (v - o.yr[0]) / (o.yr[1] - o.yr[0]) * o.h;
+    g.save();
+    g.font = "11px 'Segoe UI', system-ui, sans-serif"; g.lineWidth = 1;
+    g.strokeStyle = "#ece9e1"; g.fillStyle = "#8a92a3";
+    g.textAlign = "center"; g.textBaseline = "top";
+    for (const v of ticks(o.xr[0], o.xr[1], o.logx, o.nx || 5)) {
+      const px = X(v); g.beginPath(); g.moveTo(px, o.y); g.lineTo(px, o.y + o.h); g.stroke();
+      g.fillText(o.logx ? sup(v) : fmt(v), px, o.y + o.h + 4);
+    }
+    g.textAlign = "right"; g.textBaseline = "middle";
+    for (const v of ticks(o.yr[0], o.yr[1], o.logy, o.ny || 4)) {
+      const py = Y(v); g.beginPath(); g.moveTo(o.x, py); g.lineTo(o.x + o.w, py); g.stroke();
+      g.fillText(o.logy ? sup(v) : fmt(v), o.x - 5, py);
+    }
+    g.strokeStyle = "#b9b4a8"; g.strokeRect(o.x, o.y, o.w, o.h);
+    g.fillStyle = "#4b5468";
+    if (o.xlabel) { g.textAlign = "center"; g.textBaseline = "bottom"; g.fillText(o.xlabel, o.x + o.w / 2, o.y + o.h + 32); }
+    if (o.ylabel) { g.save(); g.translate(o.x - (o.ylabelOff || 40), o.y + o.h / 2); g.rotate(-Math.PI / 2);
+      g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(o.ylabel, 0, 0); g.restore(); }
+    if (o.title) { g.textAlign = "left"; g.textBaseline = "bottom"; g.fillStyle = "#1d2330"; g.font = "600 12px 'Segoe UI', system-ui, sans-serif"; g.fillText(o.title, o.x, o.y - 4); }
+    g.restore();
+    return {
+      X, Y,
+      clip() { g.save(); g.beginPath(); g.rect(o.x, o.y, o.w, o.h); g.clip(); },
+      unclip() { g.restore(); },
+    };
+  }
+  /* draw a polyline through (xs[i], ys[i]); non-finite points break the line; values are clamped to keep canvas happy */
+  function line(g, A, xs, ys, color, width, dash) {
+    g.save(); g.strokeStyle = color; g.lineWidth = width || 1.6; if (dash) g.setLineDash(dash);
+    g.beginPath(); let pen = false;
+    for (let i = 0; i < xs.length; i++) {
+      const y = ys[i];
+      if (!isFinite(y) || !isFinite(xs[i])) { pen = false; continue; }
+      const px = Math.max(-1e4, Math.min(1e4, A.X(xs[i]))), py = Math.max(-1e4, Math.min(1e4, A.Y(y)));
+      if (!pen) { g.moveTo(px, py); pen = true; } else g.lineTo(px, py);
+    }
+    g.stroke(); g.restore();
+  }
+  window.MiniPlot = { axes, line, fmt, sup };
+})();
+</script>
+
+<script>
+/* ---------- Widget: stiff ODE y' = -k (y - cos t) ---------- */
+(function () {
+  const cv = document.getElementById("stiff-canvas");
+  if (!cv) return;
+  const W = 760, H = 330;
+  const g = Site.setupCanvas(cv, W, H);
+  const dtIn = document.getElementById("stiff-dt"), kIn = document.getElementById("stiff-k");
+  const ro = document.getElementById("stiff-readout");
+  const boxes = { ee: "stiff-ee", ie: "stiff-ie", cn: "stiff-cn", rk: "stiff-rk" };
+  const COL = { ee: "#c4532f", ie: "#2e9a4f", cn: "#2f5bd3", rk: "#7b4bc4" };
+  const NAME = { ee: "explicit Euler", ie: "implicit Euler", cn: "Crank–Nicolson", rk: "RK4" };
+  const T = 3;
+  function exact(t, k) { const a = k * k / (k * k + 1); return a * (Math.cos(t) + Math.sin(t) / k) - a * Math.exp(-k * t); }
+  function Rfac(m, z) {
+    if (m === "ee") return 1 + z;
+    if (m === "ie") return 1 / (1 - z);
+    if (m === "cn") return (1 + z / 2) / (1 - z / 2);
+    return 1 + z + z * z / 2 + z * z * z / 6 + z * z * z * z / 24;
+  }
+  function run(m, h, k) {
+    const n = Math.ceil(T / h - 1e-9);
+    const stride = Math.max(1, Math.floor(n / 1500));
+    const ts = [0], ys = [0];
+    let y = 0, t = 0, blew = false;
+    const f = (tt, yy) => -k * (yy - Math.cos(tt));
+    for (let i = 0; i < n; i++) {
+      if (m === "ee") y = y + h * f(t, y);
+      else if (m === "ie") y = (y + h * k * Math.cos(t + h)) / (1 + h * k);
+      else if (m === "cn") y = (y * (1 - h * k / 2) + h * k / 2 * (Math.cos(t) + Math.cos(t + h))) / (1 + h * k / 2);
+      else {
+        const k1 = f(t, y), k2 = f(t + h / 2, y + h / 2 * k1), k3 = f(t + h / 2, y + h / 2 * k2), k4 = f(t + h, y + h * k3);
+        y = y + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4);
+      }
+      t += h;
+      if (!isFinite(y) || Math.abs(y) > 1e12) { blew = true; ts.push(t); ys.push(y > 0 ? 1e12 : -1e12); break; }
+      if ((i + 1) % stride === 0 || i === n - 1) { ts.push(t); ys.push(y); }
+    }
+    return { ts, ys, yEnd: y, tEnd: t, blew, n };
+  }
+  function draw() {
+    const h = Math.pow(10, +dtIn.value), k = Math.pow(10, +kIn.value);
+    g.clearRect(0, 0, W, H);
+    const A = MiniPlot.axes(g, { x: 52, y: 14, w: W - 70, h: H - 62, xr: [0, T], yr: [-1.6, 1.6], xlabel: "time t", ylabel: "y(t)", nx: 6, ny: 4 });
+    A.clip();
+    // exact
+    const xs = [], ye = [];
+    for (let i = 0; i <= 600; i++) { const t = T * i / 600; xs.push(t); ye.push(exact(t, k)); }
+    MiniPlot.line(g, A, xs, ye, "#1d2330", 2, [6, 4]);
+    let lines = [];
+    const z = -k * h;
+    lines.push(`Δt = ${h.toExponential(2)}   k = ${k.toFixed(0)}   z = λΔt = −kΔt = ${z.toPrecision(3)}   explicit-Euler limit Δt < 2/k = ${(2 / k).toExponential(2)}`);
+    for (const m of ["ee", "ie", "cn", "rk"]) {
+      if (!document.getElementById(boxes[m]).checked) continue;
+      const r = run(m, h, k);
+      MiniPlot.line(g, A, r.ts, r.ys, COL[m], 1.8);
+      if (r.n <= 60) { // show the actual steps as dots
+        g.fillStyle = COL[m];
+        for (let i = 0; i < r.ts.length; i++) { const py = A.Y(r.ys[i]); if (py > -50 && py < H + 50) { g.beginPath(); g.arc(A.X(r.ts[i]), py, 2.6, 0, 7); g.fill(); } }
+      }
+      const R = Rfac(m, z), stable = Math.abs(R) <= 1 + 1e-12;
+      const err = r.blew ? "∞ (blew up at t = " + r.tEnd.toFixed(3) + ")" : Math.abs(r.yEnd - exact(r.tEnd, k)).toExponential(2);
+      lines.push(`${(NAME[m] + "               ").slice(0, 16)} R(z) = ${R.toPrecision(3).padStart(9)}  ${stable ? "stable  " : "UNSTABLE"}  steps ${String(r.n).padStart(5)}  error at end: ${err}`);
+    }
+    A.unclip();
+    // annotate
+    g.fillStyle = "#8a92a3"; g.font = "11px 'Segoe UI', system-ui, sans-serif"; g.textAlign = "right";
+    g.fillText("curves leaving the box have blown up", W - 24, H - 54);
+    ro.textContent = lines.join("\n");
+  }
+  Site.bindRange(dtIn, document.getElementById("stiff-dt-out"), v => Math.pow(10, v).toExponential(1), draw);
+  Site.bindRange(kIn, document.getElementById("stiff-k-out"), v => Math.round(Math.pow(10, v)), draw);
+  Object.values(boxes).forEach(id => document.getElementById(id).addEventListener("change", draw));
+  draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget: oscillator integrated by four methods ---------- */
+(function () {
+  const cP = document.getElementById("osc-phase"), cE = document.getElementById("osc-energy");
+  if (!cP || !cE) return;
+  const WP = 480, HP = 400, WE = 480, HE = 400;
+  const gP = Site.setupCanvas(cP, WP, HP), gE = Site.setupCanvas(cE, WE, HE);
+  const sysSel = document.getElementById("osc-sys"), dtIn = document.getElementById("osc-dt");
+  const runBtn = document.getElementById("osc-run"), zoomBtn = document.getElementById("osc-zoom");
+  const ro = document.getElementById("osc-readout");
+  const M = [
+    { id: "ee", name: "explicit Euler", col: "#c4532f" },
+    { id: "ie", name: "implicit Euler", col: "#2e9a4f" },
+    { id: "rk4", name: "RK4", col: "#7b4bc4" },
+    { id: "vv", name: "velocity-Verlet", col: "#2f5bd3" },
+  ];
+  let sys = "harm", h = 0.2, T = 200, t = 0, nStep = 0, spf = 1, sampleEvery = 1;
+  let st = [], running = true, visible = false, raf = 0, zoom = false, E0 = 1, q0 = 1;
+  const F = q => (sys === "harm" ? -q : -Math.sin(q));
+  const dF = q => (sys === "harm" ? -1 : -Math.cos(q));
+  const Hm = (q, p) => (sys === "harm" ? 0.5 * p * p + 0.5 * q * q : 0.5 * p * p - Math.cos(q));
+  function step(id, s) {
+    const q = s.q, p = s.p;
+    if (id === "ee") { s.q = q + h * p; s.p = p + h * F(q); }
+    else if (id === "ie") {
+      let x = q + h * p;
+      for (let it = 0; it < 30; it++) {
+        const gx = x - q - h * (p + h * F(x));
+        let d = 1 - h * h * dF(x);
+        if (Math.abs(d) < 0.05) d = d < 0 ? -0.05 : 0.05;
+        const dx = gx / d; x -= dx;
+        if (Math.abs(dx) < 1e-14) break;
+      }
+      s.q = x; s.p = p + h * F(x);
+    } else if (id === "rk4") {
+      const k1q = p, k1p = F(q);
+      const k2q = p + h / 2 * k1p, k2p = F(q + h / 2 * k1q);
+      const k3q = p + h / 2 * k2p, k3p = F(q + h / 2 * k2q);
+      const k4q = p + h * k3p, k4p = F(q + h * k3q);
+      s.q = q + h / 6 * (k1q + 2 * k2q + 2 * k3q + k4q);
+      s.p = p + h / 6 * (k1p + 2 * k2p + 2 * k3p + k4p);
+    } else {
+      const ph = p + 0.5 * h * F(q); s.q = q + h * ph; s.p = ph + 0.5 * h * F(s.q);
+    }
+  }
+  function reset() {
+    sys = sysSel.value; h = +dtIn.value;
+    q0 = sys === "harm" ? 1 : 2.0;
+    T = sys === "harm" ? 200 : 150;
+    E0 = Hm(q0, 0);
+    t = 0; nStep = 0;
+    const nTot = Math.ceil(T / h);
+    spf = Math.max(1, Math.ceil(nTot / 600));
+    sampleEvery = Math.max(1, Math.floor(nTot / 1500));
+    st = M.map(m => ({ q: q0, p: 0, Q: [q0], P: [0], tE: [0], E: [0] }));
+    running = true; runBtn.textContent = "Pause";
+    draw();
+    if (visible) loop();
+  }
+  function advance() {
+    for (let k = 0; k < spf && t < T - 1e-12; k++) {
+      nStep++; t = nStep * h;
+      for (let i = 0; i < M.length; i++) {
+        const s = st[i]; step(M[i].id, s);
+        if (!isFinite(s.q) || Math.abs(s.p) > 1e100) { s.q = NaN; s.p = NaN; }
+        s.Q.push(s.q); s.P.push(s.p);
+        if (nStep % sampleEvery === 0) { s.tE.push(t); s.E.push((Hm(s.q, s.p) - E0) / Math.abs(E0)); }
+      }
+    }
+    if (t >= T - 1e-12) { running = false; runBtn.textContent = "Replay"; }
+  }
+  function wrap(q) { return sys === "pend" ? q - 2 * Math.PI * Math.round(q / (2 * Math.PI)) : q; }
+  function draw() {
+    // ---- phase plot
+    gP.clearRect(0, 0, WP, HP);
+    const lim = sys === "harm" ? [-2.4, 2.4, -2.4, 2.4] : [-Math.PI, Math.PI, -2.8, 2.8];
+    const A = MiniPlot.axes(gP, { x: 46, y: 22, w: WP - 60, h: HP - 66, xr: [lim[0], lim[1]], yr: [lim[2], lim[3]], xlabel: "position q", ylabel: "momentum p", title: "phase space", ylabelOff: 34 });
+    A.clip();
+    // exact orbit
+    gP.save(); gP.strokeStyle = "#1d2330"; gP.lineWidth = 1.6; gP.setLineDash([5, 4]); gP.beginPath();
+    if (sys === "harm") { for (let i = 0; i <= 200; i++) { const a = 2 * Math.PI * i / 200; i ? gP.lineTo(A.X(Math.cos(a)), A.Y(Math.sin(a))) : gP.moveTo(A.X(1), A.Y(0)); } }
+    else {
+      for (let sgn = -1; sgn <= 1; sgn += 2) {
+        for (let i = 0; i <= 200; i++) { const q = -q0 + 2 * q0 * i / 200; const p = sgn * Math.sqrt(Math.max(0, 2 * (E0 + Math.cos(q)))); i ? gP.lineTo(A.X(q), A.Y(p)) : gP.moveTo(A.X(q), A.Y(p)); }
+      }
+    }
+    gP.stroke(); gP.restore();
+    for (let i = 0; i < M.length; i++) {
+      const s = st[i];
+      gP.save(); gP.strokeStyle = M[i].col; gP.lineWidth = 1.2; gP.globalAlpha = 0.85; gP.beginPath();
+      const n = s.Q.length, start = Math.max(0, n - 6000);
+      let pen = false, prev = 0;
+      for (let j = start; j < n; j++) {
+        const q = wrap(s.Q[j]), p = s.P[j];
+        if (!isFinite(q) || !isFinite(p)) { pen = false; continue; }
+        const px = Math.max(-1e4, Math.min(1e4, A.X(q))), py = Math.max(-1e4, Math.min(1e4, A.Y(p)));
+        if (!pen || Math.abs(q - prev) > Math.PI) { gP.moveTo(px, py); pen = true; } else gP.lineTo(px, py);
+        prev = q;
+      }
+      gP.stroke(); gP.restore();
+      const ql = wrap(s.Q[n - 1]), pl = s.P[n - 1];
+      if (isFinite(ql) && isFinite(pl)) { gP.fillStyle = M[i].col; gP.beginPath(); gP.arc(A.X(ql), A.Y(pl), 4, 0, 7); gP.fill(); }
+    }
+    A.unclip();
+    // ---- energy plot
+    gE.clearRect(0, 0, WE, HE);
+    const yr = zoom ? 0.02 : 1;
+    const B = MiniPlot.axes(gE, { x: 58, y: 22, w: WE - 74, h: HE - 66, xr: [0, T], yr: [-yr, yr], xlabel: "time t", ylabel: "(E − E₀) / |E₀|", title: "relative energy error", ylabelOff: 46 });
+    B.clip();
+    gE.save(); gE.strokeStyle = "#b9b4a8"; gE.beginPath(); gE.moveTo(B.X(0), B.Y(0)); gE.lineTo(B.X(T), B.Y(0)); gE.stroke(); gE.restore();
+    for (let i = 0; i < M.length; i++) {
+      const s = st[i];
+      const ys = s.E.map(v => Math.max(-50 * yr, Math.min(50 * yr, v)));
+      MiniPlot.line(gE, B, s.tE, ys, M[i].col, 1.6);
+    }
+    B.unclip();
+    // readout
+    const L = [`t = ${t.toFixed(1)} / ${T}   (${nStep} steps of Δt = ${h})   relative energy error now:`];
+    for (let i = 0; i < M.length; i++) {
+      const s = st[i], e = s.E[s.E.length - 1];
+      L.push(`  ${(M[i].name + "                ").slice(0, 16)} ${isFinite(e) ? (e >= 0 ? "+" : "") + (100 * e).toPrecision(3) + " %" : "overflow"}`);
+    }
+    ro.textContent = L.join("\n");
+  }
+  function loop() {
+    cancelAnimationFrame(raf);
+    const tick = () => {
+      if (!visible || !running) return;
+      advance(); draw();
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+  }
+  runBtn.addEventListener("click", () => {
+    if (t >= T - 1e-12) { reset(); return; }
+    running = !running; runBtn.textContent = running ? "Pause" : "Play";
+    if (running) loop();
+  });
+  document.getElementById("osc-reset").addEventListener("click", reset);
+  zoomBtn.addEventListener("click", () => { zoom = !zoom; zoomBtn.textContent = zoom ? "Zoom energy ×1" : "Zoom energy ×50"; draw(); });
+  sysSel.addEventListener("change", reset);
+  Site.bindRange(dtIn, document.getElementById("osc-dt-out"), v => v.toFixed(2));
+  dtIn.addEventListener("change", reset);
+  Site.whenVisible(document.getElementById("osc"), () => { visible = true; if (running) loop(); }, () => { visible = false; cancelAnimationFrame(raf); });
+  reset();
+})();
+</script>
+
+<script>
+/* ---------- Widget: stability-region explorer ---------- */
+(function () {
+  const cv = document.getElementById("sr-canvas");
+  if (!cv) return;
+  const W = 640, H = 470;
+  const g = Site.setupCanvas(cv, W, H);
+  const off = document.createElement("canvas");
+  const go = Site.setupCanvas(off, W, H);
+  const P = { x: 40, y: 12, w: W - 52, h: H - 44 };
+  const reMin = -6.2, reMax = 2.6;
+  const sc = P.w / (reMax - reMin);
+  const imMax = P.h / sc / 2;
+  const X = re => P.x + (re - reMin) * sc, Y = im => P.y + P.h / 2 - im * sc;
+  const toRe = px => reMin + (px - P.x) / sc, toIm = py => (P.y + P.h / 2 - py) / sc;
+  const mSel = document.getElementById("sr-method"), thIn = document.getElementById("sr-theta");
+  const spSel = document.getElementById("sr-spec"), parIn = document.getElementById("sr-par");
+  const thLab = document.getElementById("sr-theta-lab"), parLab = document.getElementById("sr-par-lab");
+  const ro = document.getElementById("sr-readout");
+  let zRe = -1.5, zIm = 1.2;
+  // R(z) = N(z)/D(z), coefficients in increasing powers
+  function coeffs() {
+    const m = mSel.value, th = +thIn.value;
+    if (m === "ee") return [[1, 1], [1]];
+    if (m === "ie") return [[1], [1, -1]];
+    if (m === "cn") return [[1, 0.5], [1, -0.5]];
+    if (m === "th") return [[1, 1 - th], [1, -th]];
+    if (m === "rk2") return [[1, 1, 0.5], [1]];
+    return [[1, 1, 0.5, 1 / 6, 1 / 24], [1]];
+  }
+  function absR(c, a, b) {
+    // Horner for numerator and denominator in complex arithmetic
+    function ev(p) { let re = 0, im = 0; for (let k = p.length - 1; k >= 0; k--) { const r2 = re * a - im * b + p[k], i2 = re * b + im * a; re = r2; im = i2; } return [re, im]; }
+    const n = ev(c[0]), d = ev(c[1]);
+    const dn = Math.hypot(d[0], d[1]);
+    return dn === 0 ? Infinity : Math.hypot(n[0], n[1]) / dn;
+  }
+  function renderRegion() {
+    const c = coeffs(), cell = 3;
+    go.clearRect(0, 0, W, H);
+    const nx = Math.ceil(P.w / cell), ny = Math.ceil(P.h / cell);
+    const mask = new Uint8Array(nx * ny);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const re = toRe(P.x + (i + 0.5) * cell), im = toIm(P.y + (j + 0.5) * cell);
+      mask[j * nx + i] = absR(c, re, im) <= 1 ? 1 : 0;
+    }
+    go.fillStyle = "rgba(47, 91, 211, 0.20)";
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (mask[j * nx + i]) go.fillRect(P.x + i * cell, P.y + j * cell, cell, cell);
+    go.fillStyle = "#2f5bd3";
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const v = mask[j * nx + i];
+      const edge = (i > 0 && mask[j * nx + i - 1] !== v) || (j > 0 && mask[(j - 1) * nx + i] !== v);
+      if (edge) go.fillRect(P.x + i * cell - 1, P.y + j * cell - 1, 2.2, 2.2);
+    }
+  }
+  function spectrum(kind, par) {
+    const pts = [];
+    if (kind === "none") return pts;
+    if (kind === "osc") { pts.push([0, par], [0, -par]); return pts; }
+    for (let k = 0; k < 64; k++) {
+      const xi = 2 * Math.PI * k / 64;
+      if (kind === "diff") pts.push([-4 * par * Math.pow(Math.sin(xi / 2), 2), 0]);
+      else if (kind === "up") pts.push([-par * (1 - Math.cos(xi)), -par * Math.sin(xi)]);
+      else pts.push([0, -par * Math.sin(xi)]);
+    }
+    return pts;
+  }
+  function maxR(c, pts) { let m = 0; for (const p of pts) m = Math.max(m, absR(c, p[0], p[1])); return m; }
+  let limitText = "";
+  function computeLimit() {
+    const kind = spSel.value;
+    if (kind === "none") { limitText = ""; return; }
+    const c = coeffs();
+    let last = 0, found = null;
+    for (let p = 0.005; p <= 10; p += 0.005) {
+      if (maxR(c, spectrum(kind, p)) > 1 + 1e-9) { found = p; break; }
+      last = p;
+    }
+    const nm = { diff: "r", up: "C", cen: "C", osc: "ωΔt" }[kind];
+    if (found === null) limitText = `stable for every ${nm} tested (up to 10): no step-size limit`;
+    else {
+      let lo = last, hi = found;
+      for (let it = 0; it < 40; it++) { const mid = 0.5 * (lo + hi); if (maxR(c, spectrum(kind, mid)) > 1 + 1e-9) hi = mid; else lo = mid; }
+      limitText = lo < 0.006 ? `unstable for every ${nm} > 0` : `stability limit: ${nm} ≤ ${lo.toFixed(3)}`;
+    }
+  }
+  function draw() {
+    g.clearRect(0, 0, W, H);
+    // axes grid
+    g.save(); g.strokeStyle = "#ece9e1"; g.lineWidth = 1; g.font = "11px 'Segoe UI', system-ui, sans-serif"; g.fillStyle = "#8a92a3";
+    for (let re = Math.ceil(reMin); re <= reMax; re++) { g.beginPath(); g.moveTo(X(re), P.y); g.lineTo(X(re), P.y + P.h); g.stroke(); g.textAlign = "center"; g.textBaseline = "top"; g.fillText(re, X(re), P.y + P.h + 4); }
+    for (let im = -Math.floor(imMax); im <= imMax; im++) { g.beginPath(); g.moveTo(P.x, Y(im)); g.lineTo(P.x + P.w, Y(im)); g.stroke(); g.textAlign = "right"; g.textBaseline = "middle"; g.fillText(im + "i", P.x - 5, Y(im)); }
+    g.restore();
+    g.drawImage(off, 0, 0, W, H);
+    g.save(); g.strokeStyle = "#4b5468"; g.lineWidth = 1.2;
+    g.beginPath(); g.moveTo(P.x, Y(0)); g.lineTo(P.x + P.w, Y(0)); g.moveTo(X(0), P.y); g.lineTo(X(0), P.y + P.h); g.stroke();
+    g.strokeStyle = "#b9b4a8"; g.strokeRect(P.x, P.y, P.w, P.h);
+    g.fillStyle = "#4b5468"; g.font = "11px 'Segoe UI', system-ui, sans-serif"; g.textAlign = "left";
+    g.fillText("Re(λΔt)", P.x + P.w - 50, Y(0) - 6); g.fillText("Im(λΔt)", X(0) + 5, P.y + 12);
+    g.restore();
+    const c = coeffs();
+    // spectrum overlay
+    const pts = spectrum(spSel.value, +parIn.value);
+    const mr = maxR(c, pts);
+    for (const p of pts) {
+      const ok = absR(c, p[0], p[1]) <= 1 + 1e-9;
+      g.fillStyle = ok ? "#2e9a4f" : "#c4532f";
+      g.beginPath(); g.arc(X(p[0]), Y(p[1]), 3.4, 0, 7); g.fill();
+    }
+    // draggable point
+    g.save(); g.fillStyle = "#fff"; g.strokeStyle = "#1d2330"; g.lineWidth = 2;
+    g.beginPath(); g.arc(X(zRe), Y(zIm), 7, 0, 7); g.fill(); g.stroke(); g.restore();
+    const r = absR(c, zRe, zIm);
+    const L = [];
+    L.push(`point z = ${zRe.toFixed(2)} ${zIm < 0 ? "−" : "+"} ${Math.abs(zIm).toFixed(2)}i     |R(z)| = ${isFinite(r) ? r.toFixed(4) : "∞"}   →   ${r <= 1 + 1e-12 ? "stable (decays or stays)" : "UNSTABLE (grows ×" + (isFinite(r) ? r.toFixed(3) : "∞") + " per step)"}`);
+    if (pts.length) L.push(`spectrum: max |R| over all modes = ${mr.toFixed(4)}  →  ${mr <= 1 + 1e-9 ? "stable" : "UNSTABLE"}      ${limitText}`);
+    ro.textContent = L.join("\n");
+  }
+  function updMethod() { thLab.style.display = mSel.value === "th" ? "" : "none"; renderRegion(); computeLimit(); draw(); }
+  function updSpec() {
+    const k = spSel.value;
+    parLab.style.display = k === "none" ? "none" : "";
+    parLab.firstChild.textContent = ({ diff: "r ", up: "C ", cen: "C ", osc: "ωΔt " })[k] || "";
+    computeLimit(); draw();
+  }
+  function setFromEvent(e) {
+    const rect = cv.getBoundingClientRect();
+    const px = (e.clientX - rect.left) * W / rect.width, py = (e.clientY - rect.top) * H / rect.height;
+    zRe = Math.max(reMin, Math.min(reMax, toRe(px)));
+    zIm = Math.max(-imMax, Math.min(imMax, toIm(py)));
+    draw();
+  }
+  let dragging = false;
+  cv.addEventListener("pointerdown", e => { dragging = true; cv.setPointerCapture(e.pointerId); setFromEvent(e); });
+  cv.addEventListener("pointermove", e => { if (dragging) setFromEvent(e); });
+  cv.addEventListener("pointerup", () => { dragging = false; });
+  cv.addEventListener("pointercancel", () => { dragging = false; });
+  mSel.addEventListener("change", updMethod);
+  spSel.addEventListener("change", updSpec);
+  Site.bindRange(thIn, document.getElementById("sr-theta-out"), v => v.toFixed(2), () => { if (mSel.value === "th") updMethod(); });
+  Site.bindRange(parIn, document.getElementById("sr-par-out"), v => v.toFixed(2), draw);
+  updMethod(); updSpec();
+})();
+</script>
+</body>
+</html>

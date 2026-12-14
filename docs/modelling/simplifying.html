@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simplifying systematically — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  /* anchor KaTeX's hidden MathML to its formula so it cannot widen the page from inside scroll boxes */
+  .katex { position: relative; }
+  .fig-card { padding: 10px; }
+  .fig-card svg { width: 100%; height: auto; display: block; }
+  .pi-grid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .pi-grid .card { padding: 14px 16px; }
+  .pi-grid .card h3 { font-size: 1.02rem; margin: 0 0 .3em; }
+  .pi-grid .card p { margin: .3em 0; font-size: .93rem; }
+  .dimtab td, .dimtab th { text-align: center; padding: 5px 8px; }
+  .dimtab td:first-child, .dimtab th:first-child { text-align: left; }
+  .numtab td:first-child { font-weight: 600; white-space: nowrap; }
+  .numtab td:nth-child(2) { white-space: nowrap; }
+  details { margin: .5em 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+  /* term-dropping widget */
+  .td-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .td-sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(255px, 1fr)); gap: 6px 18px; font-size: .86rem; }
+  .td-sliders label { display: grid; grid-template-columns: 112px 1fr 84px; align-items: center; gap: 8px; color: var(--ink-soft); }
+  .td-sliders input[type=range] { width: 100%; min-width: 0; accent-color: var(--c-model); }
+  .td-sliders output { font-family: var(--mono); font-size: .8rem; color: var(--ink); text-align: right; }
+  .td-sliders .grp { grid-column: 1 / -1; font-size: .74rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-faint); margin-top: 6px; }
+  .td-tabwrap { overflow-x: auto; margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; }
+  .td-tab { margin: 0; font-size: .86rem; min-width: 640px; }
+  .td-tab td, .td-tab th { padding: 7px 9px; vertical-align: middle; }
+  .td-tab td:nth-child(2) { font-family: var(--mono); font-size: .8rem; white-space: nowrap; }
+  .td-tab td:nth-child(3) { white-space: nowrap; }
+  .td-tab td:nth-child(4) { color: var(--ink-soft); font-size: .84rem; }
+  .v { display: inline-block; font-size: .74rem; font-weight: 700; padding: 1px 9px; border-radius: 999px; white-space: nowrap; }
+  .v.drop { background: #eaf6ee; color: #1f7a3c; border: 1px solid #9fd3b0; }
+  .v.keep { background: #fbefe9; color: #a2401f; border: 1px solid #eeb39c; }
+  .v.mid { background: #fff4e0; color: #9a5a00; border: 1px solid #f0c987; }
+  .v.other { background: #eef2fc; color: #2549ad; border: 1px solid #b4c4ef; }
+  .td-sum { margin-top: 10px; padding: 8px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font-size: .9rem; }
+  .td-derived { font-family: var(--mono); font-size: .8rem; color: var(--ink-soft); margin-top: 8px; }
+  /* 1D conduction widget */
+  .fo-wrap { display: grid; grid-template-columns: 1fr 260px; gap: 16px; align-items: start; }
+  @media (max-width: 820px) { .fo-wrap { grid-template-columns: 1fr; } }
+  .fo-side { font-size: .88rem; }
+  .fo-side .controls { margin-top: 0; flex-direction: column; align-items: stretch; gap: 8px; }
+  .fo-side .controls label { justify-content: space-between; }
+  .fo-side .controls input[type=range] { width: 120px; }
+  .fo-legend { font-size: .8rem; color: var(--ink-soft); margin-top: 8px; line-height: 1.5; }
+  .fo-legend span { display: inline-block; width: 18px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 6px; }
+</style>
+</head>
+<body data-root="../" data-page="m-simplify">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-model)">Modelling · Step 4</div>
+  <h1>Simplifying systematically</h1>
+  <p class="lede">The equations of Step 3 contain more terms than the bracket needs. Instead of dropping terms by gut feeling,
+    rewrite the equations in <b>dimensionless</b> form: every term then carries a coefficient made of the physical
+    parameters — a Biot, Fourier, Péclet or Deborah number — and the size of that coefficient tells you, with a number,
+    whether the term matters. The same numbers justify the classic reductions: steady state, quasi-statics, 2D, symmetry,
+    linearisation and lumped models.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#why">Why dimensionless?</a></li>
+    <li><a href="#buckingham">Buckingham Π: a worked example</a></li>
+    <li><a href="#heat">Nondimensionalising the heat equation</a></li>
+    <li><a href="#thermoelastic">Nondimensionalising thermo-elasticity</a></li>
+    <li><a href="#numbers">The key dimensionless numbers</a></li>
+    <li><a href="#drop">Live: which terms can I drop?</a></li>
+    <li><a href="#fourier">Live: what the Fourier number looks like</a></li>
+    <li><a href="#reductions">Standard reductions and their conditions</a></li>
+    <li><a href="#bracket">The bracket after simplification</a></li>
+    <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References and further reading</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="why">1. Why dimensionless?</h2>
+  <p>Is a time derivative “small”? The question has no answer in SI units: $\rho c\,\partial T/\partial t$ might be
+    $10^{3}$ W/m³, but small compared with what? Only a <b>ratio</b> of two terms of the same equation has a meaning. Making
+    the equation dimensionless turns every such ratio into an explicit coefficient. Three payoffs:</p>
+  <ul>
+    <li><b>Which terms matter</b> — a coefficient of $10^{-8}$ in front of a term means you may drop it; a coefficient of
+      order 1 means you may not.</li>
+    <li><b>Fewer parameters</b> — the bracket's heat problem has seven dimensional inputs ($L$, $d$, $k$, $\rho$, $c$, $h$,
+      $t_w$) but only three independent groups. Experiments and parameter studies shrink accordingly.</li>
+    <li><b>Similarity</b> — two problems with the same dimensionless numbers have the same dimensionless solution. A
+      water-tunnel model can stand in for a ship; a small test strap can stand in for a large one if its groups match.</li>
+  </ul>
+  <p>Step 3 ended with the units check (“every term must have the same units”); dimensional analysis is the same habit
+    taken one step further.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="buckingham">2. Buckingham Π: a worked example</h2>
+  <p><b>The Π theorem.</b> If a physical relation involves $n$ variables whose units are built from $r$ independent base
+    dimensions (more precisely: the dimension matrix has rank $r$), it can be rewritten as a relation between
+    $n - r$ dimensionless groups $\Pi_1,\dots,\Pi_{n-r}$ <a class="cite" href="#ref-1">[1]</a><a class="cite" href="#ref-2">[2]</a>. You do not need to know the relation to know its form.</p>
+  <p><b>Example.</b> How long, $t_{1/2}$, does it take the middle of the strap to reach half of its final temperature rise
+    after the component end is suddenly heated? It can only depend on the strap length $L$, the conductivity $k$, the
+    volumetric heat capacity $\rho c$ and the convection coefficient $h$. (For brevity we leave out the thickness $d$. Since
+    the faces lose heat, $d$ really belongs on the list and adds a third group $d/L$. In the 1D equation of Section 3,
+    Bi and $d/L$ appear only in the combination $(mL)^2 = 2\,(hL/k)(L/d)$.) Write each in base units (kg, m, s, K):</p>
+  <table class="dimtab">
+    <tr><th>variable</th><th>units</th><th>kg</th><th>m</th><th>s</th><th>K</th></tr>
+    <tr><td>$t_{1/2}$</td><td>s</td><td>0</td><td>0</td><td>1</td><td>0</td></tr>
+    <tr><td>$L$</td><td>m</td><td>0</td><td>1</td><td>0</td><td>0</td></tr>
+    <tr><td>$k$</td><td>W/(m·K) = kg·m·s⁻³·K⁻¹</td><td>1</td><td>1</td><td>−3</td><td>−1</td></tr>
+    <tr><td>$\rho c$</td><td>J/(m³·K) = kg·m⁻¹·s⁻²·K⁻¹</td><td>1</td><td>−1</td><td>−2</td><td>−1</td></tr>
+    <tr><td>$h$</td><td>W/(m²·K) = kg·s⁻³·K⁻¹</td><td>1</td><td>0</td><td>−3</td><td>−1</td></tr>
+  </table>
+  <ol class="steps">
+    <li><strong>Count</strong>$n = 5$ variables, four base dimensions — but the kg and K columns are always equal and
+      opposite (they appear only as kg/K), so the rank is $r = 3$. Hence $5 - 3 = 2$ groups. (Counting base dimensions
+      blindly would have given only one group — the rank, not the number of dimensions, is what counts.)</li>
+    <li><strong>Pick repeating variables</strong>Choose $r = 3$ variables that together contain all dimensions and cannot form
+      a group by themselves: $L$, $k$, $\rho c$. Their combination $a = k/(\rho c)$ (m²/s) is the thermal diffusivity.</li>
+    <li><strong>Make each remaining variable dimensionless</strong>
+      $\Pi_1 = \dfrac{t_{1/2}\,k}{\rho c\,L^2} = \dfrac{a\,t_{1/2}}{L^2}$ (a <b>Fourier number</b>) and
+      $\Pi_2 = \dfrac{hL}{k}$ (a <b>Biot number</b>). Check: $\frac{\text{m}^2/\text{s}\cdot\text{s}}{\text{m}^2} = 1$ and
+      $\frac{\text{W/(m}^2\text{K)}\cdot\text{m}}{\text{W/(m K)}} = 1$.</li>
+    <li><strong>Write the result</strong>$\dfrac{a\,t_{1/2}}{L^2} = F\!\left(\dfrac{hL}{k}\right)$, i.e.
+      $t_{1/2} = \dfrac{L^2}{a}\,F(\mathrm{Bi})$. Without solving anything we know that the half-time scales with $L^2$:
+      at fixed Bi, a strap twice as long takes four times as long to warm up; and changing $\rho c$ alone (at fixed $k$)
+      leaves Bi unchanged and only rescales time through $a$.</li>
+  </ol>
+  <div class="callout warn"><p><b>What Π cannot tell you.</b> The function $F$ — that needs a solution or an experiment. And
+    if you forget a relevant variable (say the cross-section shape for a fin), the analysis is silently wrong. Dimensional
+    analysis organises the physics you listed; it does not list it for you.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="heat">3. Nondimensionalising the heat equation</h2>
+  <p>Take the strap's temperature along its length $x$. Because it is thin, it loses heat from both faces to the air
+    (convection coefficient $h$, thickness $d$), which acts as a volumetric sink $2h(T - T_\infty)/d$:</p>
+  $$\rho c\,\frac{\partial T}{\partial t} = k\,\frac{\partial^2 T}{\partial x^2} - \frac{2h}{d}\,(T - T_\infty),\qquad
+    T(0,t) = T_\text{comp}(t),\quad T(L,t) = T_\infty .$$
+  <p>Choose <b>scales</b> that make each new variable of order one: $\xi = x/L$, $t^* = t/t_w$ (the warm-up time),
+    $\theta = (T - T_\infty)/\Delta T$ with $\Delta T = 100$ K. Substituting and dividing by $k\Delta T/L^2$:</p>
+  $$\boxed{\;\frac{1}{\mathrm{Fo}}\,\frac{\partial\theta}{\partial t^*} = \frac{\partial^2\theta}{\partial\xi^2} - (mL)^2\,\theta\;}
+    \qquad \mathrm{Fo} = \frac{a\,t_w}{L^2},\qquad (mL)^2 = \frac{2hL^2}{k\,d}.$$
+  <p>Seven dimensional parameters have collapsed into two numbers, and each one sits in front of a term:</p>
+  <ul>
+    <li>$1/\mathrm{Fo}$ multiplies the <b>storage</b> term. For the bracket, using the full length $L = 0.1$ m,
+      $\mathrm{Fo} = 6.2\times10^{-5}\times600/0.1^2 \approx 3.7$; using the half-length 0.05 m (the distance from either
+      held end to the middle, where the profile departs most from its ends), $\mathrm{Fo}\approx 15$. Either way the storage
+      term is a modest correction: the strap follows the component <em>quasi-steadily</em>, lagging by about
+      $L^2/(\pi^2 a)\approx 16$ s, the slowest time constant of a bar held at both ends.</li>
+    <li>$(mL)^2$ multiplies the <b>convection loss</b>. With $h = 10$ W/(m²K): $mL = 0.1\sqrt{2\cdot10/(150\cdot0.005)} = 0.52$,
+      the 12 % effect estimated in Step 1. (That figure, $1 - 1/\cosh mL$, is for a fin with an insulated far end. With
+      the frame end held at $T_\infty$, as here, the same $mL$ lowers the mid-strap temperature by about 3 % compared with
+      the linear profile.) Keep it — it is a cheap term.</li>
+  </ul>
+  <p>The third group, the <b>Biot number</b> across the thickness, $\mathrm{Bi} = hd/k = 10\times0.005/150 \approx 3.3\times10^{-4}$,
+    never appeared — because we already assumed the temperature is uniform through the thickness when we wrote a 1D
+    equation. Bi is the number that <em>justifies</em> that assumption: the faces lose heat 3000 times more slowly than
+    conduction evens it out across 5 mm.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="thermoelastic">4. Nondimensionalising thermo-elasticity</h2>
+  <p>Do the same with the mechanics of Step 3 — momentum balance with inertia, Hooke's law with thermal strain, and the
+    energy equation including thermoelastic heating:</p>
+  $$\rho\,\ddot{\mathbf u} = \nabla\cdot\boldsymbol\sigma,\qquad
+    \boldsymbol\sigma = \mathbf C:(\boldsymbol\varepsilon - \alpha\,\Delta T\,\theta\,\mathbf I),\qquad
+    \rho c\,\dot T = k\nabla^2 T - \alpha\,T_0\,\mathrm{tr}\,\dot{\boldsymbol\sigma}\ (\text{schematically}).$$
+  <p>Natural scales: lengths by $L$, time by the load time $t_w$, strain by the free thermal strain $\alpha\Delta T$,
+    stress by the fully-constrained thermal stress $E\alpha\Delta T$ ($\approx 160$ MPa). Then</p>
+  $$\Big(\frac{t_\text{wave}}{t_w}\Big)^{2}\,\ddot{\mathbf u}^* = \nabla^*\!\cdot\boldsymbol\sigma^*,\qquad
+    \boldsymbol\sigma^* = \mathbf C^*(\nu):(\boldsymbol\varepsilon^* - \theta\,\mathbf I),\qquad
+    \frac{1}{\mathrm{Fo}}\Big(\dot\theta + \delta\,\mathrm{tr}\,\dot{\boldsymbol\sigma}^*\Big) = \nabla^{*2}\theta,$$
+  <p>with $t_\text{wave} = L/\sqrt{E/\rho}$ the time an elastic wave needs to cross the part and
+    $\delta = E\alpha^2T_0/(\rho c)$ the <b>thermoelastic coupling number</b> <a class="cite" href="#ref-4">[4]</a> ($T_0$ in kelvin; the exact 3D factor depends on
+    $\nu$ but not the order of magnitude). Read the coefficients:</p>
+  <ul>
+    <li>$(t_\text{wave}/t_w)^2 = (20\ \mu\text{s}/600\ \text{s})^2 \approx 10^{-15}$ in front of inertia: drop it —
+      <b>quasi-static</b>.</li>
+    <li>$\mathbf C^*$ depends on Poisson's ratio only: once scaled by $E\alpha\Delta T$, the dimensionless stress field of the
+      bracket depends only on $\nu$ and on the <b>geometry ratios</b> (hole diameter/width = 8/30, thickness/width = 5/30,
+      …). That is why a stress concentration factor $K_t$ can be tabulated once and reused for every material and every
+      $\Delta T$ — and why all stresses in the elastic bracket scale exactly with $E\alpha\Delta T$.</li>
+    <li>$\delta = 70\times10^9\times(23\times10^{-6})^2\times343/2.43\times10^6 \approx 0.005$ next to $\dot\theta$ in the
+      energy equation: thermoelastic heating changes the temperature by about 0.5 % (the 0.5 K of Step 1). That
+      number decides the coupling question of <a href="coupling.html">Step 6</a>.</li>
+  </ul>
+  <div class="callout idea"><p><b>The recipe.</b> (1) Pick a scale for every variable from the data of the problem (a length,
+    a time, a temperature range, a stress). (2) Substitute and divide by the coefficient of the term you expect to dominate.
+    (3) Every other term now carries a dimensionless number. (4) Terms whose number is $\ll 1$ are candidates for dropping —
+    provided your scales really make the scaled variables of order one.</p></div>
+  <div class="callout warn"><p><b>Wrong scales, wrong conclusion.</b> Scaling the temperature gradient by $\Delta T/L$ assumes
+    gradients are spread over the whole length. Near a thermal shock they are concentrated in a thin layer of thickness
+    $\sqrt{a t}$, the scaled derivative is huge, and a term that “looks small” is not. Thin layers (boundary layers, shock
+    fronts, crack tips) are where naive scaling fails.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="numbers">5. The key dimensionless numbers</h2>
+  <p>A few groups appear so often that they have names. Each is a ratio of two effects (or two times); learn the ratio and
+    you know when it matters.</p>
+  <table class="numtab">
+    <tr><th>Number</th><th>Definition</th><th>Ratio of…</th><th>Bracket value</th><th>Verdict for the bracket</th></tr>
+    <tr><td>Biot</td><td>$\mathrm{Bi} = hd/k$</td><td>surface heat transfer vs internal conduction (resistance inside / resistance at the surface)</td>
+      <td>$10\times0.005/150 \approx 3\times10^{-4}$</td><td>$\ll 0.1$: uniform through the thickness → 2D/1D thermal model</td></tr>
+    <tr><td>Fourier</td><td>$\mathrm{Fo} = a\,t/L^2$</td><td>process time vs diffusion time</td>
+      <td>$6.2\times10^{-5}\times600/0.05^2\approx 15$</td><td>$\gg 1$: quasi-steady conduction along the strap during the warm-up</td></tr>
+    <tr><td>Péclet</td><td>$\mathrm{Pe} = vL/a$</td><td>heat carried by motion (advection) vs conduction</td>
+      <td>0 — the metal does not flow</td><td>no advection term (it matters in welding, extrusion, fluids)</td></tr>
+    <tr><td>Reynolds</td><td>$\mathrm{Re} = vL/\nu$</td><td>inertia vs viscosity in a fluid: laminar or turbulent</td>
+      <td>air: buoyant velocity ~0.2 m/s → Re ≈ $0.2\times0.1/1.8\times10^{-5}\approx 10^3$</td><td>laminar natural convection; do not simulate the air — use an $h$ correlation (below)</td></tr>
+    <tr><td>Damköhler</td><td>$\mathrm{Da} = t_\text{transport}/t_\text{reaction}$</td><td>reaction rate vs transport rate</td>
+      <td>no reacting transport (dry air)</td><td>not applicable; for corrosion or curing, Da ≫ 1 means transport-limited, Da ≪ 1 reaction-limited</td></tr>
+    <tr><td>Deborah</td><td>$\mathrm{De} = \tau_\text{relax}/t_\text{obs}$</td><td>material relaxation time vs observation time</td>
+      <td>$\tau\sim10^7$ s (illustrative, creep at 120 °C) vs a 2 h hot hold: De ~ $10^3$</td><td>elastic–plastic within one cycle; but over 22 000 holds ($1.6\times10^8$ s) relaxation can accumulate → “check later”</td></tr>
+    <tr><td>Inertia ratio</td><td>$t_\text{wave}/t_\text{load}$, $t_\text{wave} = L/\sqrt{E/\rho}$</td><td>wave transit vs loading time</td>
+      <td>$20\ \mu\text{s}/600\ \text{s}\approx 3\times10^{-8}$</td><td>quasi-static: drop $\rho\ddot{\mathbf u}$</td></tr>
+  </table>
+  <p><b>Air side, in numbers.</b> Natural convection is governed by the Rayleigh number
+    $\mathrm{Ra} = g\beta\Delta T L^3/(\nu a_\text{air}) = 9.81\times(1/343)\times100\times0.1^3/(1.8\times10^{-5}\times2.5\times10^{-5})\approx 6\times10^6$
+    — laminar (below ~$10^9$). The classic vertical-plate correlation $\mathrm{Nu} = 0.59\,\mathrm{Ra}^{1/4}\approx 30$ <a class="cite" href="#ref-3">[3]</a> gives
+    $h = \mathrm{Nu}\,k_\text{air}/L \approx 30\times0.028/0.1\approx 8$ W/(m²K): the “$h \approx 10$” we have been using. A
+    whole fluid-dynamics problem has been reduced to one number in a boundary condition.</p>
+  <div class="callout"><p><b>Thresholds are conventions.</b> “$\ll 1$” in practice means: the term's effect on the QoI is below
+    your accuracy target. A common rule is 0.1 for “negligible” and 10 for “dominant”, with a grey zone in between where
+    you keep the term (if it is cheap) or run the model both ways. For lumped thermal models the textbook criterion is
+    $\mathrm{Bi} &lt; 0.1$ (temperature uniform to about 5 %) <a class="cite" href="#ref-3">[3]</a>.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="drop">6. Live: which terms can I drop?</h2>
+  <div class="widget" id="td">
+    <p class="widget-title">Which terms can I drop?</p>
+    <p class="widget-sub">Move the physical parameters; the dimensionless numbers are recomputed live and each term of the
+      thermo-mechanical equations gets a verdict with its threshold. Start from the bracket, then load the quenched steel
+      shaft — the same equations, but almost every verdict flips.</p>
+    <div class="td-presets">
+      <button class="btn primary" data-p="bracket">Preset: the bracket</button>
+      <button class="btn" data-p="quench">Preset: steel shaft quenched in water</button>
+      <button class="btn" data-p="hammer">Preset: hammer blow on the bracket</button>
+      <button class="btn" data-p="clip">Preset: nylon clip at 60 °C</button>
+    </div>
+    <div class="td-sliders" id="td-sliders"></div>
+    <div class="td-derived" id="td-derived"></div>
+    <div class="td-tabwrap"><table class="td-tab" id="td-tab"></table></div>
+    <div class="td-sum" id="td-sum"></div>
+  </div>
+  <p>Things to try: in the bracket, raise $h$ to $10^4$ W/(m²K) (water spray) and watch the fin effect grow towards 100 %
+    and the Biot number change verdict (above $h\approx 3000$); shorten the warm-up to 10 s for a thermal shock; set the load time to 50 µs (a hammer blow) to make
+    inertia matter. In the quench preset notice that <b>mechanics stays quasi-static</b> even in a violent thermal process —
+    thermal time scales are seconds, wave time scales are microseconds.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="fourier">7. Live: what the Fourier number looks like</h2>
+  <p>The dimensionless heat equation of Section 3 has only two parameters, so we can explore all possible straps at once.
+    The component end ($\xi = 0$) ramps from 0 to 1 during the warm-up, the frame end ($\xi = 1$) stays at 0, and the faces
+    lose heat with strength $(mL)^2$. The dashed curves are the <b>quasi-steady</b> solution — what you get by dropping
+    $\partial\theta/\partial t^*$:
+    $$\theta_\text{qs}(\xi, t^*) = \theta_0(t^*)\,\frac{\sinh\big(mL\,(1-\xi)\big)}{\sinh(mL)}.$$</p>
+  <div class="widget" id="fo">
+    <p class="widget-title">Transient vs quasi-steady temperature along the strap</p>
+    <p class="widget-sub">Solid: the full transient solution (explicit finite differences, 41 nodes) at a quarter, half,
+      three quarters and the end of the warm-up, and the live profile. Dashed: quasi-steady profile at the same instants. A
+      large Fourier number makes them coincide.</p>
+    <div class="fo-wrap">
+      <canvas id="fo-canvas" class="light"></canvas>
+      <div class="fo-side">
+        <div class="controls">
+          <label>Fourier Fo <input type="range" id="fo-fo" min="-1.7" max="1.7" step="0.01" value="0.568"><output id="fo-fo-out"></output></label>
+          <label>mL (fin) <input type="range" id="fo-ml" min="0" max="3" step="0.01" value="0.52"><output id="fo-ml-out"></output></label>
+          <button class="btn primary" id="fo-play">Replay warm-up</button>
+          <button class="btn" id="fo-br">Bracket (Fo 3.7, mL 0.52)</button>
+          <button class="btn" id="fo-sh">Thermal shock (Fo 0.05)</button>
+        </div>
+        <div class="fo-legend"><span style="border-color:#b8456b"></span>transient (solid)<br>
+          <span style="border-color:#8a92a3;border-top-style:dashed"></span>quasi-steady (dashed)<br>
+          Fo = a t<sub>w</sub>/L² with the full length L</div>
+        <div class="readout" id="fo-read"></div>
+      </div>
+    </div>
+  </div>
+  <p>For the bracket (Fo ≈ 3.7 with the full length) the largest difference between the transient and the quasi-steady
+    profile is about 1.6 % of $\Delta T$, mid-strap, during the ramp. A quick hand check: the first correction to the
+    quasi-steady profile of a linearly ramped bar is $\theta_1 = -\tfrac{1}{\mathrm{Fo}}\,\big(\tfrac{\xi}{3} - \tfrac{\xi^2}{2} + \tfrac{\xi^3}{6}\big)$,
+    which at $\xi = 0.5$ is $0.0625/\mathrm{Fo} \approx 1.7\,\%$. Below Fo ≈ 1 the strap can no longer keep up — the
+    thermal-shock regime, where the transient term is essential.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="reductions">8. Standard reductions and their conditions</h2>
+  <p>Each standard simplification is a statement about a dimensionless number or a geometric ratio. Write the condition next
+    to the assumption — that is what makes it checkable later.</p>
+  <figure>
+    <div class="card fig-card"><svg viewBox="0 0 900 312" role="img" aria-label="Plane stress for a thin strap, plane strain for a long thick body, and a half model of the strap using its symmetry line, with a crack breaking the symmetry">
+      <defs>
+        <marker id="sr-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1d2330"/></marker>
+        <pattern id="sr-h" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="#8a92a3" stroke-width="1.6"/></pattern>
+      </defs>
+      <g font-family="Segoe UI, system-ui, sans-serif">
+        <!-- panel 1: plane stress -->
+        <text x="140" y="24" text-anchor="middle" font-size="14" font-weight="700" fill="#1d2330">Plane stress</text>
+        <polygon points="40,150 200,150 240,120 80,120" fill="#e9c3a3" stroke="#4b5468"/>
+        <polygon points="40,150 200,150 200,158 40,158" fill="#cfa684" stroke="#4b5468"/>
+        <polygon points="200,150 240,120 240,128 200,158" fill="#b98f6d" stroke="#4b5468"/>
+        <ellipse cx="150" cy="136" rx="13" ry="6" fill="#fff" stroke="#4b5468"/>
+        <text x="140" y="185" text-anchor="middle" font-size="12" fill="#4b5468">thin: d = 5 mm ≪ width 30 mm</text>
+        <text x="140" y="204" text-anchor="middle" font-size="12" fill="#c4532f" font-weight="600">σ<tspan baseline-shift="sub" font-size="9">zz</tspan> ≈ 0 (free faces)</text>
+        <text x="140" y="224" text-anchor="middle" font-size="11.5" fill="#4b5468">the strap, a sheet, a thin plate</text>
+        <!-- panel 2: plane strain -->
+        <text x="450" y="24" text-anchor="middle" font-size="14" font-weight="700" fill="#1d2330">Plane strain</text>
+        <polygon points="380,170 470,170 470,80 380,80" fill="#cfd6e3" stroke="#4b5468"/>
+        <polygon points="470,170 540,120 540,30 470,80" fill="#b5bfd0" stroke="#4b5468"/>
+        <polygon points="380,80 470,80 540,30 450,30" fill="#dde3ec" stroke="#4b5468"/>
+        <text x="450" y="195" text-anchor="middle" font-size="12" fill="#4b5468">long, thick, held at the ends</text>
+        <text x="450" y="214" text-anchor="middle" font-size="12" fill="#c4532f" font-weight="600">ε<tspan baseline-shift="sub" font-size="9">zz</tspan> ≈ 0 (no axial strain)</text>
+        <text x="450" y="234" text-anchor="middle" font-size="11.5" fill="#4b5468">dams, tunnels, long shafts, pipes</text>
+        <!-- panel 3: symmetry -->
+        <text x="760" y="24" text-anchor="middle" font-size="14" font-weight="700" fill="#1d2330">Symmetry (half model)</text>
+        <rect x="640" y="50" width="240" height="90" rx="4" fill="#f4ece4" stroke="#b9b4a8" stroke-dasharray="4 3"/>
+        <rect x="640" y="95" width="240" height="45" rx="0" fill="#e9c3a3" stroke="#4b5468"/>
+        <path d="M818 95 A18 18 0 0 0 854 95 Z" fill="#fff" stroke="#4b5468"/>
+        <path d="M818 95 A18 18 0 0 1 854 95" fill="none" stroke="#b9b4a8" stroke-dasharray="3 3"/>
+        <line x1="630" y1="95" x2="890" y2="95" stroke="#2f5bd3" stroke-width="1.6" stroke-dasharray="8 4"/>
+        <g fill="#fff" stroke="#2f5bd3" stroke-width="1.4">
+          <circle cx="665" cy="100" r="4"/><circle cx="705" cy="100" r="4"/><circle cx="745" cy="100" r="4"/><circle cx="785" cy="100" r="4"/>
+        </g>
+        <rect x="628" y="95" width="12" height="45" fill="url(#sr-h)"/>
+        <text x="760" y="160" text-anchor="middle" font-size="12" fill="#2f5bd3">on the line: u<tspan baseline-shift="sub" font-size="9">y</tspan> = 0, no shear traction</text>
+        <text x="760" y="178" text-anchor="middle" font-size="12" fill="#4b5468">half the elements, same answer</text>
+        <!-- crack breaks symmetry -->
+        <rect x="640" y="200" width="240" height="70" rx="4" fill="#e9c3a3" stroke="#4b5468"/>
+        <circle cx="836" cy="235" r="14" fill="#fff" stroke="#4b5468"/>
+        <path d="M836 221 L834 213 L837 206 L835 200" stroke="#b3261e" stroke-width="2.2" fill="none"/>
+        <line x1="630" y1="235" x2="890" y2="235" stroke="#2f5bd3" stroke-width="1.2" stroke-dasharray="8 4" opacity=".6"/>
+        <text x="760" y="286" text-anchor="middle" font-size="12" fill="#b3261e" font-weight="600">one crack at the top only:</text>
+        <text x="760" y="300" text-anchor="middle" font-size="12" fill="#b3261e" font-weight="600">symmetry broken → full model</text>
+      </g>
+    </svg></div>
+    <figcaption>Three geometric reductions. The bracket is a thin strap (plane stress) that is symmetric about its centre
+      line — until a crack starts at one edge of the hole.</figcaption>
+  </figure>
+
+  <h3>Steady state and quasi-statics</h3>
+  <p><b>Steady</b> (drop $\partial/\partial t$ in a diffusion equation) when the process time is long compared with the
+    diffusion time: $\mathrm{Fo}\gg1$. <b>Quasi-static</b> (drop $\rho\ddot{\mathbf u}$) when the load changes slowly compared
+    with wave transit, or more strictly with the period of the lowest natural mode: $t_\text{load}\gtrsim 10\,T_1$. Slender
+    parts vibrate much more slowly than waves cross them, so use the natural period for beams and plates. Note that
+    “quasi-static” still allows the load to change in time — the solution is a sequence of equilibrium states.</p>
+
+  <h3>2D: plane stress vs plane strain</h3>
+  <p>A 3D problem becomes 2D when the out-of-plane direction is either <b>thin and free</b> (plane stress: $\sigma_{zz} = 0$)
+    or <b>long and constrained</b> (plane strain: $\varepsilon_{zz} = 0$). The bracket is thin: $d/W = 5/30$, and the faces
+    are free, so plane stress. Choosing wrongly is not a small error: for a fully constrained thermal strain the in-plane
+    stress is $E\alpha\Delta T/(1-\nu)$ under plane stress (biaxial) but $E\alpha\Delta T/(1-2\nu)$ under plane strain with
+    the third direction also held — a factor $0.67/0.34 \approx 2$ for $\nu = 0.33$.</p>
+  <p>Caveat for the hole: the thickness (5 mm) is not much smaller than the hole radius (4 mm). Near the hole edge the
+    through-thickness stress is not exactly zero in the middle of the plate, and 3D analyses of holes in plates with
+    $d/r\approx 1$ show the peak differs from the plane-stress value by a few percent. Within our accuracy target — but worth
+    one 3D check run.</p>
+  <p>The strap is in <b>compression</b> when hot, so there is one more check before going 2D: a 2D in-plane model cannot
+    buckle out of plane. Euler buckling of a strap clamped at both ends: radius of gyration $r = d/\sqrt{12} = 1.44$ mm,
+    effective length $0.5L = 50$ mm, so $\sigma_\text{cr} = \pi^2E/(0.5L/r)^2 = \pi^2\times70\,000/34.6^2\approx 580$ MPa — well
+    above the nominal 160 MPa. Two caveats. First, 580 MPa is above the yield strength, so this short strut would fail
+    inelastically before it reached the elastic Euler load: the Johnson parabola <a class="cite" href="#ref-5">[5]</a> gives
+    $\sigma_y - \sigma_y^2(0.5L/r)^2/(4\pi^2E)\approx 240$ MPa, which is still above 160 MPa. Second, the result depends on
+    the ends really being clamped against out-of-plane rotation. If the single bolt lets the hot end rotate
+    (pinned–pinned, effective length $L$), $\sigma_\text{cr}$ falls by a factor of 4, to about 145 MPa, which is <em>below</em>
+    160 MPa. With clamped ends there is no buckling and 2D is safe, but the rotational stiffness of the bolted joint
+    must be checked.</p>
+
+  <h3>Symmetry</h3>
+  <p>If the geometry, the material, the loads <em>and</em> the boundary conditions are all mirror-symmetric, so is the
+    solution, and you can model half (or a quarter, or one sector) with symmetry conditions: zero normal displacement and
+    zero shear traction on the cut; zero heat flux for temperature. The bracket is symmetric about its long centre line:
+    model one half. Symmetry is broken by anything one-sided: a single <b>crack</b> (it starts at the top <em>or</em>
+    bottom of the hole first), a bolt that bears on one side of the clearance, a buckling or vibration mode that is
+    antisymmetric. A symmetric model silently forbids all of these.</p>
+
+  <h3>Linearisation</h3>
+  <p>Replace a nonlinear dependence by its tangent around the operating point when the variation is small: small strain
+    instead of finite strain (strains 0.2 %, Step 3), constant $E$ instead of $E(T)$ (a few % over 100 K), radiation
+    $\varepsilon\sigma_\text{SB}(T^4 - T_\infty^4)\approx 4\varepsilon\sigma_\text{SB}T_m^3\,(T - T_\infty)$ (Step 1). The
+    condition is always the same: the relative change of the linearised quantity over the range of the solution is below
+    your accuracy target. Linearisation is <em>not</em> allowed for plasticity at the hole: an elastic peak of ≈ 425 MPa
+    ($K_t\approx 3.3$, $f\approx 0.8$, Step 5) against a 275 MPa yield is not a small departure.</p>
+
+  <h3>Lumped models</h3>
+  <p>When a field is nearly uniform, replace it by one number. Bi &lt; 0.1 lets the whole thickness share one temperature
+    (the bracket). If the strap were cooled only by its faces, the whole strap would be one lump with time constant
+    $\tau = \rho c\,d/(2h) = 2.43\times10^6\times0.005/20\approx 600$ s. Other lumps: a stress-concentration factor $K_t$
+    instead of a resolved hole (fine for elastic peaks, not for plastic redistribution — use Neuber's rule, Step 5); an
+    effective $h$ instead of a simulated air flow; a spring instead of a bolted joint.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="bracket">9. The bracket after simplification</h2>
+  <table>
+    <tr><th>Term or dimension</th><th>Number</th><th>Decision</th></tr>
+    <tr><td>Through-thickness temperature gradient</td><td>Bi ≈ $3\times10^{-4}$</td><td>drop → temperature depends on $(x, y)$ only</td></tr>
+    <tr><td>Heat storage $\rho c\,\partial T/\partial t$</td><td>Fo ≈ 4–15</td><td>quasi-steady to ~2 %; kept anyway because it is cheap and gives the lag</td></tr>
+    <tr><td>Convection from the faces</td><td>$mL \approx 0.52$ (12 %)</td><td>keep, as a sink term / Robin condition</td></tr>
+    <tr><td>Advection, fluid flow</td><td>Pe = 0; air laminar (Ra ≈ $6\times10^6$)</td><td>no flow simulation: $h\approx 8$–10 W/(m²K) from a correlation</td></tr>
+    <tr><td>Inertia $\rho\ddot{\mathbf u}$</td><td>$(t_\text{wave}/t_w)^2\approx10^{-15}$</td><td>drop → quasi-static</td></tr>
+    <tr><td>Out-of-plane stress</td><td>$d/W = 0.17$; $\sigma_\text{cr}\approx 580$ MPa (clamped ends)</td><td>2D plane stress (one 3D check of the hole; check the end rotation stiffness)</td></tr>
+    <tr><td>Mirror symmetry about the centre line</td><td>geometry and loads symmetric</td><td>half model — until a crack is modelled</td></tr>
+    <tr><td>Thermoelastic heating</td><td>$\delta\approx 0.005$</td><td>drop → one-way coupling (Step 6)</td></tr>
+    <tr><td>Creep / relaxation at 120 °C</td><td>De ~ $10^3$ per cycle, ≲ 1 over the life</td><td>rate-independent plasticity; check later</td></tr>
+    <tr><td>Plasticity at the hole</td><td>elastic peak / yield ≈ 425/275</td><td>keep — not linearisable</td></tr>
+  </table>
+  <p>A 3D, dynamic, two-way coupled problem has become a 2D, quasi-static, one-way coupled half model — with every
+    simplification backed by a number that the validation step can later test.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">10. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>The bracket is redesigned in titanium ($k \approx 7$ W/(m·K), $\rho c\approx 2.3\times10^6$ J/(m³K)). Which verdicts change?</summary>
+      <p>$a = 7/2.3\times10^6 \approx 3\times10^{-6}$ m²/s, 20 times smaller. Fo along the strap drops to ≈ 0.7 (half-length):
+        the strap no longer keeps up with the warm-up — keep the transient term. Bi $= 10\times0.005/7\approx 0.007$: still
+        uniform through the thickness. $mL = 0.1\sqrt{20/(7\times0.005)}\approx 2.4$: convection now dominates the
+        temperature profile along the strap.</p></details>
+    <details><summary>Why does the Π analysis of Section 2 give two groups even though four base units appear?</summary>
+      <p>Because kg and K only ever appear together as kg/K in the variables involved ($k$, $\rho c$, $h$), the dimension
+        matrix has rank 3, not 4. The number of groups is $n - \text{rank} = 5 - 3 = 2$.</p></details>
+    <details><summary>A colleague uses plane strain for the strap “because it is safer”. Is it?</summary>
+      <p>No — it is just wrong. Plane strain adds an out-of-plane constraint the thin strap does not have, so it overestimates
+        thermal stresses (by up to a factor ~2 for a fully constrained thermal strain) and changes the stress state at the
+        hole. Conservative is not the same as correct, and over-conservative fatigue estimates lead to bad designs too.</p></details>
+    <details><summary>You want to model the crack growing from the top of the hole. Can you keep the half model?</summary>
+      <p>Only if you accept a mirror-image crack at the bottom, growing simultaneously — which is what a symmetric half model
+        implies. Real cracks start at one side first, so for crack growth use the full model (or argue explicitly that the
+        symmetric pair is conservative).</p></details>
+    <details><summary>The inertia ratio for a 50 µs hammer blow is 0.4. Why may the thermal part still be steady?</summary>
+      <p>Because each physics has its own time scales: the blow is short compared with heat diffusion (Fo ≪ 1 means
+        temperature barely changes during the blow) — so for the blow you can freeze the temperature field and solve dynamics
+        alone. Dimensionless numbers are judged per term, not per model.</p></details>
+  </div>
+
+  <h2 id="next">What comes next</h2>
+  <p>The equations are now as simple as the numbers allow. What remains open are the <b>inputs</b>: where exactly is the
+    bracket held, how hot does the bolt end really get, and how uncertain are $E$, $\alpha$, $K_t$ and the fatigue constants?
+    <a href="parameters-and-data.html">Step 5: Boundary conditions, parameters and data →</a></p>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Buckingham, E. (1914). On physically similar systems; illustrations of the use of dimensional equations.
+      <i>Physical Review</i> 4, 345–376. <a href="https://doi.org/10.1103/PhysRev.4.345">doi:10.1103/PhysRev.4.345</a>
+      <span class="why">The original statement of the Π theorem used in Section 2.</span></li>
+    <li id="ref-2">Barenblatt, G. I. (1996). <i>Scaling, Self-similarity, and Intermediate Asymptotics</i>. Cambridge University
+      Press. <a href="https://doi.org/10.1017/CBO9781107050242">doi:10.1017/CBO9781107050242</a>
+      <span class="why">Dimensional analysis and similarity in depth, including when naive scaling fails.</span></li>
+    <li id="ref-3">Bergman, T. L., Lavine, A. S., Incropera, F. P. &amp; DeWitt, D. P. (2011). <i>Fundamentals of Heat and Mass
+      Transfer</i>, 7th ed. Wiley.
+      <span class="why">Biot and Fourier numbers, the Bi &lt; 0.1 lumped criterion, fins, and natural-convection correlations.</span></li>
+    <li id="ref-4">Biot, M. A. (1956). Thermoelasticity and irreversible thermodynamics. <i>Journal of Applied Physics</i> 27,
+      240–253. <a href="https://doi.org/10.1063/1.1722351">doi:10.1063/1.1722351</a>
+      <span class="why">Coupled thermoelasticity and the thermoelastic heating term that is scaled in Section 4.</span></li>
+    <li id="ref-5">Timoshenko, S. P. &amp; Gere, J. M. (1961). <i>Theory of Elastic Stability</i>, 2nd ed. McGraw-Hill (Dover
+      reprint 2009).
+      <span class="why">Euler buckling, effective lengths for different end conditions, and inelastic buckling.</span></li>
+  </ol>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* ===================== Which terms can I drop? ===================== */
+(function () {
+  const root = document.getElementById("td");
+  if (!root) return;
+  const sl = document.getElementById("td-sliders"), tab = document.getElementById("td-tab"),
+    sum = document.getElementById("td-sum"), der = document.getElementById("td-derived");
+  // slider specs: log10 ranges
+  const P = [
+    { g: "Geometry" },
+    { id: "L", label: "length L", unit: "m", lo: -3, hi: 1 },
+    { id: "d", label: "thickness / ⌀ d", unit: "m", lo: -4, hi: 0 },
+    { g: "Material" },
+    { id: "k", label: "conductivity k", unit: "W/(m·K)", lo: -1.3, hi: 2.7 },
+    { id: "rho", label: "density ρ", unit: "kg/m³", lo: 2, hi: 4.3 },
+    { id: "c", label: "specific heat c", unit: "J/(kg·K)", lo: 2, hi: 3.7 },
+    { id: "E", label: "Young's modulus E", unit: "Pa", lo: 6, hi: 12 },
+    { id: "tau", label: "relaxation time τ", unit: "s", lo: 0, hi: 12 },
+    { g: "Loading and environment" },
+    { id: "h", label: "convection h", unit: "W/(m²·K)", lo: 0, hi: 5 },
+    { id: "tp", label: "heating time t_w", unit: "s", lo: -3, hi: 6 },
+    { id: "tm", label: "load time t_load", unit: "s", lo: -7, hi: 6 },
+    { id: "v", label: "material speed v", unit: "m/s", lo: -7, hi: 1, zero: true },
+    { id: "th", label: "hold time t_hold", unit: "s", lo: 0, hi: 6 },
+    { id: "N", label: "cycles in life N", unit: "", lo: 0, hi: 7 },
+  ];
+  const PRE = {
+    bracket: { L: 0.1, d: 0.005, k: 150, rho: 2700, c: 900, E: 70e9, tau: 1e7, h: 10, tp: 600, tm: 600, v: 0, th: 7200, N: 22000 },
+    quench: { L: 0.5, d: 0.1, k: 40, rho: 7850, c: 480, E: 210e9, tau: 30, h: 1e4, tp: 30, tm: 30, v: 0.01, th: 30, N: 1 },
+    hammer: { L: 0.1, d: 0.005, k: 150, rho: 2700, c: 900, E: 70e9, tau: 1e7, h: 10, tp: 600, tm: 5e-5, v: 0, th: 7200, N: 22000 },
+    clip: { L: 0.03, d: 0.002, k: 0.25, rho: 1140, c: 1700, E: 2e9, tau: 600, h: 10, tp: 600, tm: 600, v: 0, th: 3600, N: 1000 },
+  };
+  const NOTE = {
+    bracket: "Bracket: aluminium strap, 10-min warm-up, still air, a 2 h hot hold per cycle; τ for creep at 120 °C is an illustrative guess.",
+    quench: "Ø100 mm steel shaft passing at 10 mm/s through a water spray ring (h ≈ 10⁴); hot steel relaxes in ~30 s.",
+    hammer: "The bracket, but loaded by a 50 µs hammer blow.",
+    clip: "A 2 mm thick nylon snap-fit clip, loaded for an hour at 60 °C (relaxation time ~10 min).",
+  };
+  const inputs = {};
+  let cur = "bracket";
+  const fmt = (x) => {
+    if (x === 0) return "0";
+    const a = Math.abs(x);
+    if (a >= 1e4 || a < 1e-2) { const e = Math.floor(Math.log10(a)); const m = x / Math.pow(10, e); return m.toFixed(1) + "e" + e; }
+    if (a >= 100) return x.toFixed(0);
+    if (a >= 10) return x.toFixed(1);
+    return x.toPrecision(2);
+  };
+  P.forEach(p => {
+    if (p.g) { const d = document.createElement("div"); d.className = "grp"; d.textContent = p.g; sl.appendChild(d); return; }
+    const lab = document.createElement("label");
+    lab.innerHTML = `<span>${p.label}${p.unit ? ` <span class="meta">[${p.unit}]</span>` : ""}</span><input type="range" min="${p.lo}" max="${p.hi}" step="0.001" aria-label="${p.label}"><output></output>`;
+    sl.appendChild(lab);
+    const inp = lab.querySelector("input"), out = lab.querySelector("output");
+    inputs[p.id] = { inp, out, p };
+    inp.addEventListener("input", () => { cur = null; update(); });
+  });
+  const val = id => { const o = inputs[id]; const x = +o.inp.value; if (o.p.zero && x <= o.p.lo + 1e-9) return 0; return Math.pow(10, x); };
+  function setVal(id, v) { const o = inputs[id]; o.inp.value = v <= 0 ? o.p.lo : Math.log10(v); }
+
+  const badge = (cls, t) => `<span class="v ${cls}">${t}</span>`;
+  function update() {
+    const s = {}; Object.keys(inputs).forEach(id => { s[id] = val(id); inputs[id].out.textContent = fmt(s[id]); });
+    const a = s.k / (s.rho * s.c);
+    const FoL = a * s.tp / Math.pow(s.L / 2, 2);
+    const Bi = s.h * s.d / s.k;
+    const Fod = a * s.tp / Math.pow(s.d / 2, 2);
+    const mL = s.L * Math.sqrt(2 * s.h / (s.k * s.d));
+    const finEff = 1 - 1 / Math.cosh(Math.min(mL, 700));
+    const Pe = s.v * s.L / a;
+    const cw = Math.sqrt(s.E / s.rho), tw = s.L / cw, Rin = tw / s.tm;
+    const De = s.tau / s.th, DeL = s.tau / (s.th * s.N);
+    der.textContent = `a = k/(ρc) = ${fmt(a)} m²/s · diffusion time (L/2)²/a = ${fmt(Math.pow(s.L / 2, 2) / a)} s · wave speed √(E/ρ) = ${fmt(cw)} m/s · wave transit L/c = ${fmt(tw)} s`;
+    const rows = [];
+    // 1. storage term along the length
+    let v1;
+    if (FoL > 10) v1 = ["drop", "drop (quasi-steady)", `lag error ≈ 1/(4 Fo) ≈ ${(25 / FoL).toFixed(1)} % for a ramped end (Section 7) — the part follows its boundary temperatures`];
+    else if (FoL > 1) v1 = ["mid", "borderline — keep", `lag of order (L/2)²/a = ${fmt(Math.pow(s.L / 2, 2) / a)} s vs t_w = ${fmt(s.tp)} s; cheap to keep`];
+    else v1 = ["keep", "keep (transient)", "the heat cannot spread during the process: strong lag, gradients along the part"];
+    rows.push(["Heat storage ρc ∂T/∂t (along the length)", `Fo = ${fmt(FoL)}`, v1, "drop if Fo > 10, keep if Fo < 1"]);
+    // 2. through thickness
+    let v2;
+    if (Bi < 0.1) v2 = ["drop", "drop (uniform)", "temperature uniform through the thickness → 2D / 1D / lumped thermal model"];
+    else if (Fod < 1) v2 = ["keep", "keep — thermal shock", `Bi = ${fmt(Bi)} and Fo_d = ${fmt(Fod)} < 1: steep transient gradients below the surface; resolve the thickness finely`];
+    else if (Bi < 1) v2 = ["mid", "borderline", "surface and internal resistances comparable: a few-% gradient; check with a 3D run"];
+    else v2 = ["keep", "keep", "the surface cools much faster than conduction can follow: resolve the thickness"];
+    rows.push(["Through-thickness temperature gradient", `Bi = ${fmt(Bi)}<br>Fo_d = ${fmt(Fod)}`, v2, "drop if Bi < 0.1 (lumped criterion)"]);
+    // 3. fin / convection along the length
+    let v3;
+    if (finEff < 0.02) v3 = ["drop", "drop", `faces lose only ${(100 * finEff).toFixed(1)} % of the temperature rise along the part`];
+    else if (finEff < 0.05) v3 = ["mid", "borderline", `${(100 * finEff).toFixed(1)} % effect — keep it, it is a cheap boundary term`];
+    else v3 = ["keep", "keep", `the temperature rise at an insulated far end is ${(100 * finEff).toFixed(0)} % lower because of face convection`];
+    rows.push(["Convection from the faces, (mL)²θ", `mL = ${fmt(mL)}`, v3, "effect 1 − 1/cosh(mL): drop < 2 %, keep > 5 %"]);
+    // 4. advection
+    let v4;
+    if (Pe < 0.1) v4 = ["drop", "drop", Pe === 0 ? "no material motion: no advection term" : "conduction outruns the motion"];
+    else if (Pe < 1) v4 = ["mid", "borderline", "advection and conduction comparable"];
+    else v4 = ["keep", "keep", "heat is carried with the moving material: solve in a moving frame (or ALE), stabilise the advection"];
+    rows.push(["Advection ρc v·∇T", `Pe = ${fmt(Pe)}`, v4, "drop if Pe < 0.1, keep if Pe > 1"]);
+    // 5. inertia
+    let v5;
+    if (Rin < 0.01) v5 = ["drop", "drop (quasi-static)", `coefficient (t_wave/t_load)² = ${fmt(Rin * Rin)} in front of ρü`];
+    else if (Rin < 0.1) v5 = ["mid", "borderline", "load only ~10–100 wave transits long: check the lowest natural period"];
+    else v5 = ["keep", "keep (dynamics)", "waves and vibration matter: explicit or implicit dynamics, time step ≲ element transit time"];
+    rows.push(["Inertia ρ ∂²u/∂t²", `t_wave/t_load = ${fmt(Rin)}`, v5, "drop if < 0.01, keep if > 0.1"]);
+    // 6. relaxation
+    let v6;
+    if (De > 100) v6 = DeL < 1 ? ["mid", "drop per cycle — check life", `elastic within one hold (De = ${fmt(De)}), but over N holds De = ${fmt(DeL)} < 1: relaxation accumulates`]
+                                : ["drop", "drop (elastic)", "no measurable relaxation, even over the whole life"];
+    else if (De > 0.01) v6 = ["keep", "keep (visco-elastic / creep)", "relaxation happens during the observation: a rate-dependent law is needed"];
+    else v6 = ["other", "other limit: fully relaxed", "the material behaves as a viscous fluid or with its relaxed modulus — a different simplification"];
+    rows.push(["Creep / viscous relaxation", `De = ${fmt(De)}`, v6, "elastic if De > 100, viscous if De < 0.01"]);
+
+    tab.innerHTML = `<tr><th>Term</th><th>Number</th><th>Verdict</th><th>Why (and the threshold)</th></tr>` +
+      rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${badge(r[2][0], r[2][1])}</td><td>${r[2][2]}<br><span class="meta">${r[3]}</span></td></tr>`).join("");
+    const drops = rows.filter(r => r[2][0] === "drop").length;
+    const keeps = rows.filter(r => r[2][0] === "keep").map(r => r[0].split(" (")[0].split(",")[0]);
+    sum.innerHTML = `<b>${drops} of ${rows.length} terms can be dropped.</b> ` +
+      (keeps.length ? `Must keep: ${keeps.join("; ")}.` : "Nothing in the table is essential — a very simple model will do.") +
+      (cur ? ` <span class="meta">${NOTE[cur]}</span>` : "");
+  }
+  function preset(name) { cur = name; const p = PRE[name]; Object.keys(p).forEach(id => setVal(id, p[id])); update(); }
+  root.querySelectorAll("[data-p]").forEach(b => b.addEventListener("click", () => {
+    root.querySelectorAll("[data-p]").forEach(x => x.classList.toggle("primary", x === b));
+    preset(b.dataset.p);
+  }));
+  preset("bracket");
+})();
+
+/* ===================== Transient vs quasi-steady 1D conduction ===================== */
+(function () {
+  const cv = document.getElementById("fo-canvas");
+  if (!cv) return;
+  // size to the column so the labels stay legible on phones
+  const W = Math.round(Math.max(320, Math.min(640, cv.getBoundingClientRect().width || 640))), H = W < 500 ? 300 : 360;
+  const ctx = Site.setupCanvas(cv, W, H);
+  const foIn = document.getElementById("fo-fo"), mlIn = document.getElementById("fo-ml"), read = document.getElementById("fo-read");
+  const NX = 40, dx = 1 / NX;
+  const L = 56, R = W - 18, T = 18, B = H - 44;
+  const X = xi => L + xi * (R - L), Y = th => B - th * (B - T);
+  let Fo, mL, th, t, tEnd, dt, snaps, maxDev, running = false, visible = false, raf = 0;
+  const marks = [0.25, 0.5, 0.75, 1.0];
+  const cols = ["#f0b46a", "#e0682f", "#c4532f", "#b8456b"];
+  const ramp = tt => Math.min(tt / Fo, 1);           // tt in units of L²/a
+  const qs = (xi, th0) => mL < 1e-6 ? th0 * (1 - xi) : th0 * Math.sinh(mL * (1 - xi)) / Math.sinh(mL);
+
+  const nw = new Float64Array(NX + 1), shape = new Float64Array(NX + 1);
+  function reset() {
+    Fo = Math.pow(10, +foIn.value); mL = +mlIn.value;
+    th = new Float64Array(NX + 1); t = 0;
+    tEnd = Fo;                                          // end of the warm-up, in units of L²/a
+    dt = 0.4 * dx * dx / (1 + 0.25 * mL * mL * dx * dx);
+    for (let i = 0; i <= NX; i++) shape[i] = qs(i * dx, 1);
+    snaps = []; maxDev = 0;
+  }
+  function stepTo(tTarget) {
+    const m2 = mL * mL;
+    while (t < tTarget - 1e-12) {
+      const h = Math.min(dt, tTarget - t), rr = h / (dx * dx);
+      t += h;
+      nw[0] = ramp(t); nw[NX] = 0;
+      for (let i = 1; i < NX; i++) nw[i] = th[i] + rr * (th[i + 1] - 2 * th[i] + th[i - 1]) - h * m2 * th[i];
+      th.set(nw);
+      // record snapshots
+      while (snaps.length < marks.length && t >= marks[snaps.length] * tEnd - 1e-12) snaps.push({ f: marks[snaps.length], th: Float64Array.from(th), th0: ramp(t) });
+      let dev = 0; const t0 = ramp(t);
+      for (let i = 0; i <= NX; i++) { const e = Math.abs(th[i] - t0 * shape[i]); if (e > dev) dev = e; }
+      if (dev > maxDev) maxDev = dev;
+    }
+  }
+  function curve(arr, col, w, dash) {
+    ctx.beginPath(); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.setLineDash(dash || []);
+    for (let i = 0; i <= NX; i++) { const x = X(i * dx), y = Y(arr[i]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  function qcurve(th0, col) {
+    ctx.beginPath(); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+    for (let i = 0; i <= 80; i++) { const xi = i / 80, x = X(xi), y = Y(qs(xi, th0)); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "#e2ded4"; ctx.lineWidth = 1;
+    for (let k = 0; k <= 4; k++) { const y = Y(k / 4); ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke(); }
+    ctx.strokeStyle = "#8a92a3"; ctx.beginPath(); ctx.moveTo(L, T); ctx.lineTo(L, B); ctx.lineTo(R, B); ctx.stroke();
+    ctx.fillStyle = "#4b5468"; ctx.font = "12px Segoe UI, system-ui, sans-serif"; ctx.textAlign = "right";
+    for (let k = 0; k <= 4; k++) ctx.fillText((k / 4).toFixed(2), L - 6, Y(k / 4) + 4);
+    ctx.textAlign = "center";
+    for (let k = 0; k <= 4; k++) ctx.fillText((k / 4).toFixed(2), X(k / 4), B + 16);
+    ctx.fillText(W < 500 ? "ξ = x/L  (0: hole end · 1: frame end)" : "ξ = x/L   (0: component end, hole A · 1: frame end)", (L + R) / 2, B + 34);
+    ctx.save(); ctx.translate(16, (T + B) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText("θ = (T − T∞)/ΔT", 0, 0); ctx.restore();
+    snaps.forEach((s, i) => { qcurve(s.th0, "#8a92a3"); curve(s.th, cols[i], 2); });
+    if (t < tEnd - 1e-9) { qcurve(ramp(t), "#4b5468"); curve(th, "#1d2330", 2.6); }
+    ctx.textAlign = "left"; ctx.fillStyle = "#1d2330"; ctx.font = "13px Segoe UI, system-ui, sans-serif";
+    ctx.fillText(`t / t_w = ${(t / tEnd).toFixed(2)}`, R - 120, T + 16);
+    snaps.forEach((s, i) => { ctx.fillStyle = cols[i]; ctx.fillRect(R - 120, T + 28 + 16 * i, 12, 3); ctx.fillStyle = "#4b5468"; ctx.fillText(`t/t_w = ${s.f}`, R - 102, T + 33 + 16 * i); });
+    const mid = th[NX / 2], midQ = qs(0.5, ramp(t));
+    read.innerHTML = `Fo = ${Fo.toFixed(Fo < 1 ? 2 : 1)}, mL = ${mL.toFixed(2)}<br>max |θ − θ_qs| so far: <b>${(100 * maxDev).toFixed(1)} % of ΔT</b><br>mid-strap now: θ = ${mid.toFixed(3)} (quasi-steady ${midQ.toFixed(3)})<br>` +
+      `For the aluminium bracket (L = 0.1 m), the diffusion time L²/a = 162 s; the warm-up t_w = Fo · L²/a.`;
+  }
+  function frame() {
+    if (!running || !visible) { raf = 0; return; }
+    stepTo(Math.min(tEnd, t + tEnd / 180));
+    draw();
+    if (t >= tEnd - 1e-12) { running = false; raf = 0; return; }
+    raf = requestAnimationFrame(frame);
+  }
+  function start() { if (!raf && running && visible) raf = requestAnimationFrame(frame); }
+  function play() { reset(); running = true; draw(); start(); }
+  function instant() { reset(); stepTo(tEnd); running = false; draw(); }
+  Site.bindRange(foIn, document.getElementById("fo-fo-out"), v => { const f = Math.pow(10, v); return f < 1 ? f.toFixed(2) : f.toFixed(1); }, () => instant());
+  Site.bindRange(mlIn, document.getElementById("fo-ml-out"), v => v.toFixed(2), () => instant());
+  document.getElementById("fo-play").addEventListener("click", play);
+  document.getElementById("fo-br").addEventListener("click", () => { foIn.value = Math.log10(3.7); mlIn.value = 0.52; foIn.dispatchEvent(new Event("input")); mlIn.dispatchEvent(new Event("input")); play(); });
+  document.getElementById("fo-sh").addEventListener("click", () => { foIn.value = Math.log10(0.05); mlIn.value = 0.52; foIn.dispatchEvent(new Event("input")); mlIn.dispatchEvent(new Event("input")); play(); });
+  Site.whenVisible(cv, () => { visible = true; start(); }, () => { visible = false; });
+  instant();
+})();
+</script>
+</body>
+</html>

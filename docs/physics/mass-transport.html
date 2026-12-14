@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mass transport — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  details { margin: .5em 0; } details summary { cursor: pointer; font-weight: 600; }
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; }
+  .tbl-wrap { overflow-x: auto; max-width: 100%; }
+  .readout.pre { white-space: pre-wrap; }
+  .fig-svg { width: 100%; max-width: 680px; height: auto; display: block; margin: 0 auto; }
+  .controls select { font: inherit; font-size: .86rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  #adr-canvas { background: #fff; border: 1px solid var(--line); }
+  .src { font-size: .8rem; color: var(--ink-faint); }
+  .g22 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (max-width: 700px) { .g22 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body data-root="../" data-page="ph-mass">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-phys)">Physics · Fields</div>
+  <h1>Mass transport: diffusion, advection and reaction of species</h1>
+  <p class="lede">Ink spreading in water, carbon entering steel during case hardening, a pollutant plume downstream of a
+    chimney, dopants in silicon, lithium in a battery electrode: all are the same field theory. A concentration field
+    obeys a balance law (what enters minus what leaves plus what reacts), and a flux law: Fick's law, or more
+    fundamentally a gradient of chemical potential. Two dimensionless numbers, Péclet and Damköhler, decide whether the
+    species is carried, spread or consumed. Diffusivities span about 20 orders of magnitude, from gases to cold metals,
+    which is usually the first thing to check.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#field">The field: concentration</a></li>
+    <li><a href="#balance">The species balance</a></li>
+    <li><a href="#constitutive">Fick's laws, diffusivities and the true driving force</a></li>
+    <li><a href="#pde">Advection–diffusion–reaction: type, scales, Péclet and Damköhler</a></li>
+    <li><a href="#bc">Boundary, interface and initial conditions</a></li>
+    <li><a href="#demo">Live: a reacting plume</a></li>
+    <li><a href="#showcase">Showcase: Turing patterns and self-replicating spots</a></li>
+    <li><a href="#methods">Numerical methods and traps</a></li>
+    <li><a href="#coupling">Couplings to other fields</a></li>
+    <li><a href="#scales">Where Fick's description holds</a></li>
+    <li><a href="#bracket">In the bracket</a></li>
+    <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="field">1. The field: concentration</h2>
+  <p>For each chemical species $i$ in a mixture the field variable is how much of it there is per unit volume: the
+    <b>molar concentration</b> $c_i(\mathbf x,t)$ in mol/m³, or the mass concentration $\rho_i$ in kg/m³. Equivalent
+    choices are the mass fraction $w_i=\rho_i/\rho$ or mole fraction $x_i$ (dimensionless; natural for alloys, in at.%
+    or wt.%). Each is a <b>scalar</b> field per species. With $N$ species only $N-1$ fractions are independent, because they
+    sum to one; a binary alloy or a dilute solute in a solvent needs one field <a class="cite" href="#ref-2">[2]</a><a class="cite" href="#ref-3">[3]</a>.</p>
+  <figure>
+    <svg class="fig-svg" viewBox="0 0 680 220" role="img" aria-label="A concentration profile falling from left to right, with diffusive flux arrows pointing down the gradient and an advective flux arrow along the flow">
+      <defs><marker id="mta-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c4532f"/></marker>
+        <marker id="mta-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2f6db5"/></marker></defs>
+      <rect x="10" y="10" width="660" height="200" rx="10" fill="#f6f8fc" stroke="#d6dae3"/>
+      <line x1="60" y1="170" x2="640" y2="170" stroke="#6b7385" stroke-width="1.2"/>
+      <line x1="60" y1="170" x2="60" y2="30" stroke="#6b7385" stroke-width="1.2"/>
+      <text x="48" y="40" text-anchor="end" font-size="13" fill="#3b4252">c</text>
+      <text x="640" y="188" text-anchor="end" font-size="13" fill="#3b4252">x</text>
+      <path d="M60,45 C200,48 260,70 330,105 C400,140 470,160 640,165" fill="none" stroke="#8a6d1f" stroke-width="3"/>
+      <g stroke="#c4532f" stroke-width="2.4" marker-end="url(#mta-r)">
+        <line x1="120" y1="150" x2="150" y2="150"/><line x1="230" y1="150" x2="285" y2="150"/><line x1="320" y1="150" x2="400" y2="150"/>
+      </g>
+      <text x="100" y="196" font-size="12.5" fill="#c4532f">diffusive flux J = −D ∂c/∂x: largest where the profile is steepest</text>
+      <g stroke="#2f6db5" stroke-width="2.4" marker-end="url(#mta-b)"><line x1="420" y1="60" x2="560" y2="60"/></g>
+      <text x="420" y="50" font-size="12.5" fill="#2f6db5">advective flux c u (carried by the flow)</text>
+      <text x="80" y="36" font-size="12.5" fill="#8a6d1f">concentration c(x, t)</text>
+    </svg>
+    <figcaption>A species moves in two ways: carried with the bulk flow (advection, $c\,\mathbf u$) and spreading relative to
+      it from high to low concentration (diffusion, $\mathbf J$).</figcaption>
+  </figure>
+
+  <!-- ===================================================================== -->
+  <h2 id="balance">2. The species balance</h2>
+  <p>Take a fixed control volume $V$. The amount of species inside changes by the net flux through the surface and by
+    production or consumption in chemical reactions (rate $r$, in mol/(m³·s)):</p>
+  <div class="eqbox">$$\frac{d}{dt}\int_V c\,dV+\oint_{\partial V}\big(c\,\mathbf u+\mathbf J\big)\cdot\mathbf n\,dS=\int_V r\,dV
+    \quad\Longrightarrow\quad
+    \frac{\partial c}{\partial t}+\nabla\cdot(c\,\mathbf u)+\nabla\cdot\mathbf J=r .$$</div>
+  <p>The total flux splits into the advective part $c\,\mathbf u$ (with $\mathbf u$ the velocity of the mixture, from the
+    <a href="fluid-flow.html">fluid-flow</a> field, zero in a solid) and the diffusive part $\mathbf J$ relative to it.
+    Summed over all species, reactions conserve mass, so $\sum_i M_i r_i=0$. The balance is exact; everything uncertain
+    sits in $\mathbf J$ and $r$.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="constitutive">3. Fick's laws, diffusivities and the true driving force</h2>
+  <p><b>Fick's first law</b> (1855) states that the diffusive flux runs down the concentration gradient
+    <a class="cite" href="#ref-1">[1]</a>; inserted into the balance with no flow and no reaction it gives <b>Fick's second law</b>:</p>
+  <div class="eqbox">$$\mathbf J=-D\,\nabla c,\qquad\frac{\partial c}{\partial t}=\nabla\cdot(D\nabla c)\;\overset{D\ \text{const}}{=}\;D\,\nabla^2c .$$</div>
+  <p>The diffusivity $D$ (m²/s) is the same kind of coefficient as the thermal diffusivity $a$ and the kinematic viscosity
+    $\nu$. Its value depends enormously on the phase. In solids, atoms must jump between lattice sites over an energy barrier,
+    so $D$ is thermally activated (Arrhenius), $D=D_0\exp(-Q/RT)$:</p>
+  <div class="tbl-wrap"><table>
+    <tr><th>Species in host</th><th>$D_0$ (m²/s)</th><th>$Q$ (kJ/mol)</th><th>$D$ at the stated $T$ (m²/s)</th><th>Source</th></tr>
+    <tr><td>Water vapour in air (gas)</td><td colspan="2">—</td><td>$\approx2.2\times10^{-5}$ at 0 °C, 1 atm</td><td><a class="cite" href="#ref-6">[6]</a></td></tr>
+    <tr><td>CO₂ in air (gas)</td><td colspan="2">—</td><td>$\approx1.4\times10^{-5}$ at 0 °C, 1 atm</td><td><a class="cite" href="#ref-6">[6]</a></td></tr>
+    <tr><td>Water in water (self-diffusion, liquid)</td><td colspan="2">—</td><td>$2.3\times10^{-9}$ at 25 °C</td><td><a class="cite" href="#ref-7">[7]</a></td></tr>
+    <tr><td>C in γ-Fe (FCC, interstitial)</td><td>$2.3\times10^{-5}$</td><td>148</td><td>$5.9\times10^{-12}$ at 900 °C</td><td><a class="cite" href="#ref-5">[5]</a></td></tr>
+    <tr><td>C in α-Fe (BCC, interstitial)</td><td>$6.2\times10^{-7}$</td><td>80</td><td>$1.7\times10^{-10}$ at 900 °C; $1.5\times10^{-17}$ at 120 °C</td><td><a class="cite" href="#ref-5">[5]</a></td></tr>
+    <tr><td>Cu in Cu (self-diffusion, vacancy)</td><td>$7.8\times10^{-5}$</td><td>211</td><td>$4.2\times10^{-19}$ at 500 °C</td><td><a class="cite" href="#ref-5">[5]</a></td></tr>
+    <tr><td>Al in Al (self-diffusion)</td><td>$2.3\times10^{-4}$</td><td>144</td><td>$4.2\times10^{-14}$ at 500 °C; $\approx2\times10^{-23}$ at 120 °C</td><td><a class="cite" href="#ref-5">[5]</a></td></tr>
+    <tr><td>Mg in Al (substitutional solute)</td><td>$1.2\times10^{-4}$</td><td>131</td><td>$1.9\times10^{-13}$ at 500 °C; $\approx5\times10^{-22}$ at 120 °C</td><td><a class="cite" href="#ref-5">[5]</a></td></tr>
+  </table></div>
+  <p class="src">Rule of thumb: gases $\sim10^{-5}$, liquids $\sim10^{-9}$ m²/s, nearly independent of the species
+    <a class="cite" href="#ref-2">[2]</a>; solids anywhere from $10^{-10}$ (interstitials near the melting point) to below
+    $10^{-30}$ m²/s. Solid values are Callister's Table 5.2 (data from Smithells); values at 120 °C are extrapolated by us
+    from high-temperature measurements and are uncertain by orders of magnitude.</p>
+  <p>Two things stand out. Interstitial carbon diffuses many orders of magnitude faster than the metal atoms themselves
+    (it does not need a vacancy). And the Arrhenius factor makes $D$ extraordinarily sensitive to temperature: copper
+    self-diffusion changes by a factor of $10^{5}$ between 500 and 900 °C.</p>
+
+  <h3>The true driving force: chemical potential</h3>
+  <p>Fick's law is a special case. Irreversible thermodynamics says that atoms move down the gradient of their
+    <b>chemical potential</b> $\mu$, with a mobility $M$ <a class="cite" href="#ref-8">[8]</a>:</p>
+  $$\mathbf J=-M\,c\,\nabla\mu=-\underbrace{M\,c\,\frac{\partial\mu}{\partial c}}_{D}\,\nabla c .$$
+  <p>For an ideal (dilute) solution $\mu=\mu_0+RT\ln c$, so $D=MRT$ is positive and Fick's law follows. In a
+    non-ideal solution $\partial\mu/\partial c$ contains a thermodynamic factor, and inside a miscibility gap (the
+    spinodal) it is <em>negative</em>: the effective $D$ is negative and atoms diffuse <b>up</b> the concentration gradient,
+    so a uniform alloy un-mixes. A Fick model cannot describe this; it needs a free energy with a gradient term, which
+    is the <a href="phase-field.html#allen-cahn-cahn-hilliard">Cahn–Hilliard equation</a>. Uphill diffusion also happens
+    without a miscibility gap when a third element changes the activity (Darken's classic carbon experiment in steels with
+    and without silicon) <a class="cite" href="#ref-8">[8]</a>.</p>
+  <p><b>Range of validity of Fick's law:</b> a binary or dilute system; an ideal or weakly non-ideal solution (or $D$
+    taken as composition-dependent); isotropic material (otherwise $D$ is a tensor, e.g. in non-cubic crystals); no other
+    driving forces (stress, electric field, temperature gradient, see <a href="#coupling">couplings</a>). Concentrated
+    multi-component gases and liquids need the Maxwell–Stefan equations, in which every species drags on every other
+    <a class="cite" href="#ref-3">[3]</a>.</p>
+  <p><b>Porous media.</b> In a porous solid (soil, a catalyst pellet, a sintered body) diffusion follows the pores:
+    $D_{\text{eff}}=\varepsilon D/\tau$ with porosity $\varepsilon$ and tortuosity $\tau$. Flow through the pores obeys
+    <b>Darcy's law</b>, $\mathbf u=-(K/\mu)\nabla p$, with permeability $K$ (m²): a "Fick's law" for the fluid itself,
+    valid at low pore Reynolds number <a class="cite" href="#ref-12">[12]</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="pde">4. Advection–diffusion–reaction: type, scales, Péclet and Damköhler</h2>
+  <p>With an incompressible flow ($\nabla\cdot\mathbf u=0$), constant $D$ and a first-order reaction $r=-kc$ (decay,
+    adsorption, radioactive loss) the balance becomes the <b>advection–diffusion–reaction equation</b></p>
+  <div class="eqbox">$$\frac{\partial c}{\partial t}+\mathbf u\cdot\nabla c=D\,\nabla^2c-k\,c+s .$$</div>
+  <p>It is <b>parabolic</b> for $D\gt 0$ (like the heat equation: smoothing, infinite signal speed, needs an initial
+    condition and boundary conditions everywhere), its steady form is <b>elliptic</b>, and in the limit $D\to0$ it becomes
+    <b>hyperbolic</b> (pure transport along streamlines, needing only inflow boundary conditions). Most practical flows are
+    close to that hyperbolic limit, and that is what makes them numerically hard (section 8).</p>
+  <h3>Diffusion length</h3>
+  <p>Fick's second law has no intrinsic length; in time $t$ diffusion spreads a profile over about $\sqrt{Dt}$ (a point
+    release becomes a Gaussian of standard deviation $\sqrt{2Dt}$ per direction) <a class="cite" href="#ref-4">[4]</a>.
+    This single estimate settles most "does diffusion matter?" questions:</p>
+  <div class="tbl-wrap"><table>
+    <tr><th>$\sqrt{Dt}$</th><th>1 s</th><th>1 hour</th><th>1 year</th></tr>
+    <tr><td>gas, $D=2\times10^{-5}$ m²/s</td><td>4.5 mm</td><td>27 cm</td><td>25 m</td></tr>
+    <tr><td>liquid, $D=2.3\times10^{-9}$ m²/s</td><td>48 µm</td><td>2.9 mm</td><td>27 cm</td></tr>
+    <tr><td>C in γ-Fe at 900 °C, $5.9\times10^{-12}$ m²/s</td><td>2.4 µm</td><td>0.15 mm</td><td>1.4 cm</td></tr>
+    <tr><td>Al in Al at 120 °C, $\sim2\times10^{-23}$ m²/s</td><td>4 pm</td><td>0.25 nm</td><td>23 nm</td></tr>
+  </table></div>
+  <p>Without stirring, dissolved sugar would need weeks to spread through a cup of tea ($\sqrt{Dt}$ = 4 cm with $D\approx5\times10^{-10}$ m²/s), which is why we stir: advection beats diffusion.
+    Case-hardening a steel gear to 1 mm at 900 °C takes of order $x^2/D\approx1.7\times10^5$ s ≈ 2 days (in practice
+    hotter furnaces and the error-function profile shorten this).</p>
+  <h3>The dimensionless numbers</h3>
+  <p>Scaling with a length $L$, a velocity $U$ and the reaction rate $k$ leaves two numbers:</p>
+  $$\mathrm{Pe}=\frac{UL}{D}=\frac{\text{diffusion time }L^2/D}{\text{advection time }L/U},\qquad
+    \mathrm{Da}=\frac{kL}{U}=\frac{\text{advection time }L/U}{\text{reaction time }1/k}.$$
+  <div class="tbl-wrap"><table>
+    <tr><th>Number</th><th>Regime</th><th>Typical values</th></tr>
+    <tr><td>Péclet $\mathrm{Pe}$</td><td>$\ll1$: diffusion spreads the species in all directions, upstream too;
+      $\gg1$: it is carried along the flow and spreads only sideways, in a thin plume or boundary layer</td>
+      <td>solute in a 100 µm micro-channel at 1 mm/s: ≈ 100; room air over 1 m at 0.1 m/s: ≈ 5000 (and turbulent mixing takes over);
+        solid-state diffusion: 0 (no flow)</td></tr>
+    <tr><td>Damköhler $\mathrm{Da}$</td><td>$\ll1$: reaction-limited (the species travels far before reacting, concentration
+      fairly uniform); $\gg1$: transport-limited (reaction is confined to a thin zone and the supply rate controls the
+      overall rate)</td><td>catalysis, combustion, corrosion and curing span the whole range; the second Damköhler number
+      $kL^2/D=\mathrm{Pe}\cdot\mathrm{Da}$ is the relevant one when there is no flow</td></tr>
+    <tr><td>Schmidt $\mathrm{Sc}=\nu/D$</td><td>momentum vs species diffusion</td><td>gases ≈ 1; water ≈ 500–1000, so
+      concentration boundary layers are about $\mathrm{Sc}^{1/3}\approx10$ times thinner than velocity boundary layers</td></tr>
+    <tr><td>Sherwood $\mathrm{Sh}=k_mL/D$</td><td>dimensionless mass-transfer coefficient, the analogue of the Nusselt number</td>
+      <td>from correlations $\mathrm{Sh}(\mathrm{Re},\mathrm{Sc})$, used in Robin boundary conditions</td></tr>
+  </table></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="bc">5. Boundary, interface and initial conditions</h2>
+  <div class="tbl-wrap"><table>
+    <tr><th>Type</th><th>Form</th><th>Physical meaning</th></tr>
+    <tr><td><b>Dirichlet</b></td><td>$c=c_s$</td><td>surface in equilibrium with a reservoir: a carburising gas, a saturated
+      solution, hydrogen at a given pressure (Sieverts' law $c_s\propto\sqrt{p}$), a far-field ambient value</td></tr>
+    <tr><td><b>Neumann</b></td><td>$\mathbf J\cdot\mathbf n=j_0$ (zero: impermeable)</td><td>a sealed wall, a symmetry
+      plane, an imposed flux (ion implantation, a known evaporation rate)</td></tr>
+    <tr><td><b>Robin</b></td><td>$\mathbf J\cdot\mathbf n=k_m(c-c_\infty)$</td><td>transfer through a fluid boundary layer
+      with mass-transfer coefficient $k_m$, or a first-order surface reaction; the analogue of convective heat transfer</td></tr>
+    <tr><td><b>Outflow</b></td><td>$\partial c/\partial n=0$ with $\mathbf u\cdot\mathbf n\gt 0$</td>
+      <td>species simply leaves with the flow (used at the right edge of the demo)</td></tr>
+  </table></div>
+  <div class="callout warn"><b>Interfaces: concentration jumps, chemical potential does not.</b> Where two phases meet
+    (gas and liquid, oxide and metal, two alloys), the equilibrium condition is equal chemical potential, which usually means
+    a jump in concentration given by a partition coefficient or solubility (Henry's law, Sieverts' law). A model that
+    enforces continuity of $c$ across the interface is wrong, and so is a single-field FE model that smooths over it.
+    Write the unknown as $\mu$ (or as $c/c_{\text{sat}}$) per phase, or impose the jump explicitly.</div>
+  <p><b>Initial conditions.</b> A step between two compositions (a diffusion couple, a carburised surface) gives the
+    error-function solution $c=c_s+(c_0-c_s)\,\mathrm{erf}\big(x/2\sqrt{Dt}\big)$; a thin layer or point release gives a
+    Gaussian. Both are the standard verification tests for a diffusion code <a class="cite" href="#ref-4">[4]</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="demo">6. Live: a reacting plume in a flow</h2>
+  <p>A point source emits a species at a constant rate $q$ into a stream moving to the right. The species is carried
+    downstream, diffuses sideways and decays at a rate $k$. Lengths are in units of $L$ (the source sits $L$ from the
+    inlet; the domain is $6L\times3L$), so $\mathrm{Pe}=UL/D$ and $\mathrm{Da}=kL/U$. For a uniform flow the steady plume
+    has an exact solution in free space. Substituting $c=e^{Ux'/2D}\varphi$ turns the steady equation into $\nabla^2\varphi-\lambda^2\varphi=-(q/D)\,\delta$, whose solution is a modified Bessel function; the same result for a moving heat source is classical <a class="cite" href="#ref-11">[11]</a>:</p>
+  $$c(x',y)=\frac{q}{2\pi D}\,\exp\!\Big(\frac{Ux'}{2D}\Big)\,K_0(\lambda r),\qquad
+    \lambda=\sqrt{\frac{U^2}{4D^2}+\frac kD},\quad r=\sqrt{x'^2+y^2},$$
+  <p>with $x'$ measured from the source and $K_0$ the modified Bessel function. The lower panel compares it with the
+    computed centreline.</p>
+
+  <div class="widget" id="adr" data-gate-label="Start the plume simulation">
+    <p class="widget-title">Advection–diffusion–reaction of a plume from a point source</p>
+    <p class="widget-sub">Colour = concentration on a log scale (three decades below the maximum, fading to white). Finite volumes,
+      180 × 91 cells; limited (van Leer) upwind advection, central diffusion, two-stage Runge–Kutta with Δt from the CFL
+      and diffusion limits, exact exponential decay for the reaction (Strang splitting). Edges: $c=0$ at the inlet and the sides, free outflow on
+      the right. Sliders act on the running solution, so you can watch the plume reshape. Try Pe = 3, 30, 300 at Da = 0,
+      then raise Da.</p>
+    <canvas id="adr-canvas"></canvas>
+    <div class="controls">
+      <label>Péclet Pe = UL/D <input type="range" id="adr-pe" min="0.3" max="3" step="0.01" value="2"><output id="adr-pe-out"></output></label>
+      <label>Damköhler Da = kL/U <input type="range" id="adr-da" min="0" max="5" step="0.05" value="0.5"><output id="adr-da-out"></output></label>
+      <label>Flow
+        <select id="adr-flow">
+          <option value="uniform">uniform</option>
+          <option value="shear">linear shear (0.2U → 1.8U)</option>
+        </select></label>
+      <button class="btn" id="adr-reset">Clear</button>
+    </div>
+    <div class="readout pre" id="adr-readout"></div>
+  </div>
+  <p>What to look for:</p>
+  <ul>
+    <li><b>Low Pe</b> (≈ 2–5): a round cloud that diffuses upstream of the source; the side and inlet boundaries now
+      matter, and the free-space formula no longer applies (the readout says so).</li>
+    <li><b>High Pe</b>: a thin plume whose half-width grows like $\sqrt{2Dx'/U}$, the diffusion length for the travel time $x'/U$.</li>
+    <li><b>Raising Da</b>: the plume shortens. The budget readout shows where the emitted mass goes: at $\mathrm{Da}=0$
+      it all leaves through the outlet; at $\mathrm{Da}=2$ nearly all of it is destroyed by the reaction before reaching it.</li>
+    <li><b>Pe = 1000</b>: the cell Péclet number $Uh/D$ is 33 and the plume is only a few cells wide. The scheme stays
+      positive and conservative, but the centreline error grows to 4–6 % on average (up to 10 % locally):
+      numerical diffusion is now comparable to the physical one.</li>
+  </ul>
+  <div class="callout ok"><b>Verified offline.</b> The same scheme in Python (NumPy) run to steady state matches the
+    analytical centreline between $L$ and $4L$ downstream to a mean error of 0.3 % at Pe = 10, under 0.1 % at Pe = 50,
+    0.4 % at Pe = 200 and 1.4 % at Pe = 500 (Da = 0); with reaction 0.2 % (Pe = 10, Da = 1), 0.6 % (Pe = 500, Da = 1) and
+    1.8 % (Pe = 200, Da = 2). At Pe = 1000 the mean error rises to 4–6 % (up to 10 % locally): under-resolved. At Pe ≤ 5 the
+    boundaries spoil the comparison, as expected. The steady budget, emission = reaction + outflow, closes to better than
+    0.1 %, and no negative concentrations occur. The widget reproduces these numbers.</div>
+
+  <!-- ===================================================================== -->
+  <h2 id="showcase">7. Showcase: Turing patterns and self-replicating spots</h2>
+  <p>Mass transport plus reactions can do more than smooth things out: two species that diffuse at different rates
+    can turn a uniform mixture into spots and stripes. The recording below solves the simplest model that shows this,
+    the Gray–Scott reaction <a class="cite" href="#ref-14">[14]</a> with diffusion, as studied by Pearson
+    <a class="cite" href="#ref-15">[15]</a>. Each species obeys the species balance of section 2 with a Fickian flux
+    $-D\nabla c$ and a reaction source:</p>
+  $$\frac{\partial u}{\partial t}=D_u\nabla^2u-uv^2+F(1-u),\qquad
+    \frac{\partial v}{\partial t}=D_v\nabla^2v+uv^2-(F+k)\,v .$$
+  <p>The substrate $u$ is fed from a reservoir at rate $F$; the autocatalyst $v$ makes more of itself from it
+    ($u+2v\to3v$) and is removed at rate $F+k$. The model is dimensionless; with $D_v=10^{-9}$ m²/s (a small molecule in
+    water) and a time unit of one second, Pearson's box of side 2.5 is 25 mm wide. All three panels use the same
+    diffusivities, Pearson's $D_u=2D_v=2\times10^{-5}$, and differ only in $F$ and $k$. Numerics: 400 × 400 periodic grid,
+    diffusion solved exactly in Fourier space (each mode multiplied by $e^{-Dq^2\Delta t}$), the pointwise reaction by RK4,
+    combined by Strang splitting (second order) with $\Delta t=1$ s; the recording runs in single precision for speed,
+    the tests in double. The three runs take about 4 minutes together on a laptop.</p>
+  <p><b>Why unequal diffusivities make patterns (Turing).</b> Take a uniform state $(u^*,v^*)$ that is stable when
+    everything is well mixed, and add a small ripple $e^{i\mathbf q\cdot\mathbf x+\lambda t}$. Its growth rate $\lambda(q)$
+    is an eigenvalue of $\mathbf J-q^2\,\mathrm{diag}(D_u,D_v)$, where $\mathbf J$ is the Jacobian of the reaction terms.
+    If $D_u=D_v$, diffusion only shifts both eigenvalues down by $Dq^2$ and every ripple decays. If the activator $v$
+    diffuses more slowly than the substrate it consumes, a local excess of $v$ keeps growing where it is, while the depleted
+    substrate is drawn in from further away and starves the neighbourhood: short-range activation, long-range inhibition.
+    Then a band of wavenumbers grows, and the fastest-growing $q^*$ sets the pattern spacing $2\pi/q^*$
+    <a class="cite" href="#ref-13">[13]</a>. Case C is such a state: $\lambda(0)=-4.2\times10^{-4}$ s⁻¹ but
+    $\lambda(q^*)=+8.8\times10^{-3}$ s⁻¹ at $2\pi/q^*=1.33$ mm. Cases A and B start instead from the stable state $u=1$,
+    $v=0$ with Pearson's perturbed central square; their patterns need a finite kick and are not small Turing ripples, which
+    is why they spread as a front from the centre.</p>
+  <figure>
+    <img src="../assets/img/physics/showcase_turing.webp" loading="lazy" style="max-width:1170px;width:100%"
+      alt="Animation of three square panels of autocatalyst concentration. Left: a few spots in the centre grow, split in two and multiply until they fill the box. Middle: a ring grows from the centre and leaves a maze of stripes behind it. Right: a nearly uniform field develops a fine pattern of spots and short stripes everywhere at once.">
+    <figcaption>Gray–Scott reaction–diffusion on a 25 mm periodic box, colour = autocatalyst $v$. Each panel runs on its
+      own clock (shown under it): A to 6.7 h, B to 2.5 h, C to 1.4 h. <b>A</b> ($F=0.0367$, $k=0.0649$): each spot grows
+      to a critical size and then divides in two <a class="cite" href="#ref-15">[15]</a>; the daughters push apart and the
+      spots multiply until they nearly fill the box. <b>B</b> ($F=0.029$, $k=0.057$): the perturbation grows into an
+      expanding front whose rim breaks up into stripes, leaving a labyrinth of stripes of almost constant width (the
+      four-fold symmetry is the imprint of the initial square). <b>C</b> ($F=0.055$, $k=0.062$): starting from the
+      uniform state with 0.1 % noise, nothing is visible for the first few minutes, then within a quarter of an hour a
+      pattern of spots and short stripes appears everywhere at once, with the spacing predicted by linear theory (readout
+      below the panel). The mean concentrations
+      under each panel change because the reactions consume and produce material; diffusion alone only moves it.</figcaption>
+  </figure>
+  <div class="callout ok"><b>How we know it is right.</b>
+    (1) <i>Mass transport.</i> With the reactions switched off, a Fourier mode decays as $e^{-Dq^2t}$ to a relative error of
+    7 × 10⁻¹⁴ and a Gaussian spot spreads as $\sigma^2=\sigma_0^2+2Dt$ to 9 × 10⁻¹⁵, with no change in total mass, for any
+    time step: the diffusion step is exact.
+    (2) <i>Time accuracy.</i> Halving the step cuts the error of the full model (case A, against $\Delta t=1/16$) by 4.0
+    each time: second order, as Strang splitting should be; at the $\Delta t=1$ s used here the error after 400 s is 1.2 × 10⁻³ in $v$, against $v$ values up to 0.37.
+    (3) <i>Turing wavelength.</i> The uniform states satisfy the reaction equations to 4 × 10⁻¹⁸. Started from 10⁻⁹ noise
+    in a 50 mm box, the spectrum of the still-linear field peaks at $q=47.75$ against the fastest-growing $q^*=47.34$ of the
+    dispersion relation, inside one shell of the discrete spectrum (width 1.26), and the measured growth rate of every
+    unstable shell follows $\lambda(q)$ to within 1.6 × 10⁻⁴ s⁻¹ (2 % of the peak rate). With $D_u=D_v$ the same state has
+    no growing mode at all. After saturation the pattern keeps that spacing: 1.316 mm against 1.327 mm (−0.9 %) in the test,
+    and 1.389 mm in the recording (+4.6 %, within the 5.3 % width of one shell in its smaller 25 mm box). Small-amplitude
+    theory picks the spacing; the nonlinear pattern only adjusts it slightly.
+    Code: <a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/solvers/showcase_turing.py"><code>solvers/showcase_turing.py</code></a>;
+    tests: <a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/tests/test_showcase_turing.py"><code>tests/test_showcase_turing.py</code></a>.</div>
+
+  <!-- ===================================================================== -->
+  <h2 id="methods">8. Numerical methods and traps</h2>
+  <div class="grid g22">
+    <div class="card"><span class="band" style="background:var(--c-fvm)"></span><h3><a href="../methods/fvm.html">Finite volume</a></h3>
+      <p>The natural choice when mass must be conserved exactly (pollutant budgets, dopant doses): every face flux leaves
+        one cell and enters the next. Limited upwind schemes keep $c\ge0$ (<a href="../methods/fvm.html#advection">FVM: advection</a>).</p></div>
+    <div class="card"><span class="band" style="background:var(--c-fem)"></span><h3><a href="../methods/fem.html">Finite element</a> and <a href="../methods/fdm.html">finite difference</a></h3>
+      <p>FEM for complex geometry and coupling to mechanics (hydrogen embrittlement, battery particles); FDM for simple
+        grids and 1-D profiles (carburising, oxidation). Galerkin FEM needs SUPG or similar stabilisation once the cell Péclet
+        number exceeds about 2.</p></div>
+    <div class="card"><span class="band" style="background:var(--c-cont)"></span><h3><a href="../methods/time-integration.html">Time integration</a></h3>
+      <p>Explicit diffusion is limited to $\Delta t\le h^2/(2dD)$; implicit (backward Euler, Crank–Nicolson) removes the limit
+        at the price of a linear solve (<a href="../methods/linear-algebra.html">linear solvers</a>). Fast reactions are stiff:
+        treat them implicitly or exactly, as in the demo (<a href="../methods/time-integration.html#imex">IMEX</a>).</p></div>
+    <div class="card"><span class="band" style="background:var(--ink-soft)"></span><h3>Particles and atoms</h3>
+      <p>Random-walk particle tracking represents high-Pe transport without numerical diffusion. At the atomic scale,
+        diffusion is a sequence of thermally activated jumps simulated by
+        <a href="../methods/sampling-dynamics.html#kmc">kinetic Monte Carlo</a>.</p></div>
+  </div>
+  <h3>The classic traps</h3>
+  <ol class="steps">
+    <li><strong>Oscillations and negative concentrations</strong>
+      Central differencing of advection at cell Péclet number $Uh/D\gt 2$ produces wiggles, including $c\lt 0$, which a
+      reaction term like $-kc^2$ or a concentration-dependent $D$ can turn into a blow-up. Use upwind or limited schemes
+      (FVM), SUPG (FEM), or refine.</li>
+    <li><strong>Numerical diffusion</strong>
+      First-order upwind adds an artificial diffusivity $\approx Uh/2$. At high Pe it can exceed the physical $D$ and the
+      computed plume is too wide and too dilute, while looking perfectly smooth. Compare $Uh/2$ with $D$; the demo at Pe = 1000 shows the effect even with a limiter.</li>
+    <li><strong>Stiffness</strong>
+      Explicit diffusion steps scale with $h^2$; reaction time scales $1/k$ can be microseconds while transport takes hours.
+      Split operators and treat the stiff parts implicitly.</li>
+    <li><strong>Interfaces and moving boundaries</strong>
+      Concentration jumps at phase boundaries (section 5), and growing layers (oxide scales, intermetallics) whose position
+      is part of the solution (Stefan problems). Track the front, or use a <a href="phase-field.html">phase-field</a> model.</li>
+    <li><strong>Mass balance as the first check</strong>
+      Total mass in the domain must change only by boundary fluxes, sources and reactions. The demo prints this budget; any
+      code should.</li>
+  </ol>
+
+  <!-- ===================================================================== -->
+  <h2 id="coupling">9. Couplings to other fields</h2>
+  <div class="tbl-wrap"><table>
+    <tr><th>Coupling</th><th>Term</th><th>Physical meaning</th><th>Rough size</th></tr>
+    <tr><td><a href="heat.html#coupling">Heat</a> → species</td><td>$D(T)=D_0e^{-Q/RT}$; Soret flux $\propto\nabla T$</td>
+      <td>diffusion and reactions speed up steeply when hot; thermodiffusion separates species in a temperature gradient</td>
+      <td>$Q$ = 144 kJ/mol: +10 K near 400 K multiplies $D$ by about 3; Soret usually a small correction</td></tr>
+    <tr><td>Species → heat</td><td>heat of reaction $\Delta H\,r$; heat of mixing</td><td>exothermic reactions, curing, combustion</td><td>can run away (thermal explosion) when the heat release outpaces cooling</td></tr>
+    <tr><td><a href="fluid-flow.html#coupling">Flow</a> → species</td><td>$\mathbf u\cdot\nabla c$; dispersion</td>
+      <td>advection; shear plus diffusion gives Taylor dispersion, $D_{\text{eff}}=D+U^2a^2/(48D)$ in a tube of radius $a$ <a class="cite" href="#ref-10">[10]</a></td>
+      <td>$Ua/D=100$: $D_{\text{eff}}\approx200D$</td></tr>
+    <tr><td>Species → flow</td><td>density $\rho(c)$ (solutal buoyancy); viscosity $\mu(c)$</td><td>salt fingers, mixing of fluids of different density</td><td>strong in liquids with large composition differences</td></tr>
+    <tr><td><a href="solid-mechanics.html#coupling">Stress</a> → species</td><td>$\mathbf J=-D\nabla c+\dfrac{Dc\,\Omega}{RT}\nabla\sigma_h$</td>
+      <td>stress-driven diffusion: hydrogen collects in the tensile field ahead of crack tips; vacancies flow from compressed to stretched grain boundaries (Nabarro–Herring creep)</td>
+      <td>$\sigma_h\Omega/RT$ with $\Omega$ = molar volume: 300 MPa × 10⁻⁵ m³/mol / (RT at 400 K) ≈ 0.9: an order-one effect</td></tr>
+    <tr><td>Species → stress</td><td>eigenstrain $\beta\,\Delta c$</td><td>swelling and diffusion-induced stress in battery electrodes, oxide growth stress</td><td>Li in Si: volume change up to ~300 %</td></tr>
+    <tr><td><a href="electricity.html#coupling">Electric current</a> → species</td><td>$\mathbf J=-D\nabla c+\dfrac{Dc}{k_BT}Z^*e\rho_e\,\mathbf j$</td>
+      <td>electromigration: the electron wind pushes metal atoms in interconnects, opening voids; Black's law for the median life $\propto j^{-n}e^{Q/k_BT}$, $n\approx2$ <a class="cite" href="#ref-9">[9]</a>. Ions in electrolytes: Nernst–Planck migration</td>
+      <td>relevant at $j\gtrsim10^{9}$–$10^{10}$ A/m² (chip wiring, solder bumps)</td></tr>
+  </table></div>
+  <p>Coupled-field decisions (one-way or two-way, staggered or monolithic) are discussed on
+    <a href="../modelling/coupling.html">Modelling: coupling decisions</a>. Thermodynamically consistent coupling of
+    diffusion, stress and interfaces is the domain of <a href="phase-field.html">phase-field</a> models.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="scales">10. Where Fick's description holds</h2>
+  <p>At the <a href="../levels/atomistic.html">atomic level</a> diffusion is a random walk: an atom jumps a distance $a$
+    with frequency $\Gamma$, and after many uncorrelated jumps $D=\Gamma a^2/6$ in three dimensions (times a correlation
+    factor for vacancy diffusion). Molecular dynamics measures $D$ from the mean-square displacement,
+    $\langle r^2\rangle=6Dt$; kinetic Monte Carlo reaches the long times of solid-state diffusion. Fick's continuum law is
+    the large-scale limit of this walk and holds when</p>
+  <ul>
+    <li>$\sqrt{Dt}$ covers many jump distances and the concentration varies smoothly over many atoms;</li>
+    <li>the solution is close to ideal, or $D(c)$ captures its non-ideality: inside a spinodal, or when interfaces form,
+      go to the <a href="../levels/mesoscale.html">mesoscale</a> and Cahn–Hilliard / phase field;</li>
+    <li>one path dominates. In polycrystals at low temperature this fails: grain boundaries and dislocations are
+      "short-circuit" paths with diffusivities many orders of magnitude above the lattice value, so an effective $D$
+      depends on grain size and a single lattice $D$ underestimates transport.</li>
+  </ul>
+  <p>At the <a href="../levels/continuum.html">continuum level</a> the advection–diffusion equation is the standard model
+    for gases, liquids and porous media, often with a turbulent (eddy) diffusivity replacing $D$ in turbulent flows.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="bracket">11. In the bracket</h2>
+  <div class="callout"><p><b>In the bracket: no mass-transport equation is needed.</b> The strap of 6061-type aluminium
+    (<a href="../modelling/index.html#case">case study</a>) is at most 120 °C, about 0.42 of the absolute melting point.
+    Using the tabulated Arrhenius data <a class="cite" href="#ref-5">[5]</a>, aluminium self-diffusion at 120 °C is
+    $D\approx2\times10^{-23}$ m²/s and magnesium in aluminium about $5\times10^{-22}$ m²/s. Even if the strap were held
+    at 120 °C for the whole required life (22 000 cycles × 8 h ≈ $6\times10^8$ s), the diffusion length would be
+    $\sqrt{Dt}\approx0.1$ µm (Al) and $0.5$ µm (Mg): ten thousand times smaller than the 5 mm thickness or the
+    4 mm hole radius. Diffusion cannot redistribute anything on the length scales of the stress analysis.</p>
+    <p>Two honest caveats. First, these values are extrapolated from measurements far above 120 °C; vacancy excess,
+    grain-boundary paths and the alloy itself can raise them by orders of magnitude, but not by the $10^{8}$ in $D$ it
+    would take to matter at millimetre scale. Second, on the nanometre scale of the strengthening precipitates a
+    0.1–0.5 µm diffusion length is not negligible: long service near 120 °C could slowly over-age the T6 temper. That is
+    a question for material data (strength after long exposure at temperature), not a field to simulate.</p>
+    <p>The only mass transport that reaches the surface is <b>oxidation and corrosion</b>. In dry air aluminium's native
+    oxide stays a few nanometres thick and self-limiting. In humid or salty air, or with a steel bolt (galvanic couple),
+    corrosion and corrosion fatigue at the hole could matter. Step 1 of the case study assumed dry indoor air and
+    dropped it (<a href="../modelling/problem-to-model.html">From problem to model</a>); that assumption should be stated in
+    the result.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">12. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>Roughly how long does carbon need to diffuse 1 mm into γ-iron at 900 °C? And 0.1 mm?</summary>
+      <p>$t\approx x^2/D=10^{-6}/5.9\times10^{-12}\approx1.7\times10^5$ s, about two days. For 0.1 mm, 100 times less,
+        about half an hour: diffusion time scales with the square of the distance.</p></details>
+    <details><summary>Can atoms diffuse from low to high concentration?</summary>
+      <p>Yes. The driving force is the chemical-potential gradient, not the concentration gradient. Inside a spinodal
+        $\partial\mu/\partial c\lt 0$ and an alloy un-mixes (Cahn–Hilliard); a third element that changes the activity can
+        also drive uphill diffusion (Darken's experiment).</p></details>
+    <details><summary>Hydrogen is in equilibrium between a steel wall and the gas inside a pipe. Is $c$ continuous across the steel–gas interface?</summary>
+      <p>No. The chemical potential is continuous; the concentration in the steel follows Sieverts' law, $c_s\propto\sqrt{p_{\mathrm H_2}}$,
+        which is a jump with respect to the gas concentration. Impose that as a Dirichlet value on the steel side.</p></details>
+    <details><summary>In the demo at Pe = 1000 the centreline is several per cent off the analytical curve, at Pe = 200 well under 1 %. Physics or numerics?</summary>
+      <p>Numerics. The cell Péclet number $Uh/D$ is 33 at Pe = 1000; the plume is only a few cells wide, so the limiter
+        clips the profile and adds numerical diffusion. Refine the grid (or use a coarser model) until the result stops changing.</p></details>
+    <details><summary>In the demo set Da = 2 and Pe = 200. Where does the emitted mass go, and what does that say about the regime?</summary>
+      <p>Practically all of it (the readout shows kM ≈ q) is destroyed by the reaction inside the domain; very little leaves through the outlet.
+        Da ≫ 1 means transport-limited: the reaction is fast and the plume length, about $U/k=L/\mathrm{Da}$, is set by how
+        far the flow carries the species before it decays.</p></details>
+  </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Fick, A. (1855). Ueber Diffusion. <i>Annalen der Physik</i> 170(1), 59–86.
+      <a href="https://doi.org/10.1002/andp.18551700105">doi:10.1002/andp.18551700105</a>
+      <span class="why">The original flux law, by analogy with Fourier's law of heat conduction.</span></li>
+    <li id="ref-2">Cussler, E. L. (2009). <i>Diffusion: Mass Transfer in Fluid Systems</i> (3rd ed.). Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9780511805134">doi:10.1017/CBO9780511805134</a>
+      <span class="why">Typical diffusivities in gases and liquids, mass-transfer coefficients, dispersion.</span></li>
+    <li id="ref-3">Bird, R. B., Stewart, W. E. &amp; Lightfoot, E. N. (2002). <i>Transport Phenomena</i> (2nd ed.). Wiley.
+      <span class="why">Species balances, mass and molar fluxes, multicomponent (Maxwell–Stefan) diffusion, the analogy with heat and momentum.</span></li>
+    <li id="ref-4">Crank, J. (1975). <i>The Mathematics of Diffusion</i> (2nd ed.). Clarendon Press, Oxford.
+      <span class="why">Analytical solutions of the diffusion equation: error-function and Gaussian profiles, diffusion length.</span></li>
+    <li id="ref-5">Callister, W. D. (2007). <i>Materials Science and Engineering: An Introduction</i> (7th ed.). Wiley. Table 5.2 (data from Smithells Metals Reference Book, 7th ed., 1992).
+      <span class="why">$D_0$ and $Q$ for C in Fe, Cu, Al and Mg in Al, used in the table and for the bracket.</span></li>
+    <li id="ref-6">Massman, W. J. (1998). A review of the molecular diffusivities of H₂O, CO₂, CH₄, CO, O₃, SO₂, NH₃, N₂O, NO, and NO₂ in air, O₂ and N₂ near STP. <i>Atmospheric Environment</i> 32(6), 1111–1127.
+      <a href="https://doi.org/10.1016/S1352-2310(97)00391-9">doi:10.1016/S1352-2310(97)00391-9</a>
+      <span class="why">Recommended gas diffusivities of water vapour and CO₂ in air.</span></li>
+    <li id="ref-7">Holz, M., Heil, S. R. &amp; Sacco, A. (2000). Temperature-dependent self-diffusion coefficients of water and six selected molecular liquids for calibration in accurate ¹H NMR PFG measurements. <i>Physical Chemistry Chemical Physics</i> 2, 4740–4742.
+      <a href="https://doi.org/10.1039/b005319h">doi:10.1039/b005319h</a>
+      <span class="why">Self-diffusion coefficient of water at 25 °C.</span></li>
+    <li id="ref-8">Porter, D. A., Easterling, K. E. &amp; Sherif, M. Y. (2009). <i>Phase Transformations in Metals and Alloys</i> (3rd ed.). CRC Press.
+      <span class="why">Chemical potential as the driving force, uphill diffusion, spinodal decomposition, Arrhenius diffusion in metals.</span></li>
+    <li id="ref-9">Black, J. R. (1969). Electromigration — a brief survey and some recent results. <i>IEEE Transactions on Electron Devices</i> 16(4), 338–347.
+      <a href="https://doi.org/10.1109/T-ED.1969.16754">doi:10.1109/T-ED.1969.16754</a>
+      <span class="why">Electromigration failure and Black's equation for the median lifetime.</span></li>
+    <li id="ref-10">Taylor, G. I. (1953). Dispersion of soluble matter in solvent flowing slowly through a tube. <i>Proceedings of the Royal Society A</i> 219, 186–203.
+      <a href="https://doi.org/10.1098/rspa.1953.0139">doi:10.1098/rspa.1953.0139</a>
+      <span class="why">Taylor dispersion: shear flow plus diffusion acts as an enhanced diffusivity.</span></li>
+    <li id="ref-11">Carslaw, H. S. &amp; Jaeger, J. C. (1959). <i>Conduction of Heat in Solids</i> (2nd ed.). Clarendon Press, Oxford.
+      <span class="why">Moving and continuous point/line sources; by the heat–mass analogy, the plume solution used to check the demo.</span></li>
+    <li id="ref-12">Bear, J. (1972). <i>Dynamics of Fluids in Porous Media</i>. American Elsevier (Dover reprint 1988).
+      <span class="why">Darcy's law, permeability, effective diffusion and dispersion in porous media.</span></li>
+    <li id="ref-13">Turing, A. M. (1952). The chemical basis of morphogenesis. <i>Philosophical Transactions of the Royal Society of London B</i> 237, 37–72.
+      <a href="https://doi.org/10.1098/rstb.1952.0012">doi:10.1098/rstb.1952.0012</a>
+      <span class="why">Reacting and diffusing "morphogens": a uniform state that is stable without diffusion becomes unstable with it (the showcase, case C).</span></li>
+    <li id="ref-14">Gray, P. &amp; Scott, S. K. (1984). Autocatalytic reactions in the isothermal, continuous stirred tank reactor: isolas and other forms of multistability. <i>Chemical Engineering Science</i> 39, 1087–1097.
+      <a href="https://doi.org/10.1016/0009-2509(84)87017-7">doi:10.1016/0009-2509(84)87017-7</a>
+      <span class="why">The cubic autocatalysis u + 2v → 3v with feed and removal: the reaction terms of the showcase model.</span></li>
+    <li id="ref-15">Pearson, J. E. (1993). Complex patterns in a simple system. <i>Science</i> 261, 189–192.
+      <a href="https://doi.org/10.1126/science.261.5118.189">doi:10.1126/science.261.5118.189</a>
+      <span class="why">The Gray–Scott model with diffusion: Du = 2×10⁻⁵, Dv = 10⁻⁵, a 2.5 × 2.5 periodic box, a perturbed central square, and the map of patterns (self-replicating spots, stripes) over F and k.</span></li>
+  </ol>
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* ---------- Widget: 2-D advection-diffusion-reaction plume ----------
+   Same scheme as the offline check (scratch adr_check.py): cell-centred FV, van Leer limited upwind
+   advection, central diffusion, SSP-RK2, exact exponential decay; c = 0 at inlet and sides, outflow right. */
+(function () {
+  const cv = document.getElementById("adr-canvas");
+  if (!cv) return;
+  const NX = 180, NY = 91, h = 1 / 30, N = NX * NY, U = 1, q = 1, HH = NY * h / 2;
+  const ISX = Math.round(1 / h - 0.5), JSY = (NY - 1) / 2, XS = (ISX + 0.5) * h;
+  const FW = 720, FH = 364, PH = 170, W = FW, H = FH + PH;
+  const g = Site.setupCanvas(cv, W, H);
+  const peIn = document.getElementById("adr-pe"), peOut = document.getElementById("adr-pe-out");
+  const daIn = document.getElementById("adr-da"), daOut = document.getElementById("adr-da-out");
+  const flowSel = document.getElementById("adr-flow"), ro = document.getElementById("adr-readout");
+  let c = new Float64Array(N), c1 = new Float64Array(N), k1 = new Float64Array(N);
+  const urow = new Float64Array(NY);
+  let Pe = 100, Da = 0.5, Dif = 0.01, kr = 0.5, dt = 0.01, t = 0, nstep = 0, resets = 0, spf = 10, Mprev = 0, tprev = 0, dMdt = 0;
+  let limitBy = "";
+
+  function vl(a, b) { return a * b > 0 ? 2 * a * b / (a + b) : 0; }
+  function setParams() {
+    Dif = U / Pe; kr = Da * U;
+    for (let j = 0; j < NY; j++) { const y = (j - (NY - 1) / 2) * h; urow[j] = flowSel.value === "uniform" ? U : U * (1 + 0.8 * y / HH); }
+    let umax = 0; for (let j = 0; j < NY; j++) umax = Math.max(umax, Math.abs(urow[j]));
+    const dA = 0.9 / (2 * umax / h + 4 * Dif / (h * h)), dB = 0.45 * h / umax;
+    dt = Math.min(dA, dB); limitBy = dA < dB ? "diffusion + advection limit" : "CFL limit";
+  }
+  // rhs: dc/dt from fluxes; returns boundary outflow rate when wantOut
+  function rhs(cc, out, wantOut) {
+    const D = Dif, ih = 1 / h, i2 = 2 / h;
+    let bout = 0;
+    out.fill(0);
+    for (let j = 0; j < NY; j++) {
+      const r = j * NX, u = urow[j];
+      // x faces f = 0..NX (face f between cells f-1 and f)
+      let Fprev;
+      { const c0 = cc[r]; Fprev = (u >= 0 ? 0 : u * c0) - D * c0 * i2; bout -= Fprev; }
+      for (let f = 1; f <= NX; f++) {
+        let F;
+        if (f === NX) { F = Math.max(u, 0) * cc[r + NX - 1]; bout += F; }
+        else {
+          const cl = cc[r + f - 1], cr = cc[r + f];
+          const cll = f >= 2 ? cc[r + f - 2] : -cc[r];
+          const crr = f + 1 <= NX - 1 ? cc[r + f + 1] : cc[r + NX - 1];
+          const face = u >= 0 ? cl + 0.5 * vl(cl - cll, cr - cl) : cr - 0.5 * vl(cr - cl, crr - cr);
+          F = u * face - D * (cr - cl) * ih;
+        }
+        out[r + f - 1] -= (F - Fprev) * ih;
+        Fprev = F;
+      }
+    }
+    // y faces: diffusion only, c = 0 at both sides (half-cell distance)
+    for (let i = 0; i < NX; i++) {
+      let Gprev = -D * cc[i] * i2; bout -= Gprev;
+      for (let j = 1; j <= NY; j++) {
+        let G;
+        if (j === NY) { G = D * cc[(NY - 1) * NX + i] * i2; bout += G; }
+        else G = -D * (cc[j * NX + i] - cc[(j - 1) * NX + i]) * ih;
+        out[(j - 1) * NX + i] -= (G - Gprev) * ih;
+        Gprev = G;
+      }
+    }
+    out[JSY * NX + ISX] += q / (h * h);
+    return bout * h;
+  }
+  function step() {        // Strang splitting: half-step decay, transport (SSP-RK2), half-step decay
+    const dec = Math.exp(-0.5 * kr * dt);
+    for (let i = 0; i < N; i++) c[i] *= dec;
+    rhs(c, k1, false);
+    for (let i = 0; i < N; i++) c1[i] = c[i] + dt * k1[i];
+    rhs(c1, k1, false);
+    for (let i = 0; i < N; i++) c[i] = (0.5 * c[i] + 0.5 * (c1[i] + dt * k1[i])) * dec;
+    t += dt; nstep++;
+  }
+  function mass() { let s = 0; for (let i = 0; i < N; i++) s += c[i]; return s * h * h; }
+  function clear() { c.fill(0); t = 0; nstep = 0; Mprev = 0; tprev = 0; dMdt = 0; }
+
+  // modified Bessel K0: e^{x} K0(x) for x >= 2 (scaled), K0(x) below (Abramowitz & Stegun 9.8.1, 9.8.5, 9.8.6)
+  function i0(x) { const s = (x / 3.75) ** 2; return 1 + s * (3.5156229 + s * (3.0899424 + s * (1.2067492 + s * (0.2659732 + s * (0.0360768 + s * 0.0045813))))); }
+  function k0small(x) { const s = x * x / 4; return -Math.log(x / 2) * i0(x) + (-0.57721566 + s * (0.42278420 + s * (0.23069756 + s * (0.03488590 + s * (0.00262698 + s * (0.00010750 + s * 0.0000074)))))); }
+  function k0scaled(x) { const s = 2 / x; return (1.25331414 + s * (-0.07832358 + s * (0.02189568 + s * (-0.01062446 + s * (0.00587872 + s * (-0.00251540 + s * 0.00053208)))))) / Math.sqrt(x); }
+  function analytic(xp, y) {      // free-space steady point source in uniform flow U
+    const lam = Math.sqrt(U * U / (4 * Dif * Dif) + kr / Dif), r = Math.hypot(xp, y), z = lam * r;
+    const pre = q / (2 * Math.PI * Dif);
+    if (z < 2) return pre * Math.exp(U * xp / (2 * Dif)) * k0small(z);
+    return pre * Math.exp(U * xp / (2 * Dif) - z) * k0scaled(z);
+  }
+
+  const off = document.createElement("canvas"); off.width = NX; off.height = NY;
+  const og = off.getContext("2d"), img = og.createImageData(NX, NY);
+  function draw() {
+    let cmax = 0;
+    for (let i = 0; i < N; i++) if (i !== JSY * NX + ISX && c[i] > cmax) cmax = c[i];
+    const lmax = Math.log10(Math.max(cmax, 1e-12));
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+      const v = c[j * NX + i], k = 4 * ((NY - 1 - j) * NX + i);
+      const tt = v > 0 ? 1 + (Math.log10(v) - lmax) / 3 : 0;
+      const a = Math.max(0, Math.min(1, tt * 5)), cm = Site.colormap(Math.max(tt, 0)), col = [255 + (cm[0] - 255) * a, 255 + (cm[1] - 255) * a, 255 + (cm[2] - 255) * a];
+      img.data[k] = col[0]; img.data[k + 1] = col[1]; img.data[k + 2] = col[2]; img.data[k + 3] = 255;
+    }
+    og.putImageData(img, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.imageSmoothingEnabled = true; g.drawImage(off, 0, 0, FW, FH);
+    const sx = FW / NX, sy = FH / NY;
+    g.strokeStyle = "#1d2330"; g.lineWidth = 1.5; g.beginPath(); g.arc((ISX + 0.5) * sx, (NY - 0.5 - JSY) * sy, 5, 0, 2 * Math.PI); g.stroke();
+    // flow arrows
+    g.strokeStyle = "rgba(29,35,48,.55)"; g.fillStyle = "rgba(29,35,48,.55)"; g.lineWidth = 1.5;
+    [0.15, 0.5, 0.85].forEach(function (fy) {
+      const j = Math.round((1 - fy) * (NY - 1)), len = 26 * urow[j] / U, y = fy * FH;
+      g.beginPath(); g.moveTo(8, y); g.lineTo(8 + len, y); g.stroke();
+      g.beginPath(); g.moveTo(12 + len, y); g.lineTo(6 + len, y - 4); g.lineTo(6 + len, y + 4); g.closePath(); g.fill();
+    });
+    g.fillStyle = "#1d2330"; g.font = "12px system-ui, sans-serif"; g.textAlign = "right"; g.textBaseline = "top";
+    g.fillText("c = 0 at inlet and sides · free outflow →", FW - 6, 6);
+    // centreline plot
+    const y0 = FH + 24, ph = PH - 50, PL = 48, PR = 12, pw = FW - PL - PR, X = x => PL + x / (NX * h) * pw;
+    const lo = lmax - 4, hi = lmax + 0.5, Y = v => y0 + ph - (Math.log10(Math.max(v, 1e-300)) - lo) / (hi - lo) * ph;
+    g.fillStyle = "#fff"; g.fillRect(0, FH, W, PH);
+    g.strokeStyle = "#d6dae3"; g.lineWidth = 1; g.strokeRect(PL, y0, pw, ph);
+    g.fillStyle = "#4b5468"; g.font = "11px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "bottom";
+    g.fillText("centreline concentration c(x, 0), log scale" + (flowSel.value === "uniform" ? "  —  solid: computed, dashed: analytical (free space, steady)" : "  —  analytical solution only for uniform flow"), PL, y0 - 4);
+    g.textAlign = "right"; g.textBaseline = "middle";
+    for (let d = Math.ceil(lo); d <= Math.floor(hi); d++) { g.fillText("1e" + d, PL - 4, Y(Math.pow(10, d))); g.strokeStyle = "#eef0f4"; g.beginPath(); g.moveTo(PL, Y(Math.pow(10, d))); g.lineTo(PL + pw, Y(Math.pow(10, d))); g.stroke(); }
+    g.textAlign = "center"; g.textBaseline = "top";
+    for (let xl = 0; xl <= 6; xl++) g.fillText(String(xl), X(xl), y0 + ph + 3);
+    g.fillText("x / L", X(5.5), y0 + ph + 3);
+    g.save(); g.beginPath(); g.rect(PL, y0, pw, ph); g.clip();
+    g.strokeStyle = "#c4532f"; g.lineWidth = 2; g.beginPath();
+    for (let i = 0; i < NX; i++) { const xx = X((i + 0.5) * h), yy = Y(c[JSY * NX + i]); if (i) g.lineTo(xx, yy); else g.moveTo(xx, yy); }
+    g.stroke();
+    if (flowSel.value === "uniform") {
+      g.strokeStyle = "#1d2330"; g.lineWidth = 1.3; g.setLineDash([5, 4]); g.beginPath();
+      let first = true;
+      for (let xp = 0.15; XS + xp <= NX * h; xp += 0.02) { const xx = X(XS + xp), yy = Y(analytic(xp, 0)); if (first) { g.moveTo(xx, yy); first = false; } else g.lineTo(xx, yy); }
+      g.stroke(); g.setLineDash([]);
+    }
+    g.restore();
+  }
+  function report() {
+    const M = mass(), bout = rhs(c, k1, true), R = kr * M;
+    if (t > tprev) { dMdt = (M - Mprev) / (t - tprev); }
+    Mprev = M; tprev = t;
+    const steady = t > 2 && Math.abs(dMdt) < 2e-3 * q;
+    // plume half-width (standard deviation across y) at x' = 3L
+    const ic = Math.round((XS + 3) / h - 0.5);
+    let s0 = 0, s2 = 0;
+    for (let j = 0; j < NY; j++) { const y = (j - (NY - 1) / 2) * h, v = c[j * NX + ic]; s0 += v; s2 += v * y * y; }
+    const sig = s0 > 0 ? Math.sqrt(s2 / s0) : 0;
+    let txt = "Pe = UL/D = " + Pe.toFixed(Pe < 10 ? 1 : 0) + "   Da = kL/U = " + Da.toFixed(2) + "   kL²/D = Pe·Da = " + (Pe * Da).toFixed(1) +
+      "   cell Péclet Uh/D = " + (U * h / Dif).toFixed(2) + "   Δt = " + dt.toExponential(2) + " (" + limitBy + ")" +
+      "\nt·U/L = " + t.toFixed(2) + "   steps = " + nstep + "   mass in domain M = " + M.toFixed(4) +
+      "\nbudget per unit time: emitted q = 1   destroyed by reaction kM = " + R.toFixed(4) + "   out through boundaries = " + bout.toFixed(4) +
+      "   storage dM/dt = " + dMdt.toFixed(4) + "   residual = " + (q - R - bout - dMdt).toExponential(1) +
+      (steady ? "   (steady)" : "   (still evolving)");
+    txt += "\nplume std. dev. across the flow at x' = 3L: " + sig.toFixed(3) + " L";
+    if (flowSel.value === "uniform" && Pe >= 8) txt += "   (pure lateral diffusion √(2Dx'/U) = " + Math.sqrt(2 * Dif * 3 / U).toFixed(3) + " L)";
+    if (flowSel.value === "uniform") {
+      if (Pe < 8) txt += "\nanalytic comparison: not meaningful at this Pe — the cloud reaches the c = 0 boundaries (free-space solution assumed)";
+      else if (!steady) txt += "\nanalytic comparison: wait for the steady state";
+      else {
+        let se = 0, ne = 0;
+        for (let i = 0; i < NX; i++) { const xp = (i + 0.5) * h - XS; if (xp < 1 || xp > 4) continue; const ca = analytic(xp, 0); if (ca > 1e-280) { se += Math.abs(c[JSY * NX + i] / ca - 1); ne++; } }
+        txt += "\nsteady centreline vs analytical, x' = 1…4 L: mean error " + (ne ? (100 * se / ne).toFixed(1) : "—") + " %" + (U * h / Dif > 10 ? "  (cell Péclet > 10: plume only a few cells wide, numerical diffusion visible)" : "");
+      }
+    }
+    if (resets) txt += "   automatic resets: " + resets;
+    ro.textContent = txt;
+    return M;
+  }
+
+  let visible = false, raf = 0;
+  function loop() {
+    raf = 0;
+    if (!visible) return;
+    const t0 = performance.now();
+    for (let s = 0; s < spf; s++) step();
+    const el = performance.now() - t0;
+    spf = Math.max(1, Math.min(400, Math.round(spf * (14 / Math.max(el, 0.5)))));
+    draw();
+    const M = report();
+    if (!isFinite(M)) { resets++; clear(); draw(); report(); }
+    raf = requestAnimationFrame(loop);
+  }
+  function kick() { if (visible && !raf) raf = requestAnimationFrame(loop); }
+  Site.bindRange(peIn, peOut, v => { const p = Math.pow(10, v); return p < 10 ? p.toFixed(1) : p.toFixed(0); }, v => { Pe = Math.pow(10, v); setParams(); draw(); report(); });
+  Site.bindRange(daIn, daOut, v => v.toFixed(2), v => { Da = v; setParams(); draw(); report(); });
+  flowSel.addEventListener("change", function () { setParams(); draw(); report(); });
+  document.getElementById("adr-reset").addEventListener("click", function () { clear(); draw(); report(); });
+  setParams(); clear(); draw(); report();
+  Site.whenVisible(document.getElementById("adr"), function () { visible = true; kick(); }, function () { visible = false; });
+})();
+</script>
+</body>
+</html>

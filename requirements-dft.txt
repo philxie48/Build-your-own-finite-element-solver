@@ -1,0 +1,4 @@
+# Extra dependencies for solvers/dft_densities.py (DFT electron densities for the website viewer).
+# Install on top of requirements.txt:  pip install -r requirements.txt -r requirements-dft.txt
+pyscf>=2.6
+geometric>=1.0

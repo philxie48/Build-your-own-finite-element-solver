@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linear &amp; eigenvalue solvers — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .82rem; color: var(--ink-soft); margin-top: 6px; }
+  .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+  .legend i.sq { width: 10px; height: 10px; border-radius: 2px; }
+  .readout.pre { white-space: pre-wrap; }
+  .controls select { font: inherit; font-size: .86rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .usedat { margin: .4em 0 1em; font-size: .9rem; color: var(--ink-soft); }
+  .usedat .tag.some { opacity: .6; }
+  .pros { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 1em 0; }
+  .pros .card h4 { margin: 0 0 .3em; }
+  .pros .card ul { margin: 0; padding-left: 18px; }
+  .pros .card.plus { border-top: 4px solid #2e9a4f; }
+  .pros .card.minus { border-top: 4px solid #c4532f; }
+  .sw { font-size: .9rem; color: var(--ink-soft); }
+  .sw b { color: var(--ink); }
+  details { margin: .5em 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .w3 { display: flex; gap: 12px; flex-wrap: wrap; }
+  .w3 > div { flex: 1 1 250px; min-width: 0; }
+  .w3 .cap { font-size: .8rem; color: var(--ink-soft); text-align: center; margin-top: 3px; }
+  table.mini { font-size: .84rem; margin: .6em 0 0; }
+  table.mini td, table.mini th { padding: 4px 8px; font-family: var(--mono); }
+  .katex-display, .page table { position: relative; }
+</style>
+</head>
+<body data-root="../" data-page="linear-algebra">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-fem)">Methods · Solving the algebra</div>
+  <h1>Linear and eigenvalue solvers</h1>
+  <p class="lede">Every discretisation — FDM, FVM, FEM, DG, BEM — ends in linear algebra: a big system
+    $A\mathbf x=\mathbf b$, solved once per time step or per Newton iteration, or an eigenproblem
+    $A\mathbf x=\lambda\mathbf x$ for vibration modes and quantum states. In large simulations this is where most of the
+    run time goes. This page explains the four families of solvers and, above all, <b>how their cost grows</b> with the
+    number of unknowns $N$ — because that, not elegance, decides what is possible.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#direct">Direct solvers</a></li>
+    <li><a href="#krylov">Krylov methods</a></li>
+    <li><a href="#multigrid">Preconditioning &amp; multigrid</a></li>
+    <li><a href="#eigen">Eigenvalue solvers</a></li>
+    <li><a href="#compare">Comparison &amp; check yourself</a></li>
+    <li><a href="#references">References</a></li>
+  </ol></div>
+
+  <p>The running example is the matrix you met on the <a href="fdm.html">FDM page</a>: the 5-point Laplacian on an
+    $n\times n$ grid, $N=n^2$ unknowns, at most five non-zeros per row, symmetric positive definite (SPD). FEM stiffness
+    matrices behave the same way. Nonlinear problems call these solvers inside Newton's method — see
+    <a href="solving-methods.html">nonlinear solvers &amp; coupling</a>.</p>
+
+  <!-- ============================================================ DIRECT -->
+  <h2 id="direct">1. Direct solvers: LU and Cholesky</h2>
+  <div class="usedat">Used at: <span class="tag cont">Continuum</span><span class="tag meso some">Mesoscale (some codes)</span></div>
+  <p><b>The idea.</b> Gaussian elimination, organised as a factorisation $A=LU$ (or $A=LL^{\mathsf T}$ for SPD matrices,
+    Cholesky). Once the factors exist, each solve is two cheap triangular substitutions — ideal when the same matrix is
+    used with many right-hand sides. Direct solvers are <b>robust</b>: no tolerances, no convergence worries, they work
+    for ill-conditioned and indefinite matrices. Their enemy is <b>fill-in</b>: eliminating an unknown connects all of its
+    remaining neighbours to each other, so the factors have far more non-zeros than $A$. How much depends dramatically on
+    the <em>order</em> in which unknowns are eliminated.</p>
+
+  <h3>The main process</h3>
+  <ol class="steps">
+    <li><strong>Reorder</strong> to reduce fill: $PAP^{\mathsf T}$, with $P$ from reverse Cuthill–McKee <a class="cite" href="#ref-3">[3]</a> (small bandwidth),
+      approximate minimum degree (AMD) or nested dissection (cut the graph by separators, number the separators last).</li>
+    <li><strong>Symbolic factorisation</strong>: predict the non-zero pattern of $L$ from the graph alone (the elimination
+      graph: eliminating node $k$ turns its higher-numbered neighbours into a clique) and allocate memory.</li>
+    <li><strong>Numerical factorisation</strong>, column by column:
+      $$\ell_{kk}=\sqrt{a_{kk}-\textstyle\sum_{j\lt k}\ell_{kj}^2},\qquad \ell_{ik}=\Big(a_{ik}-\textstyle\sum_{j\lt k}\ell_{ij}\ell_{kj}\Big)\big/\ell_{kk}\quad(i\gt k).$$
+      For non-symmetric $A$: $PA=LU$ with partial pivoting for stability.</li>
+    <li><strong>Solve</strong> $L\mathbf y=\mathbf b$ (forward substitution), then $L^{\mathsf T}\mathbf x=\mathbf y$ (back substitution): $O(\mathrm{nnz}(L))$ each.</li>
+    <li><strong>Re-use</strong> the factors for every new right-hand side (implicit time stepping with constant $\Delta t$,
+      several load cases, inverse iteration).</li>
+  </ol>
+
+  <div class="widget" id="dir">
+    <p class="widget-title">Fill-in and orderings</p>
+    <p class="widget-sub">Symbolic Cholesky factorisation of the 5-point Laplacian on an $n\times n$ grid. Left: the grid, nodes
+      coloured by elimination order. Middle: the pattern of $PAP^{\mathsf T}$. Right: the pattern of $L+L^{\mathsf T}$ —
+      dark = original non-zeros, <span style="color:#c4532f">red = fill-in</span>. Drag "eliminated" to watch the fill
+      appear; red lines on the grid are fill edges between nodes not yet eliminated.</p>
+    <div class="w3">
+      <div><canvas id="dir-g" class="light"></canvas><div class="cap">grid &amp; elimination graph</div></div>
+      <div><canvas id="dir-a" class="light"></canvas><div class="cap">pattern of A (reordered)</div></div>
+      <div><canvas id="dir-l" class="light"></canvas><div class="cap">pattern of the factors L + Lᵀ</div></div>
+    </div>
+    <div class="controls">
+      <label>grid n <input type="range" id="dir-n" min="4" max="15" step="1" value="10"><output id="dir-n-out"></output></label>
+      <label>Ordering
+        <select id="dir-ord">
+          <option value="nat">natural (row by row)</option>
+          <option value="rcm">reverse Cuthill–McKee</option>
+          <option value="nd">nested dissection</option>
+          <option value="rand">random (don't!)</option>
+        </select></label>
+      <label>eliminated <input type="range" id="dir-k" min="0" max="100" step="1" value="100"><output id="dir-k-out"></output></label>
+    </div>
+    <div class="readout pre" id="dir-readout"></div>
+  </div>
+
+  <p><b>Cost scaling.</b> With $N$ unknowns, a banded solver (natural or RCM ordering, bandwidth $\sim\sqrt N$ in 2-D)
+    costs $O(N^2)$ operations. Nested dissection cuts the grid with separators of size $\sqrt N$ and achieves
+    $O(N^{3/2})$ operations and $O(N\log N)$ memory in 2-D <a class="cite" href="#ref-4">[4]</a>. In 3-D the separators are planes of size $N^{2/3}$, giving
+    $O(N^2)$ operations and $O(N^{4/3})$ memory even with the best ordering — this is why a sparse direct solve that
+    takes a second for a 2-D model with $10^6$ unknowns can exhaust memory for a 3-D model of the same size.</p>
+  <table>
+    <tr><th>2-D grid, $N=n^2$</th><th>flops</th><th>memory</th><th>3-D grid, $N=n^3$</th><th>flops</th><th>memory</th></tr>
+    <tr><td>dense LU</td><td>$N^3$</td><td>$N^2$</td><td>dense LU</td><td>$N^3$</td><td>$N^2$</td></tr>
+    <tr><td>banded (natural/RCM)</td><td>$N^2$</td><td>$N^{3/2}$</td><td>banded</td><td>$N^{7/3}$</td><td>$N^{5/3}$</td></tr>
+    <tr><td>nested dissection</td><td>$N^{3/2}$</td><td>$N\log N$</td><td>nested dissection</td><td>$N^2$</td><td>$N^{4/3}$</td></tr>
+  </table>
+
+  <div class="pros">
+    <div class="card plus"><h4>Strengths</h4><ul>
+      <li>Robust black box: no parameters, works for indefinite and badly conditioned matrices.</li>
+      <li>Factor once, solve many times cheaply.</li>
+      <li>Exact up to round-off; error controlled by the condition number only.</li>
+      <li>The default for 2-D problems and moderate 3-D problems (up to a few million unknowns).</li>
+    </ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul>
+      <li>Fill-in: memory grows faster than $N$, prohibitively so in 3-D.</li>
+      <li>Hard to parallelise beyond a few hundred cores.</li>
+      <li>Cannot exploit a good initial guess (e.g. last time step's solution).</li>
+      <li>Pivoting for stability fights the fill-reducing ordering in the non-symmetric case.</li>
+    </ul></div>
+  </div>
+  <div class="callout warn"><b>Common pitfalls.</b>
+    (1) Storing a sparse matrix densely, or calling a dense solver (<code>numpy.linalg.solve</code>) on it: $N=10^5$
+    needs 80 GB. (2) Forgetting the fill-reducing ordering (most libraries do it for you — check the option is on).
+    (3) Re-factorising every time step when the matrix has not changed. (4) A "singular matrix" error is usually a
+    modelling bug — missing Dirichlet condition, a floating body, a zero-stiffness element — not a solver problem.</div>
+  <p class="sw"><b>Typical software:</b> MUMPS, PARDISO (Intel oneMKL), SuperLU, SuiteSparse (UMFPACK, CHOLMOD), STRUMPACK,
+    <code>scipy.sparse.linalg.spsolve</code>, LAPACK for dense matrices.</p>
+  <p class="sw"><b>Related:</b> the matrix of the <a href="fdm.html">FDM page</a> and the stiffness matrix of the
+    <a href="fem.html">FEM page</a>; dense BEM matrices on <a href="advanced-discretisation.html#bem">Spectral, DG, IGA, BEM</a>.</p>
+
+  <!-- ============================================================ KRYLOV -->
+  <h2 id="krylov">2. Krylov methods: CG and GMRES</h2>
+  <div class="usedat">Used at: <span class="tag cont">Continuum</span><span class="tag meso">Mesoscale</span><span class="tag elec some">Electronic (some codes)</span></div>
+  <p><b>The idea.</b> Do not factorise $A$ at all — only multiply vectors by it. Starting from $\mathbf r_0=\mathbf b-A\mathbf x_0$,
+    the vectors $\mathbf r_0, A\mathbf r_0, A^2\mathbf r_0,\dots$ span the <b>Krylov subspace</b>
+    $\mathcal K_k(A,\mathbf r_0)$. A Krylov method picks the best approximation to $\mathbf x$ in $\mathbf x_0+\mathcal K_k$ —
+    best in the energy norm for conjugate gradients (CG, needs SPD), smallest residual for GMRES (any matrix).
+    Memory is $O(N)$, each iteration costs one sparse mat-vec ($O(N)$), and the method parallelises well. The number of
+    iterations depends on the <b>condition number</b> $\kappa(A)=\lambda_{\max}/\lambda_{\min}$.</p>
+
+  <h3>The main process (conjugate gradients)</h3>
+  <ol class="steps">
+    <li><strong>Start</strong> with $\mathbf x_0$ (zero or the previous solution), $\mathbf r_0=\mathbf b-A\mathbf x_0$, search direction $\mathbf p_0=\mathbf r_0$.</li>
+    <li><strong>Step length</strong> that minimises the energy along $\mathbf p_k$:
+      $$\alpha_k=\frac{\mathbf r_k^{\mathsf T}\mathbf r_k}{\mathbf p_k^{\mathsf T}A\mathbf p_k},\qquad \mathbf x_{k+1}=\mathbf x_k+\alpha_k\mathbf p_k,\qquad \mathbf r_{k+1}=\mathbf r_k-\alpha_kA\mathbf p_k .$$</li>
+    <li><strong>New direction</strong>, $A$-conjugate to all previous ones (a three-term recurrence does it):
+      $$\beta_k=\frac{\mathbf r_{k+1}^{\mathsf T}\mathbf r_{k+1}}{\mathbf r_k^{\mathsf T}\mathbf r_k},\qquad \mathbf p_{k+1}=\mathbf r_{k+1}+\beta_k\mathbf p_k .$$</li>
+    <li><strong>Stop</strong> when $\|\mathbf r_k\|\le\mathrm{tol}\cdot\|\mathbf b\|$. Convergence bound <a class="cite" href="#ref-5">[5]</a>, <a class="cite" href="#ref-6">[6]</a>:
+      $$\|\mathbf e_k\|_A\le2\left(\frac{\sqrt\kappa-1}{\sqrt\kappa+1}\right)^k\|\mathbf e_0\|_A\quad\Rightarrow\quad k\approx\tfrac12\sqrt\kappa\,\ln(2/\mathrm{tol}).$$
+      For the Laplacian $\kappa\approx\frac{4}{\pi^2}(n+1)^2\propto h^{-2}$, so CG needs $O(n)=O(\sqrt N)$ iterations in 2-D.</li>
+    <li><strong>Non-symmetric?</strong> GMRES builds an orthonormal Krylov basis with Arnoldi (Gram–Schmidt on $A\mathbf v_k$) and
+      minimises $\|\mathbf b-A\mathbf x\|_2$ over it; memory grows with $k$, so it is restarted every 30–100 iterations
+      (GMRES($m$)). BiCGStab is a short-recurrence alternative.</li>
+  </ol>
+
+  <div class="widget" id="kry">
+    <p class="widget-title">Jacobi vs Gauss–Seidel vs CG on the 2-D Poisson problem</p>
+    <p class="widget-sub">$-\nabla^2u=1$ on an $n\times n$ grid, $\mathbf x_0=0$, relative residual $\|\mathbf r_k\|/\|\mathbf b\|$
+      per iteration (Jacobi and Gauss–Seidel stop at 5000 iterations). Increase $n$: the stationary methods need about
+      4× more iterations per doubling, CG only 2×. "Measure scaling" fills in the table.</p>
+    <canvas id="kry-c" class="light"></canvas>
+    <div class="legend">
+      <span><i style="background:#c4532f"></i>Jacobi</span>
+      <span><i style="background:#d9822b"></i>Gauss–Seidel</span>
+      <span><i style="background:#2f5bd3"></i>conjugate gradients</span>
+    </div>
+    <div class="controls">
+      <label>grid n <input type="range" id="kry-n" min="8" max="64" step="4" value="32"><output id="kry-n-out"></output></label>
+      <label>iteration axis
+        <select id="kry-ax"><option value="log">logarithmic</option><option value="lin">linear (0–600)</option></select></label>
+      <button class="btn" id="kry-sweep">Measure scaling</button>
+    </div>
+    <div class="readout pre" id="kry-readout"></div>
+    <div id="kry-table"></div>
+  </div>
+
+  <div class="pros">
+    <div class="card plus"><h4>Strengths</h4><ul>
+      <li>$O(N)$ memory; only mat-vecs needed (matrix-free operation possible).</li>
+      <li>Excellent parallel scalability; the standard for large 3-D problems.</li>
+      <li>Can stop early at a loose tolerance (inside Newton) and restart from a good guess.</li>
+      <li>CG is optimal among Krylov methods for SPD matrices, with a three-term recurrence.</li>
+    </ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul>
+      <li>Iteration count grows with $\sqrt\kappa$: hopeless on ill-conditioned problems without a preconditioner.</li>
+      <li>Not black-box: choice of method, tolerance and preconditioner matters.</li>
+      <li>GMRES memory grows with iterations; restarted GMRES can stagnate.</li>
+      <li>Round-off makes CG lose orthogonality (fine for solving, delicate for eigenvalues).</li>
+    </ul></div>
+  </div>
+  <div class="callout warn"><b>Common pitfalls.</b>
+    (1) Using CG on a non-symmetric or indefinite matrix (e.g. after applying Dirichlet BCs by zeroing only the rows):
+    it may diverge silently — symmetrise the BCs or use GMRES/MINRES. (2) An absolute tolerance on a problem with tiny
+    or huge $\|\mathbf b\|$: use relative tolerances. (3) Comparing iteration counts across methods without comparing
+    cost per iteration. (4) Stopping on a small residual when $\kappa$ is huge: the error can still be large
+    ($\|\mathbf e\|/\|\mathbf x\|\le\kappa\,\|\mathbf r\|/\|\mathbf b\|$).</div>
+  <p class="sw"><b>Typical software:</b> PETSc (KSP), Trilinos (Belos), hypre, <code>scipy.sparse.linalg.cg/gmres</code>,
+    Eigen, Ginkgo, NVIDIA AmgX.</p>
+  <p class="sw"><b>Related:</b> Newton–Krylov for nonlinear problems on <a href="solving-methods.html">nonlinear solvers</a>;
+    implicit time steps on <a href="time-integration.html">time integration</a>.</p>
+
+  <!-- ============================================================ MULTIGRID -->
+  <h2 id="multigrid">3. Preconditioning and multigrid</h2>
+  <div class="usedat">Used at: <span class="tag cont">Continuum</span><span class="tag meso some">Mesoscale (some codes)</span></div>
+  <p><b>The idea.</b> A <b>preconditioner</b> $M\approx A$ that is cheap to invert transforms the system into
+    $M^{-1}A\mathbf x=M^{-1}\mathbf b$, whose condition number is much smaller — so Krylov methods converge in far fewer
+    iterations. The ideal $M=A$ costs a full solve; $M=I$ does nothing; everything useful lies in between: Jacobi
+    (diagonal), incomplete LU/Cholesky (factorise but drop fill), domain decomposition, and the best of all for
+    elliptic problems, <b>multigrid</b>. Multigrid exploits a simple observation: relaxation methods like Jacobi kill
+    <em>oscillatory</em> error in a few sweeps but are hopeless on <em>smooth</em> error — and smooth error can be
+    represented, and removed cheaply, on a coarser grid, where it looks oscillatory again.</p>
+
+  <h3>The main process (geometric multigrid V-cycle)</h3>
+  <ol class="steps">
+    <li><strong>Pre-smooth</strong> $\nu_1$ sweeps of weighted Jacobi or Gauss–Seidel on the fine grid:
+      $$\mathbf u\leftarrow\mathbf u+\omega D^{-1}(\mathbf f-A\mathbf u),\qquad\omega=\tfrac23 .$$
+      High-frequency error is reduced by a factor ≤ 1/3 per sweep; low-frequency error by only $1-O(h^2)$.</li>
+    <li><strong>Restrict the residual</strong> $\mathbf r=\mathbf f-A\mathbf u$ to the grid with spacing $2h$
+      (full weighting $r^{2h}_i=\tfrac14r_{2i-1}+\tfrac12r_{2i}+\tfrac14r_{2i+1}$).</li>
+    <li><strong>Solve the coarse error equation</strong> $A^{2h}\mathbf e^{2h}=\mathbf r^{2h}$ — recursively, by the same
+      V-cycle, until the grid is so small that a direct solve is trivial.</li>
+    <li><strong>Prolongate and correct</strong>: interpolate $\mathbf e^{2h}$ linearly back and add it,
+      $\mathbf u\leftarrow\mathbf u+P\mathbf e^{2h}$.</li>
+    <li><strong>Post-smooth</strong> $\nu_2$ sweeps to remove the high-frequency error introduced by interpolation.</li>
+    <li><strong>Repeat</strong> V-cycles. Each cycle costs a few fine-grid sweeps (the coarse grids add only
+      $1+\tfrac12+\tfrac14+\dots$ in 1-D, $1+\tfrac14+\dots$ in 2-D) and reduces the error by a factor ~0.1
+      <em>independent of $h$</em>: total cost $O(N)$ — optimal <a class="cite" href="#ref-7">[7]</a>. Algebraic multigrid (AMG) builds the coarse levels from
+      the matrix entries alone, so it works on unstructured FEM meshes.</li>
+  </ol>
+
+  <div class="widget" id="mg">
+    <p class="widget-title">Smoothing, coarse-grid correction and V-cycles (1-D Poisson, 63 points)</p>
+    <p class="widget-sub">We solve $A\mathbf u=\mathbf 0$, so the current iterate <em>is</em> the error. Top: the error. Middle:
+      its sine-mode spectrum — <span style="color:#138a8a">smooth modes</span> ($k&lt;32$, visible on the coarse grid)
+      and <span style="color:#c4532f">oscillatory modes</span>. Smooth a few times: the oscillatory part disappears and
+      progress stalls. Then apply a coarse-grid correction. Bottom: residual history of plain weighted Jacobi vs V(2,2)
+      cycles from the same start, against work (1 unit = one fine-grid sweep).</p>
+    <div class="widget-row">
+      <canvas id="mg-e" class="light"></canvas>
+      <canvas id="mg-s" class="light"></canvas>
+    </div>
+    <div class="controls">
+      <button class="btn" id="mg-new">New random error</button>
+      <button class="btn" id="mg-s1">Smooth ×1</button>
+      <button class="btn" id="mg-s10">Smooth ×10</button>
+      <button class="btn" id="mg-cgc">Coarse-grid correction</button>
+      <button class="btn primary" id="mg-v">V-cycle</button>
+    </div>
+    <div class="readout pre" id="mg-readout"></div>
+    <canvas id="mg-h" class="light" style="margin-top:10px"></canvas>
+  </div>
+
+  <div class="pros">
+    <div class="card plus"><h4>Strengths</h4><ul>
+      <li>Multigrid: $O(N)$ work and $h$-independent convergence — the fastest known solvers for elliptic PDEs.</li>
+      <li>Preconditioned CG/GMRES turns 10 000 iterations into 10–50.</li>
+      <li>AMG needs only the matrix; ILU/IC need only the sparsity pattern.</li>
+      <li>Physics-based block preconditioners make coupled (multiphysics) systems tractable.</li>
+    </ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul>
+      <li>Problem-dependent: what works for diffusion can fail for advection, saddle points (Stokes, contact), high-contrast coefficients or Helmholtz.</li>
+      <li>ILU can break down or be unstable for indefinite matrices; quality depends on ordering and drop tolerance.</li>
+      <li>Geometric multigrid needs a grid hierarchy; AMG has setup cost and many parameters.</li>
+      <li>Preconditioners are harder to parallelise than the Krylov iteration itself.</li>
+    </ul></div>
+  </div>
+  <div class="callout warn"><b>Common pitfalls.</b>
+    (1) Unweighted Jacobi ($\omega=1$) as a smoother: it does <em>not</em> damp the highest frequency (factor −1) —
+    use $\omega=2/3$ or Gauss–Seidel. (2) A preconditioner that is not SPD used with CG (e.g. one-sided Gauss–Seidel):
+    use symmetric Gauss–Seidel or switch to GMRES. (3) Judging a preconditioner by iteration count alone and ignoring
+    its setup time. (4) Elasticity with AMG without telling it the rigid-body modes (near-null space): slow
+    convergence.</div>
+  <p class="sw"><b>Typical software:</b> hypre (BoomerAMG), PETSc (GAMG, PCMG, ILU), Trilinos (MueLu, Ifpack2), AMGCL,
+    PyAMG, NVIDIA AmgX.</p>
+  <p class="sw"><b>Related:</b> the stiff systems from implicit schemes on <a href="time-integration.html">time integration</a>;
+    Jacobian-free Newton–Krylov on <a href="solving-methods.html">nonlinear solvers</a>; learned preconditioners on
+    <a href="machine-learning.html">machine learning</a>.</p>
+
+  <!-- ============================================================ EIGEN -->
+  <h2 id="eigen">4. Eigenvalue solvers</h2>
+  <div class="usedat">Used at: <span class="tag elec">Electronic</span><span class="tag cont some">Continuum (some codes)</span></div>
+  <p><b>The idea.</b> Many questions are eigenproblems: the natural frequencies and mode shapes of a structure
+    ($K\boldsymbol\phi=\omega^2M\boldsymbol\phi$), buckling loads, stability of a flow, and — at the
+    <a href="../levels/electronic.html">electronic level</a> — the Kohn–Sham orbitals ($H\psi=E\psi$). We rarely need all
+    $N$ eigenpairs (that costs $O(N^3)$, dense LAPACK); we need a few at one end of the spectrum or near a given value.
+    All practical methods are built from one ingredient: repeatedly applying $A$ (or $(A-\sigma I)^{-1}$) to vectors,
+    which amplifies the wanted eigenvector components.</p>
+
+  <h3>The main process</h3>
+  <ol class="steps">
+    <li><strong>Power iteration</strong> — the largest eigenvalue <a class="cite" href="#ref-1">[1]</a>, <a class="cite" href="#ref-2">[2]</a>:
+      $$\mathbf x_{k+1}=\frac{A\mathbf x_k}{\|A\mathbf x_k\|},\qquad\lambda\approx\frac{\mathbf x_k^{\mathsf T}A\mathbf x_k}{\mathbf x_k^{\mathsf T}\mathbf x_k}\ \ (\text{Rayleigh quotient}).$$
+      Error shrinks like $|\lambda_2/\lambda_1|^k$ — very slowly when eigenvalues are close.</li>
+    <li><strong>Inverse iteration and shift-invert</strong> — the eigenvalue nearest a shift $\sigma$:
+      $$(A-\sigma I)\,\mathbf x_{k+1}=\mathbf x_k\quad(\text{normalise}),\qquad\text{rate}\ \left|\frac{\lambda_{\text{near}}-\sigma}{\lambda_{\text{next}}-\sigma}\right|.$$
+      Factor $A-\sigma I$ once (direct solver), then each iteration is a cheap triangular solve. $\sigma=0$ gives the
+      lowest mode — the fundamental frequency.</li>
+    <li><strong>Deflation</strong>: once $\boldsymbol\phi_1$ has converged, keep the iterate orthogonal to it
+      ($\mathbf x\leftarrow\mathbf x-(\boldsymbol\phi_1^{\mathsf T}\mathbf x)\boldsymbol\phi_1$) and the same iteration finds $\boldsymbol\phi_2$, and so on.</li>
+    <li><strong>Lanczos / Arnoldi</strong>: instead of keeping only the last vector, keep the whole Krylov subspace and
+      solve the small projected problem (Rayleigh–Ritz). For symmetric $A$ the projection is tridiagonal (Lanczos);
+      extreme eigenvalues converge first, at a rate set by their relative gap to the rest of the spectrum (Kaniel–Paige theory), and many converge at once. ARPACK's implicitly restarted
+      Lanczos/Arnoldi is what <code>scipy.sparse.linalg.eigsh</code> calls.</li>
+    <li><strong>Davidson <a class="cite" href="#ref-8">[8]</a>, LOBPCG <a class="cite" href="#ref-9">[9]</a>, block methods</strong>: for the lowest few hundred eigenpairs of huge Hamiltonians
+      (plane-wave DFT), expand the subspace with <em>preconditioned residuals</em>
+      $\mathbf t=(D-\theta I)^{-1}(A\mathbf x-\theta\mathbf x)$ and Rayleigh–Ritz again. Each SCF step needs only approximate
+      eigenvectors, so a few Davidson iterations per step suffice.</li>
+  </ol>
+
+  <div class="widget" id="eig">
+    <p class="widget-title">Vibration modes of a membrane: power and inverse iteration</p>
+    <p class="widget-sub">FD Laplacian on a square or L-shaped drum ($h=1/12$, fixed edges). Press <b>Run</b> to iterate from a
+      random vector and watch it turn into a mode shape. Inverse iteration ($\sigma=0$) finds the fundamental mode; press
+      <b>Next mode</b> to deflate it and find the next. Power iteration crawls towards the <em>highest</em> mode
+      (a checkerboard). Shift-invert finds the mode nearest $\sigma$.</p>
+    <div class="widget-row">
+      <canvas id="eig-m"></canvas>
+      <canvas id="eig-c" class="light"></canvas>
+    </div>
+    <div class="controls">
+      <label>Shape <select id="eig-shape"><option value="L">L-shaped</option><option value="sq">square</option></select></label>
+      <label>Method
+        <select id="eig-meth">
+          <option value="inv">inverse iteration + deflation</option>
+          <option value="pow">power iteration</option>
+          <option value="si">shift-invert at σ</option>
+        </select></label>
+      <label>shift σ <input type="range" id="eig-sig" min="0" max="160" step="1" value="60"><output id="eig-sig-out"></output></label>
+      <button class="btn primary" id="eig-run">Run</button>
+      <button class="btn" id="eig-next">Next mode</button>
+      <button class="btn" id="eig-reset">Reset</button>
+    </div>
+    <div class="readout pre" id="eig-readout"></div>
+  </div>
+  <p>The L-shaped membrane is the classic test (its first mode is the MATLAB logo): the re-entrant corner makes the
+    eigenfunction singular, so the FD value $\lambda_1\approx9.68$ converges only slowly to the exact $9.6397$ <a class="cite" href="#ref-10">[10]</a>
+    (with $h$ halved repeatedly: 9.6623, 9.6500, 9.6442). For the
+    quantum version — the same algorithms applied to the Kohn–Sham Hamiltonian — see the
+    <a href="../levels/electronic.html">electronic level</a>.</p>
+
+  <div class="pros">
+    <div class="card plus"><h4>Strengths</h4><ul>
+      <li>Shift-invert + Lanczos: any part of the spectrum, many modes at once, very reliable.</li>
+      <li>Davidson/LOBPCG: only mat-vecs and a preconditioner — scale to millions of unknowns.</li>
+      <li>Rayleigh quotients are accurate: eigenvalue error ∝ (eigenvector error)².</li>
+      <li>Same building blocks as linear solvers (mat-vecs, factorisations, Krylov spaces).</li>
+    </ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul>
+      <li>Power iteration: only the largest eigenvalue, and slowly.</li>
+      <li>Shift-invert needs a factorisation (memory) or an accurate inner iterative solve.</li>
+      <li>Clustered or degenerate eigenvalues converge slowly and need block methods.</li>
+      <li>Lanczos loses orthogonality in floating point: spurious "ghost" copies unless reorthogonalised.</li>
+    </ul></div>
+  </div>
+  <div class="callout warn"><b>Common pitfalls.</b>
+    (1) Asking ARPACK for the smallest eigenvalues with <code>which='SM'</code> instead of shift-invert at σ = 0: it
+    converges painfully slowly. (2) Forgetting the mass matrix: FEM vibrations are $K\boldsymbol\phi=\omega^2M\boldsymbol\phi$,
+    not $K\boldsymbol\phi=\lambda\boldsymbol\phi$. (3) Rigid-body (zero) modes of an unconstrained structure make
+    $K$ singular — shift slightly. (4) Missing degenerate partners (square drum: $\lambda_{12}=\lambda_{21}$) when
+    asking for exactly one eigenvector per eigenvalue.</div>
+  <p class="sw"><b>Typical software:</b> ARPACK (<code>scipy.sparse.linalg.eigsh</code>), SLEPc, PRIMME, FEAST, LAPACK/ScaLAPACK,
+    ELPA; Davidson/RMM-DIIS/LOBPCG inside VASP, Quantum ESPRESSO, ABINIT and CP2K.</p>
+  <p class="sw"><b>Related:</b> Kohn–Sham eigenproblems on the <a href="../levels/electronic.html">electronic level</a> and
+    <a href="electronic-methods.html">electronic-structure methods</a>; structural dynamics on
+    <a href="time-integration.html">time integration</a>.</p>
+
+  <!-- ============================================================ COMPARE -->
+  <h2 id="compare">5. Comparison</h2>
+  <table>
+    <tr><th>Solver</th><th>Needs</th><th>Memory</th><th>Work, 2-D Poisson</th><th>Work, 3-D Poisson</th><th>Use when</th></tr>
+    <tr><td><b>Sparse direct (LU/Cholesky)</b></td><td>assembled matrix</td><td>$N\log N$ (2-D), $N^{4/3}$ (3-D)</td><td>$N^{3/2}$</td><td>$N^2$</td>
+      <td>2-D, moderate 3-D, many right-hand sides, hard/indefinite matrices</td></tr>
+    <tr><td><b>Jacobi / Gauss–Seidel</b></td><td>matrix entries</td><td>$N$</td><td>$N^2$</td><td>$N^{5/3}$</td>
+      <td>only as smoothers or preconditioners</td></tr>
+    <tr><td><b>CG / GMRES (unpreconditioned)</b></td><td>mat-vec only</td><td>$N$ (GMRES: $+kN$)</td><td>$N^{3/2}$</td><td>$N^{4/3}$</td>
+      <td>well-conditioned systems, matrix-free operators</td></tr>
+    <tr><td><b>Multigrid / AMG (+CG)</b></td><td>grid hierarchy or matrix</td><td>$N$</td><td>$N$</td><td>$N$</td>
+      <td>large elliptic problems (diffusion, elasticity, pressure)</td></tr>
+    <tr><td><b>Eigen: shift-invert Lanczos</b></td><td>factorisation of $A-\sigma I$</td><td>as direct</td><td colspan="2">a few modes: as direct + cheap iterations</td>
+      <td>vibration modes, buckling, modes near a frequency</td></tr>
+    <tr><td><b>Eigen: Davidson / LOBPCG</b></td><td>mat-vec + preconditioner</td><td>$N\times$(block size)</td><td colspan="2">$\propto$ (wanted pairs)$^2\,N$ + mat-vecs</td>
+      <td>lowest states of large Hamiltonians (DFT)</td></tr>
+  </table>
+
+  <div class="callout ok"><b>Check yourself.</b>
+    <details><summary>Why does nested dissection produce less fill than the natural ordering?</summary>
+      Eliminating a node connects its not-yet-eliminated neighbours. Nested dissection eliminates the two halves of the grid
+      first; they only ever connect to the separator, which is numbered last, so fill stays confined to small subdomains
+      and the separators instead of filling the whole band.</details>
+    <details><summary>Doubling $n$ on the 2-D Poisson problem: how do the iteration counts of Jacobi and CG change?</summary>
+      Jacobi: $\kappa\propto n^2$ and its iteration count $\propto\kappa$, so ×4. CG: iterations $\propto\sqrt\kappa$, so ×2.
+      Multigrid: unchanged.</details>
+    <details><summary>Why can't Jacobi alone be an efficient solver, but is a good multigrid smoother?</summary>
+      It damps oscillatory error quickly but smooth error only by $1-O(h^2)$ per sweep. Multigrid only asks it to do
+      the first job and gives smooth error to coarser grids.</details>
+    <details><summary>You need the 10 lowest vibration frequencies of an FEM model with $10^6$ DOFs. Which method?</summary>
+      Shift-invert Lanczos (ARPACK/SLEPc) on $K\boldsymbol\phi=\omega^2M\boldsymbol\phi$ with σ = 0 (or slightly negative if there are rigid-body modes),
+      using a sparse direct factorisation; or LOBPCG with an AMG preconditioner if the factorisation does not fit in memory.</details>
+  </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Golub, G. H. &amp; Van Loan, C. F. (2013). <i>Matrix Computations</i> (4th ed.). Johns Hopkins University Press.
+      <span class="why">LU/Cholesky, banded and sparse factorisation, Krylov and Lanczos methods, power and inverse iteration.</span></li>
+    <li id="ref-2">Trefethen, L. N. &amp; Bau, D. (1997). <i>Numerical Linear Algebra</i>. SIAM.
+      <a href="https://doi.org/10.1137/1.9780898719574">doi:10.1137/1.9780898719574</a>
+      <span class="why">Readable account of Arnoldi/GMRES, CG convergence, Rayleigh quotient and inverse iteration.</span></li>
+    <li id="ref-3">Cuthill, E. &amp; McKee, J. (1969). Reducing the bandwidth of sparse symmetric matrices. <i>Proceedings of the 24th ACM National Conference</i>, 157–172.
+      <a href="https://doi.org/10.1145/800195.805928">doi:10.1145/800195.805928</a>
+      <span class="why">The Cuthill–McKee ordering (reversed in RCM).</span></li>
+    <li id="ref-4">George, A. (1973). Nested dissection of a regular finite element mesh. <i>SIAM Journal on Numerical Analysis</i> 10, 345–363.
+      <a href="https://doi.org/10.1137/0710032">doi:10.1137/0710032</a>
+      <span class="why">Nested dissection and its $O(N^{3/2})$ / $O(N\log N)$ cost on 2-D grids.</span></li>
+    <li id="ref-5">Hestenes, M. R. &amp; Stiefel, E. (1952). Methods of conjugate gradients for solving linear systems. <i>Journal of Research of the National Bureau of Standards</i> 49, 409–436.
+      <a href="https://doi.org/10.6028/jres.049.044">doi:10.6028/jres.049.044</a>
+      <span class="why">The conjugate gradient method.</span></li>
+    <li id="ref-6">Saad, Y. (2003). <i>Iterative Methods for Sparse Linear Systems</i> (2nd ed.). SIAM.
+      <a href="https://doi.org/10.1137/1.9780898718003">doi:10.1137/1.9780898718003</a>
+      <span class="why">Krylov methods (CG, GMRES, BiCGStab), convergence bounds, ILU and other preconditioners.</span></li>
+    <li id="ref-7">Briggs, W. L., Henson, V. E. &amp; McCormick, S. F. (2000). <i>A Multigrid Tutorial</i> (2nd ed.). SIAM.
+      <a href="https://doi.org/10.1137/1.9780898719505">doi:10.1137/1.9780898719505</a>
+      <span class="why">Weighted-Jacobi smoothing ($\omega=2/3$), full weighting, V-cycles, $O(N)$ cost.</span></li>
+    <li id="ref-8">Davidson, E. R. (1975). The iterative calculation of a few of the lowest eigenvalues and corresponding eigenvectors of large real-symmetric matrices. <i>Journal of Computational Physics</i> 17, 87–94.
+      <a href="https://doi.org/10.1016/0021-9991(75)90065-0">doi:10.1016/0021-9991(75)90065-0</a>
+      <span class="why">The Davidson method.</span></li>
+    <li id="ref-9">Knyazev, A. V. (2001). Toward the optimal preconditioned eigensolver: locally optimal block preconditioned conjugate gradient method. <i>SIAM Journal on Scientific Computing</i> 23, 517–541.
+      <a href="https://doi.org/10.1137/S1064827500366124">doi:10.1137/S1064827500366124</a>
+      <span class="why">LOBPCG.</span></li>
+    <li id="ref-10">Fox, L., Henrici, P. &amp; Moler, C. (1967). Approximations and bounds for eigenvalues of elliptic operators. <i>SIAM Journal on Numerical Analysis</i> 4, 89–102.
+      <a href="https://doi.org/10.1137/0704008">doi:10.1137/0704008</a>
+      <span class="why">The L-shaped membrane benchmark, $\lambda_1\approx9.6397$.</span></li>
+  </ol>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+
+<script>
+/* ---------- shared plotting helper for this page ---------- */
+window.PK = (function () {
+  function niceStep(r, n) { const raw = r / (n || 5), p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p;
+    return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; }
+  function fmt(v) { return Math.abs(v) < 1e-12 ? "0" : String(+v.toPrecision(4)); }
+  function axes(c, o) {
+    const lx = v => o.xlog ? Math.log10(v) : v, ly = v => o.ylog ? Math.log10(v) : v;
+    const x0 = lx(o.xr[0]), x1 = lx(o.xr[1]), y0 = ly(o.yr[0]), y1 = ly(o.yr[1]);
+    const X = v => o.l + (lx(v) - x0) / (x1 - x0) * o.w;
+    const Y = v => o.t + (y1 - ly(v)) / (y1 - y0) * o.h;
+    c.save();
+    c.lineWidth = 1; c.strokeStyle = "#ebe8e0"; c.fillStyle = "#8a92a3"; c.font = "11px system-ui, sans-serif";
+    let xt = o.xticks;
+    if (!xt) { xt = []; if (o.xlog) { for (let e = Math.ceil(x0); e <= x1; e++) xt.push(Math.pow(10, e)); }
+      else { const s = niceStep(x1 - x0); for (let v = Math.ceil(x0 / s) * s; v <= x1 + 1e-9; v += s) xt.push(v); } }
+    let yt = o.yticks;
+    if (!yt) { yt = []; if (o.ylog) { const span = y1 - y0, st = span > 9 ? 2 : 1;
+        for (let e = Math.ceil(y0); e <= y1; e += st) yt.push(Math.pow(10, e)); }
+      else { const s = niceStep(y1 - y0); for (let v = Math.ceil(y0 / s) * s; v <= y1 + 1e-9; v += s) yt.push(v); } }
+    c.textAlign = "center"; c.textBaseline = "top";
+    xt.forEach(v => { const px = X(v); c.beginPath(); c.moveTo(px, o.t); c.lineTo(px, o.t + o.h); c.stroke();
+      c.fillText(o.xfmt ? o.xfmt(v) : (o.xlog ? "1e" + Math.round(Math.log10(v)) : fmt(v)), px, o.t + o.h + 5); });
+    c.textAlign = "right"; c.textBaseline = "middle";
+    yt.forEach(v => { const py = Y(v); c.beginPath(); c.moveTo(o.l, py); c.lineTo(o.l + o.w, py); c.stroke();
+      c.fillText(o.ylog ? "1e" + Math.round(Math.log10(v)) : fmt(v), o.l - 5, py); });
+    c.strokeStyle = "#b9b4a8"; c.strokeRect(o.l, o.t, o.w, o.h);
+    c.fillStyle = "#4b5468"; c.textAlign = "center"; c.textBaseline = "bottom";
+    if (o.xlabel) c.fillText(o.xlabel, o.l + o.w / 2, o.t + o.h + 32);
+    if (o.ylabel) { c.save(); c.translate(12, o.t + o.h / 2); c.rotate(-Math.PI / 2); c.textBaseline = "middle"; c.fillText(o.ylabel, 0, 0); c.restore(); }
+    if (o.title) { c.textAlign = "left"; c.textBaseline = "top"; c.font = "bold 12px system-ui, sans-serif"; c.fillStyle = o.titleColor || "#1d2330"; c.fillText(o.title, o.l, 4); }
+    c.restore();
+    return { X, Y, clip() { c.save(); c.beginPath(); c.rect(o.l, o.t, o.w, o.h); c.clip(); }, unclip() { c.restore(); } };
+  }
+  function poly(c, A, xs, ys, col, lw, dash) {
+    c.strokeStyle = col; c.lineWidth = lw || 1.6; c.setLineDash(dash || []); c.beginPath();
+    let pen = false;
+    for (let i = 0; i < xs.length; i++) {
+      const y = ys[i];
+      if (!isFinite(y)) { pen = false; continue; }
+      const px = A.X(xs[i]), py = A.Y(y);
+      if (pen) c.lineTo(px, py); else { c.moveTo(px, py); pen = true; }
+    }
+    c.stroke(); c.setLineDash([]);
+  }
+  // small seeded random generator so that demos are reproducible
+  function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+  return { axes, poly, fmt, rng };
+})();
+</script>
+
+<script>
+/* ---------- Widget: fill-in and orderings (symbolic Cholesky) ---------- */
+(function () {
+  const cG = document.getElementById("dir-g"), cA = document.getElementById("dir-a"), cL = document.getElementById("dir-l");
+  if (!cG || !cA || !cL) return;
+  const S = 320;
+  const gG = Site.setupCanvas(cG, S, S), gA = Site.setupCanvas(cA, S, S), gL = Site.setupCanvas(cL, S, S);
+  const nIn = document.getElementById("dir-n"), nOut = document.getElementById("dir-n-out");
+  const oSel = document.getElementById("dir-ord"), kIn = document.getElementById("dir-k"), kOut = document.getElementById("dir-k-out");
+  const ro = document.getElementById("dir-readout");
+  let n = 10, N = 100, perm, inv, edgesA, fill, kElim = 100, stats;
+
+  function neighbours(v) { const i = v % n, j = (v - i) / n, r = [];
+    if (i > 0) r.push(v - 1); if (i < n - 1) r.push(v + 1); if (j > 0) r.push(v - n); if (j < n - 1) r.push(v + n); return r; }
+  function rcm() {
+    // pseudo-peripheral start: BFS twice from a minimum-degree corner
+    const bfsFar = s => { const d = new Int32Array(N).fill(-1), q = [s]; d[s] = 0; let last = s;
+      for (let h = 0; h < q.length; h++) { const v = q[h]; last = v; neighbours(v).forEach(w => { if (d[w] < 0) { d[w] = d[v] + 1; q.push(w); } }); } return last; };
+    const start = bfsFar(bfsFar(0));
+    const seen = new Uint8Array(N), order = [start]; seen[start] = 1;
+    for (let h = 0; h < order.length; h++) {
+      const nb = neighbours(order[h]).filter(w => !seen[w]).sort((a, b) => neighbours(a).length - neighbours(b).length);
+      nb.forEach(w => { seen[w] = 1; order.push(w); });
+    }
+    return order.reverse();
+  }
+  function nd() {
+    const order = [];
+    (function rec(i0, i1, j0, j1) {   // inclusive ranges
+      const w = i1 - i0 + 1, h = j1 - j0 + 1;
+      if (w <= 0 || h <= 0) return;
+      if (w * h <= 3) { for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) order.push(j * n + i); return; }
+      if (w >= h) { const m = (i0 + i1) >> 1; rec(i0, m - 1, j0, j1); rec(m + 1, i1, j0, j1); for (let j = j0; j <= j1; j++) order.push(j * n + m); }
+      else { const m = (j0 + j1) >> 1; rec(i0, i1, j0, m - 1); rec(i0, i1, m + 1, j1); for (let i = i0; i <= i1; i++) order.push(m * n + i); }
+    })(0, n - 1, 0, n - 1);
+    return order;
+  }
+  function compute() {
+    N = n * n;
+    const t = oSel.value;
+    if (t === "nat") { perm = []; for (let v = 0; v < N; v++) perm.push(v); }
+    else if (t === "rcm") perm = rcm();
+    else if (t === "nd") perm = nd();
+    else { const r = PK.rng(7 + n); perm = []; for (let v = 0; v < N; v++) perm.push(v); for (let v = N - 1; v > 0; v--) { const k = Math.floor(r() * (v + 1)); [perm[v], perm[k]] = [perm[k], perm[v]]; } }
+    inv = new Int32Array(N); perm.forEach((v, k) => { inv[v] = k; });
+    // adjacency in the new numbering
+    const adj = []; for (let k = 0; k < N; k++) adj.push(new Set());
+    edgesA = [];
+    for (let v = 0; v < N; v++) neighbours(v).forEach(w => { if (w > v) { const a = inv[v], b = inv[w]; adj[a].add(b); adj[b].add(a); edgesA.push([Math.max(a, b), Math.min(a, b)]); } });
+    // symbolic elimination: eliminating k makes its higher-numbered neighbours a clique
+    fill = []; let flops = 0, bw = 0;
+    edgesA.forEach(e => { bw = Math.max(bw, e[0] - e[1]); });
+    for (let k = 0; k < N; k++) {
+      const hi = []; adj[k].forEach(x => { if (x > k) hi.push(x); });
+      flops += hi.length * hi.length;
+      for (let a = 0; a < hi.length; a++) for (let b = a + 1; b < hi.length; b++) {
+        const p = hi[a], q = hi[b];
+        if (!adj[p].has(q)) { adj[p].add(q); adj[q].add(p); fill.push([Math.max(p, q), Math.min(p, q), k]); }
+      }
+    }
+    stats = { nnzA: N + 2 * edgesA.length, nnzL: N + edgesA.length + fill.length, fill: fill.length, flops, bw };
+    kIn.max = N; if (kElim > N || +kIn.value > N) kElim = N; kIn.value = kElim; kOut.textContent = kElim + " / " + N;
+  }
+  function gridPos(v) { const i = v % n, j = (v - i) / n, sp = (S - 40) / (n - 1); return [20 + i * sp, S - 20 - j * sp]; }
+  function drawGrid() {
+    const c = gG; c.clearRect(0, 0, S, S);
+    c.strokeStyle = "#e2ded4"; c.lineWidth = 1;
+    for (let v = 0; v < N; v++) neighbours(v).forEach(w => { if (w > v) { const a = gridPos(v), b = gridPos(w); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); } });
+    // fill edges between nodes that are still in the elimination graph
+    c.strokeStyle = "rgba(196,83,47,0.55)"; c.lineWidth = 1.2; c.beginPath();
+    fill.forEach(f => { if (f[2] < kElim && f[1] >= kElim) { const a = gridPos(perm[f[0]]), b = gridPos(perm[f[1]]); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); } });
+    c.stroke();
+    const r = Math.max(2.5, Math.min(7, 110 / n));
+    for (let v = 0; v < N; v++) {
+      const p = gridPos(v), k = inv[v];
+      if (k < kElim) { c.fillStyle = "#d5d1c6"; c.beginPath(); c.arc(p[0], p[1], r * 0.55, 0, 2 * Math.PI); c.fill(); continue; }
+      const col = Site.colormap(0.1 + 0.85 * k / (N - 1));
+      c.fillStyle = "rgb(" + (col[0] | 0) + "," + (col[1] | 0) + "," + (col[2] | 0) + ")";
+      c.beginPath(); c.arc(p[0], p[1], r, 0, 2 * Math.PI); c.fill();
+    }
+    if (n <= 6) { c.fillStyle = "#fff"; c.font = "10px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+      for (let v = 0; v < N; v++) if (inv[v] >= kElim) { const p = gridPos(v); c.fillText(String(inv[v]), p[0], p[1]); } }
+  }
+  function drawPattern(c, withFill) {
+    c.clearRect(0, 0, S, S);
+    const M = 10, cs = (S - 2 * M) / N, sz = Math.max(cs, 1);
+    if (withFill && kElim < N) { c.fillStyle = "rgba(47,91,211,0.07)"; c.fillRect(M + kElim * cs, M + kElim * cs, (N - kElim) * cs, (N - kElim) * cs); }
+    c.fillStyle = "#1d2330";
+    for (let k = 0; k < N; k++) c.fillRect(M + k * cs, M + k * cs, sz, sz);
+    edgesA.forEach(e => { c.fillRect(M + e[1] * cs, M + e[0] * cs, sz, sz); c.fillRect(M + e[0] * cs, M + e[1] * cs, sz, sz); });
+    if (withFill) {
+      c.fillStyle = "#c4532f";
+      fill.forEach(f => { if (f[2] < kElim) { c.fillRect(M + f[1] * cs, M + f[0] * cs, sz, sz); c.fillRect(M + f[0] * cs, M + f[1] * cs, sz, sz); } });
+    }
+    c.strokeStyle = "#b9b4a8"; c.lineWidth = 1; c.strokeRect(M, M, N * cs, N * cs);
+  }
+  function draw() {
+    drawGrid(); drawPattern(gA, false); drawPattern(gL, true);
+    const shown = fill.filter(f => f[2] < kElim).length;
+    ro.textContent = "N = " + N + " unknowns   nnz(A) = " + stats.nnzA + "   bandwidth of PAPᵀ = " + stats.bw + "\n" +
+      "nnz(L) = " + stats.nnzL + "  (fill-in: " + stats.fill + " new entries, nnz(L+Lᵀ)/nnz(A) = " + ((2 * stats.nnzL - N) / stats.nnzA).toFixed(2) + ")" +
+      "   factorisation work ≈ Σ(col count)² = " + stats.flops + "\n" +
+      "after eliminating " + kElim + " unknowns: " + shown + " fill entries created so far";
+  }
+  Site.bindRange(nIn, nOut, v => v + " × " + v, v => { n = v; kElim = v * v; compute(); draw(); });
+  oSel.addEventListener("change", () => { kElim = N; compute(); draw(); });
+  kIn.addEventListener("input", () => { kElim = +kIn.value; kOut.textContent = kElim + " / " + N; draw(); });
+})();
+</script>
+
+<script>
+/* ---------- Widget: Jacobi vs Gauss–Seidel vs CG ---------- */
+(function () {
+  const cv = document.getElementById("kry-c");
+  if (!cv) return;
+  const W = 900, H = 340, g = Site.setupCanvas(cv, W, H);
+  const nIn = document.getElementById("kry-n"), nOut = document.getElementById("kry-n-out"), axSel = document.getElementById("kry-ax");
+  const ro = document.getElementById("kry-readout"), tbl = document.getElementById("kry-table");
+  const MAXIT = 5000, TOL = 1e-8, COL = { jac: "#c4532f", gs: "#d9822b", cg: "#2f5bd3" };
+  let hist = null, n = 32;
+
+  // A = (1/h^2) * 5-point Laplacian on n x n interior points, b = 1
+  function apply(x, y, n, h2) {
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = j * n + i;
+      let s = 4 * x[k];
+      if (i > 0) s -= x[k - 1]; if (i < n - 1) s -= x[k + 1]; if (j > 0) s -= x[k - n]; if (j < n - 1) s -= x[k + n];
+      y[k] = s / h2;
+    }
+  }
+  function norm(v) { let s = 0; for (let i = 0; i < v.length; i++) s += v[i] * v[i]; return Math.sqrt(s); }
+  function run(n, which, maxit) {
+    const N = n * n, h = 1 / (n + 1), h2 = h * h, b = new Float64Array(N).fill(1), nb = norm(b);
+    const x = new Float64Array(N), r = new Float64Array(N), Ax = new Float64Array(N), out = [1];
+    if (which === "cg") {
+      const p = new Float64Array(N), Ap = new Float64Array(N);
+      r.set(b); p.set(r); let rr = nb * nb;
+      for (let it = 1; it <= maxit; it++) {
+        apply(p, Ap, n, h2);
+        let pAp = 0; for (let i = 0; i < N; i++) pAp += p[i] * Ap[i];
+        const a = rr / pAp;
+        for (let i = 0; i < N; i++) { x[i] += a * p[i]; r[i] -= a * Ap[i]; }
+        const rr2 = norm(r) ** 2; out.push(Math.sqrt(rr2) / nb);
+        if (Math.sqrt(rr2) / nb < TOL) break;
+        const be = rr2 / rr; rr = rr2;
+        for (let i = 0; i < N; i++) p[i] = r[i] + be * p[i];
+      }
+      return out;
+    }
+    const xn = which === "jac" ? new Float64Array(N) : x;
+    for (let it = 1; it <= maxit; it++) {
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const k = j * n + i;
+        let s = h2 * b[k];
+        if (i > 0) s += x[k - 1]; if (i < n - 1) s += x[k + 1]; if (j > 0) s += x[k - n]; if (j < n - 1) s += x[k + n];
+        xn[k] = s / 4;
+      }
+      if (which === "jac") x.set(xn);
+      apply(x, Ax, n, h2);
+      for (let i = 0; i < N; i++) r[i] = b[i] - Ax[i];
+      const rel = norm(r) / nb; out.push(rel);
+      if (rel < TOL) break;
+    }
+    return out;
+  }
+  function itersTo(hh, tol) { for (let i = 0; i < hh.length; i++) if (hh[i] < tol) return i; return -1; }
+  function predicted(n, which, tol) {   // from the spectral radius of the iteration matrix
+    const rho = which === "jac" ? Math.cos(Math.PI / (n + 1)) : Math.cos(Math.PI / (n + 1)) ** 2;
+    return Math.log(tol) / Math.log(rho);
+  }
+  function compute() { hist = { jac: run(n, "jac", MAXIT), gs: run(n, "gs", MAXIT), cg: run(n, "cg", 4 * n * n) }; }
+  function draw() {
+    g.clearRect(0, 0, W, H);
+    const lin = axSel.value === "lin";
+    const A = PK.axes(g, { l: 56, t: 22, w: W - 72, h: H - 62, xr: lin ? [0, 600] : [1, MAXIT], xlog: !lin, yr: [1e-9, 10], ylog: true,
+      xticks: lin ? null : [1, 10, 100, 1000, 5000], xfmt: lin ? null : (v => String(v)), xlabel: "iteration", ylabel: "‖r‖ / ‖b‖",
+      title: "n = " + n + "  (N = " + (n * n) + " unknowns)" });
+    A.clip();
+    ["jac", "gs", "cg"].forEach(k => {
+      const hh = hist[k], xs = [], ys = [];
+      const step = Math.max(1, Math.floor(hh.length / 1500));
+      for (let i = lin ? 0 : 1; i < hh.length; i += step) { xs.push(i); ys.push(Math.max(hh[i], 1e-12)); }
+      xs.push(hh.length - 1); ys.push(Math.max(hh[hh.length - 1], 1e-12));
+      PK.poly(g, A, xs, ys, COL[k], 2.2);
+    });
+    PK.poly(g, A, lin ? [0, 600] : [1, MAXIT], [TOL, TOL], "#8a92a3", 1, [4, 4]);
+    A.unclip();
+    const h = 1 / (n + 1), kap = Math.pow(Math.sin(n * Math.PI * h / 2) / Math.sin(Math.PI * h / 2), 2);
+    const it = k => { const v = itersTo(hist[k], TOL); return v < 0 ? "not converged in " + MAXIT + " (predicted ≈ " + Math.round(predicted(n, k, TOL)) + ")" : String(v); };
+    ro.textContent = "condition number κ(A) = " + kap.toFixed(0) + "   √κ = " + Math.sqrt(kap).toFixed(1) + "\n" +
+      "iterations to ‖r‖/‖b‖ < 1e-8:  Jacobi " + it("jac") + "   Gauss–Seidel " + it("gs") + "   CG " + it("cg");
+  }
+  let pending = false;
+  function schedule() { if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; compute(); draw(); }); }
+  Site.bindRange(nIn, nOut, v => String(v), v => { n = v; schedule(); });
+  axSel.addEventListener("change", draw);
+  document.getElementById("kry-sweep").addEventListener("click", () => {
+    tbl.innerHTML = "<p class='readout'>measuring…</p>";
+    setTimeout(() => {
+      const T = 1e-6, rows = [8, 16, 32, 64].map(m => {
+        const hj = run(m, "jac", MAXIT), hg = run(m, "gs", MAXIT), hc = run(m, "cg", 4 * m * m);
+        const f = (hh, k) => { const v = itersTo(hh, T); return v < 0 ? "≈" + Math.round(predicted(m, k, T)) : String(v); };
+        const hh = 1 / (m + 1), kap = Math.pow(Math.sin(m * Math.PI * hh / 2) / Math.sin(Math.PI * hh / 2), 2);
+        return "<tr><td>" + m + "</td><td>" + m * m + "</td><td>" + kap.toFixed(0) + "</td><td>" + f(hj, "jac") + "</td><td>" + f(hg, "gs") + "</td><td>" + f(hc, "cg") + "</td></tr>";
+      });
+      tbl.innerHTML = "<table class='mini'><tr><th>n</th><th>N</th><th>κ</th><th>Jacobi</th><th>Gauss–Seidel</th><th>CG</th></tr>" + rows.join("") +
+        "</table><p class='readout'>iterations to ‖r‖/‖b‖ &lt; 1e-6 (≈ = predicted from the spectral radius, beyond 5000). Each doubling of n: Jacobi and GS ×4, CG ×2.</p>";
+    }, 30);
+  });
+})();
+</script>
+
+<script>
+/* ---------- Widget: smoothing and multigrid in 1-D ---------- */
+(function () {
+  const cE = document.getElementById("mg-e"), cS = document.getElementById("mg-s"), cH = document.getElementById("mg-h");
+  if (!cE || !cS || !cH) return;
+  const W = 480, H = 260, gE = Site.setupCanvas(cE, W, H), gS = Site.setupCanvas(cS, W, H);
+  const WH = 900, HH = 260, gH = Site.setupCanvas(cH, WH, HH);
+  const ro = document.getElementById("mg-readout");
+  const n = 63, OMEGA = 2 / 3;
+  let u, seed = 1, sweeps = 0, cycles = 0, lastAction = "random initial error";
+  // A = (1/h^2) tridiag(-1, 2, -1) on m interior points, h = 1/(m+1)
+  function residual(v, f, m) { const h2 = 1 / ((m + 1) * (m + 1)), r = new Float64Array(m);
+    for (let i = 0; i < m; i++) r[i] = f[i] - (2 * v[i] - (i > 0 ? v[i - 1] : 0) - (i < m - 1 ? v[i + 1] : 0)) / h2; return r; }
+  function smooth(v, f, m, k) { const h2 = 1 / ((m + 1) * (m + 1));
+    for (let s = 0; s < k; s++) { const r = residual(v, f, m); for (let i = 0; i < m; i++) v[i] += OMEGA * h2 / 2 * r[i]; } }
+  function restrict(r, m) { const mc = (m - 1) / 2, rc = new Float64Array(mc);
+    for (let i = 0; i < mc; i++) rc[i] = 0.25 * r[2 * i] + 0.5 * r[2 * i + 1] + 0.25 * r[2 * i + 2]; return rc; }
+  function prolong(ec, m) { const mc = ec.length, e = new Float64Array(m);
+    for (let i = 0; i < mc; i++) { e[2 * i + 1] += ec[i]; e[2 * i] += 0.5 * ec[i]; e[2 * i + 2] += 0.5 * ec[i]; } return e; }
+  function solveExact(f, m) {   // Thomas algorithm for the tridiagonal coarse problem
+    const h2 = 1 / ((m + 1) * (m + 1)), a = -1 / h2, d = 2 / h2, cp = new Float64Array(m), dp = new Float64Array(m), x = new Float64Array(m);
+    cp[0] = a / d; dp[0] = f[0] / d;
+    for (let i = 1; i < m; i++) { const den = d - a * cp[i - 1]; cp[i] = a / den; dp[i] = (f[i] - a * dp[i - 1]) / den; }
+    x[m - 1] = dp[m - 1]; for (let i = m - 2; i >= 0; i--) x[i] = dp[i] - cp[i] * x[i + 1];
+    return x;
+  }
+  function vcycle(v, f, m, work) {
+    if (m <= 3) { const x = solveExact(f, m); v.set(x); return; }
+    smooth(v, f, m, 2); work.w += 2 * m / n;
+    const rc = restrict(residual(v, f, m), m); work.w += m / n;
+    const ec = new Float64Array(rc.length); vcycle(ec, rc, rc.length, work);
+    const e = prolong(ec, m); for (let i = 0; i < m; i++) v[i] += e[i];
+    smooth(v, f, m, 2); work.w += 2 * m / n;
+  }
+  function twoGrid(v, f, m) { const rc = restrict(residual(v, f, m), m), ec = solveExact(rc, rc.length), e = prolong(ec, m); for (let i = 0; i < m; i++) v[i] += e[i]; }
+  function randomError(s) {
+    const r = PK.rng(s), v = new Float64Array(n);
+    for (let i = 0; i < n; i++) { const x = (i + 1) / (n + 1); v[i] = Math.sin(Math.PI * x) + 0.5 * Math.sin(3 * Math.PI * x) + 0.6 * (2 * r() - 1); }
+    return v;
+  }
+  const ZERO = new Float64Array(n);
+  const rnorm = v => { const r = residual(v, ZERO, n); let s = 0; for (let i = 0; i < n; i++) s += r[i] * r[i]; return Math.sqrt(s); };
+  const enorm = v => { let s = 0; for (let i = 0; i < n; i++) s += v[i] * v[i]; return Math.sqrt(s / n); };
+  function spectrum(v) { const c = new Float64Array(n + 1);
+    for (let k = 1; k <= n; k++) { let s = 0; for (let j = 0; j < n; j++) s += v[j] * Math.sin(k * Math.PI * (j + 1) / (n + 1)); c[k] = 2 / (n + 1) * s; } return c; }
+  let histJ, histV;
+  function histories() {
+    const u0 = randomError(seed), r0 = rnorm(u0);
+    const a = u0.slice(); histJ = [[0, 1]];
+    for (let s = 1; s <= 120; s++) { smooth(a, ZERO, n, 1); histJ.push([s, rnorm(a) / r0]); }
+    const b = u0.slice(); histV = [[0, 1]]; const work = { w: 0 };
+    for (let c = 0; c < 12; c++) { vcycle(b, ZERO, n, work); histV.push([work.w, Math.max(rnorm(b) / r0, 1e-16)]); }
+  }
+  function reset() { u = randomError(seed); sweeps = 0; cycles = 0; lastAction = "random initial error"; histories(); }
+  function drawError() {
+    const c = gE; c.clearRect(0, 0, W, H);
+    let m = 0.2; for (let i = 0; i < n; i++) m = Math.max(m, Math.abs(u[i]));
+    const A = PK.axes(c, { l: 44, t: 22, w: W - 58, h: H - 56, xr: [0, 1], yr: [-1.15 * m, 1.15 * m], xlabel: "x", title: "error e(x)" });
+    A.clip();
+    const xs = [0], ys = [0]; for (let i = 0; i < n; i++) { xs.push((i + 1) / (n + 1)); ys.push(u[i]); } xs.push(1); ys.push(0);
+    PK.poly(c, A, xs, ys, "#1d2330", 2);
+    c.fillStyle = "#1d2330"; for (let i = 0; i < n; i++) { c.beginPath(); c.arc(A.X(xs[i + 1]), A.Y(ys[i + 1]), 2, 0, 2 * Math.PI); c.fill(); }
+    A.unclip();
+  }
+  function drawSpectrum(cf) {
+    const c = gS; c.clearRect(0, 0, W, H);
+    let m = 0.05; for (let k = 1; k <= n; k++) m = Math.max(m, Math.abs(cf[k]));
+    const A = PK.axes(c, { l: 44, t: 22, w: W - 58, h: H - 56, xr: [0, n + 1], yr: [0, 1.1 * m], xticks: [1, 16, 32, 48, 63], xfmt: v => String(v),
+      xlabel: "sine mode k", title: "|amplitude| of mode k" });
+    const bw = A.X(1) - A.X(0);
+    for (let k = 1; k <= n; k++) { c.fillStyle = k < 32 ? "#138a8a" : "#c4532f"; const y = A.Y(Math.abs(cf[k])); c.fillRect(A.X(k) - bw * 0.4, y, bw * 0.8, A.Y(0) - y); }
+    c.strokeStyle = "#8a92a3"; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(A.X(32), A.Y(0)); c.lineTo(A.X(32), A.Y(1.1 * m)); c.stroke(); c.setLineDash([]);
+  }
+  function drawHist() {
+    const c = gH; c.clearRect(0, 0, WH, HH);
+    const A = PK.axes(c, { l: 56, t: 22, w: WH - 72, h: HH - 56, xr: [0, 120], yr: [1e-14, 2], ylog: true, xlabel: "work (fine-grid sweeps)", ylabel: "‖r‖/‖r₀‖",
+      title: "residual history: weighted Jacobi (red) vs V(2,2)-cycles (blue)" });
+    A.clip();
+    PK.poly(c, A, histJ.map(q => q[0]), histJ.map(q => q[1]), "#c4532f", 2.2);
+    PK.poly(c, A, histV.map(q => q[0]), histV.map(q => q[1]), "#2f5bd3", 2.2);
+    c.fillStyle = "#2f5bd3"; histV.forEach(q => { c.beginPath(); c.arc(A.X(q[0]), A.Y(q[1]), 3, 0, 2 * Math.PI); c.fill(); });
+    A.unclip();
+  }
+  function draw() {
+    const cf = spectrum(u); let lo = 0, hi = 0; for (let k = 1; k <= n; k++) { if (k < 32) lo += cf[k] * cf[k]; else hi += cf[k] * cf[k]; }
+    drawError(); drawSpectrum(cf); drawHist();
+    const rate = histV.length > 4 ? Math.pow(histV[histV.length - 1][1] / histV[2][1], 1 / (histV.length - 3)) : 0;
+    ro.textContent = "last action: " + lastAction + "   (smoothing sweeps so far " + sweeps + ", V-cycles " + cycles + ")\n" +
+      "RMS error = " + enorm(u).toExponential(2) + "   energy in smooth modes (k<32) = " + (100 * lo / (lo + hi || 1)).toFixed(1) + " %, oscillatory = " +
+      (100 * hi / (lo + hi || 1)).toFixed(1) + " %\n" + "V-cycle convergence factor ≈ " + rate.toFixed(3) + " per cycle (independent of the grid size); one Jacobi sweep on the smoothest mode: " +
+      (1 - OMEGA * (1 - Math.cos(Math.PI / (n + 1)))).toFixed(5);
+  }
+  document.getElementById("mg-new").addEventListener("click", () => { seed++; reset(); draw(); });
+  document.getElementById("mg-s1").addEventListener("click", () => { smooth(u, ZERO, n, 1); sweeps++; lastAction = "1 weighted-Jacobi sweep"; draw(); });
+  document.getElementById("mg-s10").addEventListener("click", () => { smooth(u, ZERO, n, 10); sweeps += 10; lastAction = "10 weighted-Jacobi sweeps"; draw(); });
+  document.getElementById("mg-cgc").addEventListener("click", () => { twoGrid(u, ZERO, n); lastAction = "coarse-grid correction (exact solve on 31 points)" + (sweeps === 0 ? " — without smoothing first, oscillatory error survives" : ""); draw(); });
+  document.getElementById("mg-v").addEventListener("click", () => { vcycle(u, ZERO, n, { w: 0 }); cycles++; lastAction = "V(2,2)-cycle (63 → 31 → 15 → 7 → 3)"; draw(); });
+  reset(); draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget: membrane vibration modes by power / inverse iteration ---------- */
+(function () {
+  const cM = document.getElementById("eig-m"), cC = document.getElementById("eig-c");
+  if (!cM || !cC) return;
+  const W = 480, H = 400, gM = Site.setupCanvas(cM, W, H), gC = Site.setupCanvas(cC, W, H);
+  const shSel = document.getElementById("eig-shape"), meSel = document.getElementById("eig-meth");
+  const sIn = document.getElementById("eig-sig"), sOut = document.getElementById("eig-sig-out");
+  const bRun = document.getElementById("eig-run"), bNext = document.getElementById("eig-next"), bReset = document.getElementById("eig-reset");
+  const ro = document.getElementById("eig-readout");
+  const m = 23, h = 2 / (m + 1), h2 = h * h;   // grid on [-1,1]^2, h = 1/12
+  let idx, pts, N, LU, piv, x, lam, hist, found, iter, running = false, visible = false, raf = 0, sigma = 60, factSigma = null, status = "";
+
+  function build() {
+    idx = new Int32Array(m * m).fill(-1); pts = [];
+    for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+      const X = -1 + (i + 1) * h, Y = -1 + (j + 1) * h;
+      if (shSel.value === "L" && X > -1e-9 && Y < 1e-9) continue;   // remove the quadrant x ≥ 0, y ≤ 0 (its edges are fixed)
+      idx[j * m + i] = pts.length; pts.push([i, j]);
+    }
+    N = pts.length; factSigma = null;
+  }
+  function applyA(v, out) {
+    for (let k = 0; k < N; k++) {
+      const i = pts[k][0], j = pts[k][1];
+      let s = 4 * v[k];
+      if (i > 0 && idx[j * m + i - 1] >= 0) s -= v[idx[j * m + i - 1]];
+      if (i < m - 1 && idx[j * m + i + 1] >= 0) s -= v[idx[j * m + i + 1]];
+      if (j > 0 && idx[(j - 1) * m + i] >= 0) s -= v[idx[(j - 1) * m + i]];
+      if (j < m - 1 && idx[(j + 1) * m + i] >= 0) s -= v[idx[(j + 1) * m + i]];
+      out[k] = s / h2;
+    }
+  }
+  function factor(sig) {   // dense LU with partial pivoting of A − σI (fine for N ≈ 400)
+    if (factSigma === sig) return;
+    LU = new Float64Array(N * N); piv = new Int32Array(N);
+    const e = new Float64Array(N), col = new Float64Array(N);
+    for (let c = 0; c < N; c++) { e.fill(0); e[c] = 1; applyA(e, col); for (let r = 0; r < N; r++) LU[r * N + c] = col[r]; LU[c * N + c] -= sig; }
+    for (let k = 0; k < N; k++) {
+      let p = k, best = Math.abs(LU[k * N + k]);
+      for (let i = k + 1; i < N; i++) { const v = Math.abs(LU[i * N + k]); if (v > best) { best = v; p = i; } }
+      piv[k] = p;
+      if (p !== k) for (let j = 0; j < N; j++) { const t = LU[k * N + j]; LU[k * N + j] = LU[p * N + j]; LU[p * N + j] = t; }
+      const d = LU[k * N + k] || 1e-300;
+      for (let i = k + 1; i < N; i++) {
+        const f = LU[i * N + k] / d; LU[i * N + k] = f; if (f === 0) continue;
+        for (let j = k + 1; j < N; j++) LU[i * N + j] -= f * LU[k * N + j];
+      }
+    }
+    factSigma = sig;
+  }
+  function luSolve(b) {
+    const y = Float64Array.from(b);
+    for (let k = 0; k < N; k++) { const p = piv[k]; if (p !== k) { const t = y[k]; y[k] = y[p]; y[p] = t; } }
+    for (let i = 0; i < N; i++) { let s = y[i]; for (let j = 0; j < i; j++) s -= LU[i * N + j] * y[j]; y[i] = s; }
+    for (let i = N - 1; i >= 0; i--) { let s = y[i]; for (let j = i + 1; j < N; j++) s -= LU[i * N + j] * y[j]; y[i] = s / LU[i * N + i]; }
+    return y;
+  }
+  const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+  function normalise(v) { const s = Math.sqrt(dot(v, v)); for (let i = 0; i < v.length; i++) v[i] /= s; }
+  function deflate(v) { found.forEach(f => { const c = dot(v, f.v); for (let i = 0; i < v.length; i++) v[i] -= c * f.v[i]; }); }
+  function startVector() { const r = PK.rng(11 + found.length); x = new Float64Array(N); for (let k = 0; k < N; k++) x[k] = r() - 0.5; if (meSel.value === "inv") deflate(x); normalise(x); }
+  const Ax = () => { const y = new Float64Array(N); applyA(x, y); return y; };
+  function rayleigh() { return dot(x, Ax()); }
+  function resid() { const y = Ax(); let s = 0; for (let k = 0; k < N; k++) s += (y[k] - lam * x[k]) ** 2; return Math.sqrt(s) / Math.abs(lam); }
+  function reset(keepFound) {
+    if (!keepFound) found = [];
+    startVector(); iter = 0; lam = rayleigh(); hist = [resid()]; status = "";
+  }
+  function iterate() {
+    const meth = meSel.value;
+    let y;
+    if (meth === "pow") { y = Ax(); }
+    else { factor(meth === "si" ? sigma : 0); y = luSolve(x); if (meth === "inv") deflate(y); }
+    normalise(y); x = y; iter++;
+    lam = rayleigh(); hist.push(resid());
+  }
+  // exact discrete eigenvalues of the square (for comparison)
+  function squareExact() { const ev = []; for (let p = 1; p <= m; p++) for (let q = 1; q <= m; q++) ev.push(4 / h2 * (Math.sin(p * Math.PI / (2 * (m + 1))) ** 2 + Math.sin(q * Math.PI / (2 * (m + 1))) ** 2)); return ev.sort((a, b) => a - b); }
+
+  function drawMode() {
+    const c = gM; c.fillStyle = "#0f1320"; c.fillRect(0, 0, W, H);
+    const S = Math.min(W, H) - 40, cs = S / m, ox = (W - S) / 2, oy = (H - S) / 2;
+    let mx = 1e-12; for (let k = 0; k < N; k++) mx = Math.max(mx, Math.abs(x[k]));
+    for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+      const k = idx[j * m + i]; const px = ox + i * cs, py = oy + (m - 1 - j) * cs;
+      if (k < 0) { c.fillStyle = "#2a3048"; c.fillRect(px, py, cs + 0.5, cs + 0.5); continue; }
+      const col = Site.diverging(x[k] / mx); c.fillStyle = "rgb(" + (col[0] | 0) + "," + (col[1] | 0) + "," + (col[2] | 0) + ")";
+      c.fillRect(px, py, cs + 0.5, cs + 0.5);
+    }
+    c.fillStyle = "#c3cadb"; c.font = "12px system-ui, sans-serif"; c.textAlign = "left"; c.textBaseline = "top";
+    c.fillText("iteration " + iter + "   λ ≈ " + lam.toFixed(4) + "   ω = √λ ≈ " + Math.sqrt(Math.max(lam, 0)).toFixed(4), 10, 4);
+  }
+  function drawConv() {
+    const c = gC; c.clearRect(0, 0, W, H);
+    const xmax = Math.max(10, hist.length - 1);
+    const A = PK.axes(c, { l: 52, t: 24, w: W - 66, h: H - 62, xr: [0, xmax], yr: [1e-12, 10], ylog: true, xlabel: "iteration", ylabel: "‖Ax − λx‖ / λ",
+      title: "eigen-residual" });
+    A.clip(); PK.poly(c, A, hist.map((_, i) => i), hist.map(v => Math.max(v, 1e-13)), "#2f5bd3", 2.2);
+    PK.poly(c, A, [0, xmax], [1e-8, 1e-8], "#8a92a3", 1, [4, 4]); A.unclip();
+  }
+  function readout() {
+    const meth = meSel.value;
+    let txt = "N = " + N + " unknowns   method: " + (meth === "pow" ? "power iteration (A x)" : meth === "inv" ? "inverse iteration ((A)⁻¹ x, LU factorised once) + deflation" : "shift-invert ((A − σI)⁻¹ x) with σ = " + sigma) + "\n";
+    txt += "current: λ = " + lam.toFixed(6) + "   residual = " + hist[hist.length - 1].toExponential(2) + (status ? "   " + status : "") + "\n";
+    if (found.length) {
+      const ex = shSel.value === "sq" ? squareExact() : null;
+      txt += "found modes: " + found.map((f, i) => "λ" + (i + 1) + " = " + f.lam.toFixed(4) + (ex ? " (exact " + ex[i].toFixed(4) + ")" : "")).join(",  ");
+      if (shSel.value === "L") txt += "   [continuum λ1 = 9.6397]";
+      else txt += "   [continuum λ1 = π²/2 = 4.9348]";
+    } else if (meth === "pow") {
+      const ex = shSel.value === "sq" ? squareExact() : null;
+      txt += "largest eigenvalue" + (ex ? " (exact " + ex[ex.length - 1].toFixed(4) + "; next " + ex[ex.length - 2].toFixed(4) + " — ratio " + (ex[ex.length - 2] / ex[ex.length - 1]).toFixed(5) + ", hence the crawl)" : " ≈ 8/h² = 1152") + "";
+    }
+    ro.textContent = txt;
+  }
+  function draw() { drawMode(); drawConv(); readout(); }
+  function loop() {
+    raf = 0;
+    if (!running || !visible) return;
+    const per = meSel.value === "pow" ? 10 : 1;
+    for (let s = 0; s < per; s++) iterate();
+    const r = hist[hist.length - 1];
+    const maxIt = meSel.value === "pow" ? 3000 : 300;
+    if (r < 1e-8 || iter >= maxIt) {
+      running = false; bRun.textContent = "Run";
+      status = r < 1e-8 ? "converged in " + iter + " iterations" : "stopped after " + iter + " iterations (not converged)";
+      if (r < 1e-8 && meSel.value === "inv" && !found.some(f => Math.abs(f.lam - lam) < 1e-6 * lam && Math.abs(dot(f.v, x)) > 0.5)) found.push({ lam, v: x.slice() });
+    }
+    draw();
+    if (running) raf = requestAnimationFrame(loop);
+  }
+  function kick() { if (running && visible && !raf) raf = requestAnimationFrame(loop); }
+  bRun.addEventListener("click", () => { running = !running; bRun.textContent = running ? "Pause" : "Run"; kick(); });
+  bNext.addEventListener("click", () => {
+    if (meSel.value !== "inv") { meSel.value = "inv"; }
+    if (hist[hist.length - 1] < 1e-8 && !found.some(f => Math.abs(dot(f.v, x)) > 0.5)) found.push({ lam, v: x.slice() });
+    reset(true); running = true; bRun.textContent = "Pause"; draw(); kick();
+  });
+  bReset.addEventListener("click", () => { running = false; bRun.textContent = "Run"; reset(false); draw(); });
+  shSel.addEventListener("change", () => { running = false; bRun.textContent = "Run"; build(); reset(false); draw(); });
+  meSel.addEventListener("change", () => { running = false; bRun.textContent = "Run"; reset(false); draw(); });
+  Site.bindRange(sIn, sOut, v => String(v), v => { sigma = v; if (meSel.value === "si") { running = false; bRun.textContent = "Run"; reset(false); draw(); } });
+  Site.whenVisible(document.getElementById("eig"), () => { visible = true; kick(); }, () => { visible = false; });
+  build(); reset(false); draw();
+})();
+</script>
+</body>
+</html>

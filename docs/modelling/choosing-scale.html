@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choosing the scale — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .fig-card { padding: 10px; }
+  .fig-card svg { width: 100%; height: auto; display: block; }
+  .zone-grid { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .zone-grid .card h3 { font-size: 1.02rem; margin-bottom: .3em; }
+  .zone-grid .card p { font-size: .92rem; margin: .3em 0; }
+  .ms-grid .card svg { width: 100%; height: auto; display: block; margin: 6px 0 10px; }
+  /* map widget */
+  .map-wrap { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  .side-cols { columns: 2; column-gap: 28px; }
+  .side-cols > div { break-inside: avoid; }
+  @media (max-width: 760px) { .side-cols { columns: 1; } }
+  #map-svg { width: 100%; height: auto; display: block; background: #fff; border: 1px solid var(--line); border-radius: 8px; touch-action: none; user-select: none; }
+  #map-svg .mk { cursor: grab; }
+  #map-svg .mk:active { cursor: grabbing; }
+  #map-svg text { font-family: var(--font); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex-wrap: wrap; }
+  .seg .btn { border: none; border-radius: 0; }
+  .seg .btn.sel { background: var(--c-model); color: #fff; }
+  .map-side { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: .88rem; }
+  .map-side h4 { margin: .1em 0 .4em; font-size: .98rem; }
+  .map-side p { margin: .3em 0 .6em; }
+  .map-side ul { margin: .1em 0 .6em; padding-left: 18px; }
+  .map-side li { margin: .12em 0; }
+  .map-side .cat { font-weight: 700; display: flex; align-items: center; gap: 6px; margin-top: .5em; }
+  .map-side .sw { display: inline-block; width: 11px; height: 11px; border-radius: 50%; }
+  .map-side .r { color: var(--ink-faint); font-size: .8rem; white-space: nowrap; }
+  .map-side .sel-box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin-top: 8px; }
+  .lvl-tag { display: inline-block; color: #fff; font-size: .78rem; font-weight: 700; border-radius: 999px; padding: 2px 10px; margin: 0 4px 4px 0; }
+  .controls input[type=text] { font: inherit; font-size: .85rem; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; width: 90px; }
+  .controls input.name { width: 150px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .8rem; color: var(--ink-soft); margin-top: 8px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; background: var(--c); }
+  details { margin: .5em 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+</style>
+</head>
+<body data-root="../" data-page="m-scale">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-model)">Modelling · Step 2</div>
+  <h1>Choosing the scale</h1>
+  <p class="lede">Every phenomenon lives at a characteristic length and time, and so does the question you are asking. A model
+    must <b>resolve</b> the phenomena that control the quantity of interest, may <b>average</b> those that are far smaller or
+    faster, and can treat those that are far larger or slower as <b>boundary conditions or constants</b>. Comparing scales —
+    with ratios, not intuition — tells you which simulation level, or which combination of levels, you need.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#scales">Every phenomenon has a length and a time</a></li>
+    <li><a href="#window">The question has a scale too</a></li>
+    <li><a href="#separation">The scale-separation test</a></li>
+    <li><a href="#multiscale">Hierarchical vs concurrent multiscale</a></li>
+    <li><a href="#flowchart">A decision flowchart</a></li>
+    <li><a href="#map">Live: place your phenomena on the map</a></li>
+    <li><a href="#bracket">Worked conclusion for the bracket</a></li>
+    <li><a href="#check">Check yourself</a></li>
+    <li><a href="#next">What comes next</a></li>
+    <li><a href="#references">References and further reading</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="scales">1. Every phenomenon has a length and a time</h2>
+  <p>In <a href="problem-to-model.html">Step 1</a> we listed the phenomena that could affect the bracket (an aluminium strap,
+    100 × 30 × 5 mm, with an 8 mm bolt hole, heated 20 → 120 °C in about 10 minutes a few times a day). Now give each one two
+    numbers: the <b>length</b> over which it varies and the <b>time</b> in which it happens. Rough values are enough — we only
+    compare orders of magnitude.</p>
+  <table>
+    <tr><th>Phenomenon</th><th>Length $\ell$</th><th>Time $\tau$</th><th>How we estimated it</th></tr>
+    <tr><td>Atomic vibrations</td><td>3 Å</td><td>0.1 ps</td><td>atom spacing; Debye frequency of Al ≈ $k_B\Theta_D/h \approx 9$ THz ($\Theta_D\approx428$ K <a class="cite" href="#ref-8">[8]</a>) → period ≈ $10^{-13}$ s</td></tr>
+    <tr><td>Dislocation glide</td><td>0.1 µm</td><td>~10 ns</td><td>spacing $1/\sqrt{\rho_d}$ for a dislocation density $\rho_d\approx10^{14}$ m⁻² <a class="cite" href="#ref-9">[9]</a>; glide at ~10 m/s</td></tr>
+    <tr><td>Grain-scale cyclic slip</td><td>50 µm</td><td>600 s</td><td>grain size; slip follows each load ramp</td></tr>
+    <tr><td>Crack initiation</td><td>50 µm</td><td>~5×10⁸ s</td><td>a crack about one grain long; <a href="parameters-and-data.html">Step 5</a> estimates a median of ~1.7×10⁴ cycles (≈ 1.7×10⁴ × 8 h ≈ 5×10⁸ s), with a wide 5–95 % band of 1.8×10³–4.4×10⁵ cycles</td></tr>
+    <tr><td>Crack growth</td><td>1 mm</td><td>~10⁸ s</td><td>engineering crack size; years of service</td></tr>
+    <tr><td>Stress gradient at the hole</td><td>4 mm</td><td>600 s</td><td>the concentration decays over about one hole radius; follows the load</td></tr>
+    <tr><td>Heat through the thickness</td><td>5 mm</td><td>0.4 s</td><td>$t^2/a = (0.005)^2/6.2\times10^{-5}$</td></tr>
+    <tr><td>Heat along the strap</td><td>50 mm</td><td>40 s</td><td>$L^2/a = (0.05)^2/6.2\times10^{-5}$ (160 s over the full 100 mm)</td></tr>
+    <tr><td>Elastic waves</td><td>0.1 m</td><td>20 µs</td><td>$L/c$ with $c=\sqrt{E/\rho}=\sqrt{70\times10^9/2700}\approx 5.1$ km/s</td></tr>
+    <tr><td>Warm-up (load ramp)</td><td>0.1 m</td><td>600 s</td><td>given: about 10 minutes</td></tr>
+    <tr><td>Machine on/off cycle</td><td>0.1 m</td><td>~3×10⁴ s</td><td>a few cycles per day → ~8 h period</td></tr>
+    <tr><td>Bolt preload</td><td>13 mm</td><td>constant</td><td>bolt-head diameter; set once at assembly (plotted at the 20-year life, 6×10⁸ s)</td></tr>
+  </table>
+  <p>These span <b>nine decades in length and more than twenty in time</b>. No single simulation can resolve all of them —
+    a molecular-dynamics run of the bracket would need ~$10^{24}$ atoms (15 cm³ × $6\times10^{22}$ atoms/cm³) and, at a
+    femtosecond per step, $6\times10^{16}$ time steps per minute. The question is which ones you <em>must</em> resolve.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="window">2. The question has a scale too</h2>
+  <p>A quantity of interest defines a <b>window</b> on the length–time map:</p>
+  <ul>
+    <li><b>Lower length bound $\ell_{\min}$</b> — the smallest feature that changes the QoI. For the stress at the hole it is the
+      hole radius (4 mm): the stress varies over that distance, so the mesh must be finer than it.</li>
+    <li><b>Upper length bound $\ell_{\max}$</b> — the size of the domain you need to include (the strap, ~0.1–0.2 m).</li>
+    <li><b>Lower time bound $\tau_{\min}$</b> — the fastest change in the loading that matters (the warm-up: tens of seconds
+      at the fastest).</li>
+    <li><b>Upper time bound $\tau_{\max}$</b> — how long you need to follow the system (one cycle? a year of cycles?).</li>
+  </ul>
+  <p>Everything inside the window must appear explicitly in the model. Everything well outside it should <em>not</em> — not
+    because it is unimportant, but because it can be represented more cheaply.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="separation">3. The scale-separation test</h2>
+  <p>For each phenomenon compare its scale with the window edge it is closest to. The ratio
+    $$\epsilon = \frac{\ell_{\text{phenomenon}}}{\ell_{\text{window}}}\quad\text{or}\quad \epsilon = \frac{\tau_{\text{phenomenon}}}{\tau_{\text{window}}}$$
+    decides how it enters the model. A factor of 10 is the usual working threshold; homogenisation theory makes it precise
+    by expanding in powers of $\epsilon$ — the errors of averaging are of order $\epsilon$ away from boundaries and
+    other places where the fields vary sharply <a class="cite" href="#ref-4">[4]</a>.</p>
+  <div class="grid zone-grid">
+    <div class="card"><span class="band" style="background:#2e9a4f"></span><h3 style="color:#2e9a4f">$\epsilon \ll 1$: average</h3>
+      <p>Far smaller or faster. Replace it by its <b>average effect</b>: an effective material property (homogenisation) or
+        instantaneous equilibrium (quasi-static, quasi-steady).</p>
+      <p class="meta">Bracket: grain 50 µm / hole radius 4 mm = 0.0125 → isotropic $E,\nu,\alpha$. Waves 20 µs / warm-up 600 s
+        = $3\times10^{-8}$ → no inertia. Through-thickness 0.4 s / 600 s = $7\times10^{-4}$ → uniform through the thickness.</p></div>
+    <div class="card"><span class="band" style="background:#1d2330"></span><h3>$\epsilon\sim 1$ and inside: resolve</h3>
+      <p>Comparable to the window. Must be <b>represented explicitly</b> — in the mesh, in the time steps, in the equations.</p>
+      <p class="meta">Bracket: heat along the strap, 40–160 s vs 600 s (ratio 0.07–0.27) → keep the transient heat equation;
+        the hole (4 mm) → mesh it finely.</p></div>
+    <div class="card"><span class="band" style="background:#c4532f"></span><h3 style="color:#c4532f">$\epsilon\sim 0.1$–$10$ outside: trouble</h3>
+      <p>Just outside the window. <b>Scale separation is weak</b>: averaging is inaccurate, resolving is expensive. Enlarge the
+        window, or couple two levels concurrently.</p>
+      <p class="meta">Bracket: a short crack of 0.1–0.5 mm is only 2–10 grains long → crack growth depends on individual
+        grains (the “short-crack” regime).</p></div>
+    <div class="card"><span class="band" style="background:#d9822b"></span><h3 style="color:#d9822b">$\epsilon \gg 1$: boundary condition</h3>
+      <p>Far larger or slower. It sets the <b>stage</b>: a boundary condition, a constant load, a fixed parameter.</p>
+      <p class="meta">Bracket: one cycle (8 h) vs the 20-year life: ratio $5\times10^{-5}$ → simulate one stabilised cycle,
+        then <em>count</em> cycles with a fatigue law instead of simulating 22&nbsp;000 of them. The bolt preload is a constant.</p></div>
+  </div>
+  <div class="callout idea"><p><b>Time scales work the same way as lengths.</b> A process much faster than your window has
+    already finished — treat it as equilibrium. A process much slower has not started — treat it as frozen. Only processes
+    on your time scale need time-stepping. This is why the bracket's <em>mechanics</em> is quasi-static while its
+    <em>temperature</em> is transient: same part, same load, different ratios.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="multiscale">4. Hierarchical vs concurrent multiscale</h2>
+  <p>When the QoI depends on something below the window, the lower scale has to be modelled somewhere. There are two ways of
+    connecting the levels <a class="cite" href="#ref-1">[1]</a><a class="cite" href="#ref-3">[3]</a>:</p>
+  <div class="grid grid-2 ms-grid">
+    <div class="card"><span class="band" style="background:#7b4bc4"></span><h3>Hierarchical (sequential)</h3>
+      <svg viewBox="0 0 360 170" role="img" aria-label="Hierarchical multiscale: lower-level models run first and pass parameters up">
+        <defs><marker id="ms-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d2330"/></marker></defs>
+        <g font-family="Segoe UI, system-ui, sans-serif" font-size="12">
+          <rect x="8" y="110" width="96" height="46" rx="8" fill="#2f6db5" opacity=".9"/><text x="56" y="131" text-anchor="middle" fill="#fff" font-weight="700">DFT / MD</text><text x="56" y="147" text-anchor="middle" fill="#fff" font-size="10.5">run once, offline</text>
+          <rect x="132" y="62" width="96" height="46" rx="8" fill="#2e9a4f" opacity=".9"/><text x="180" y="83" text-anchor="middle" fill="#fff" font-weight="700">RVE / tests</text><text x="180" y="99" text-anchor="middle" fill="#fff" font-size="10.5">grains, specimens</text>
+          <rect x="256" y="14" width="96" height="46" rx="8" fill="#d9822b" opacity=".95"/><text x="304" y="35" text-anchor="middle" fill="#fff" font-weight="700">continuum</text><text x="304" y="51" text-anchor="middle" fill="#fff" font-size="10.5">the bracket</text>
+          <path d="M104 120 C 120 110, 120 100, 132 92" fill="none" stroke="#1d2330" stroke-width="1.6" marker-end="url(#ms-a)"/>
+          <path d="M228 72 C 244 62, 244 52, 256 44" fill="none" stroke="#1d2330" stroke-width="1.6" marker-end="url(#ms-a)"/>
+          <text x="100" y="96" text-anchor="end" fill="#4b5468" font-size="11">E, α, slip</text>
+          <text x="224" y="48" text-anchor="end" fill="#4b5468" font-size="11">fatigue law</text>
+          <text x="180" y="160" fill="#4b5468" font-size="11">one-way: parameters flow up</text>
+        </g>
+      </svg>
+      <p>Run the lower-level model (or experiment) first, extract <b>parameters or a constitutive law</b>, and pass them up.
+        One-way, cheap, and by far the most common. It requires scale separation ($\epsilon\ll1$).</p>
+      <p class="meta">Examples: DFT → elastic constants; MD → diffusion coefficients; crystal-plasticity simulations of a
+        grain aggregate → fatigue parameters; strain-controlled specimen tests → Coffin–Manson constants.</p></div>
+    <div class="card"><span class="band" style="background:#c4532f"></span><h3>Concurrent (simultaneous)</h3>
+      <svg viewBox="0 0 360 170" role="img" aria-label="Concurrent multiscale: an atomistic region embedded in a continuum mesh, exchanging data every step">
+        <g font-family="Segoe UI, system-ui, sans-serif" font-size="12">
+          <rect x="10" y="10" width="340" height="130" rx="8" fill="#fdf3e8" stroke="#d9822b"/>
+          <g stroke="#e8c49e" stroke-width="1">
+            <path d="M10 36 H350 M10 62 H350 M10 88 H350 M10 114 H350"/>
+            <path d="M44 10 V140 M78 10 V140 M112 10 V140 M146 10 V140 M214 10 V140 M248 10 V140 M282 10 V140 M316 10 V140 M180 10 V140"/>
+          </g>
+          <polygon points="10.0,64.3 14.4,64.5 18.9,64.6 23.4,64.7 27.8,64.9 32.2,65.0 36.7,65.2 41.1,65.3 45.6,65.5 50.0,65.6 54.5,65.8 59.0,65.9 63.4,66.1 67.8,66.2 72.3,66.4 76.8,66.6 81.2,66.7 85.7,66.9 90.1,67.1 94.5,67.3 99.0,67.5 103.5,67.6 107.9,67.8 112.3,68.0 116.8,68.2 121.2,68.5 125.7,68.7 130.2,68.9 134.6,69.2 139.1,69.4 143.5,69.7 147.9,69.9 152.4,70.2 156.8,70.5 161.3,70.9 165.8,71.2 170.2,71.6 174.7,72.1 179.1,72.6 183.6,73.3 188.0,75.0 188.0,75.0 183.6,76.7 179.1,77.4 174.7,77.9 170.2,78.4 165.8,78.8 161.3,79.1 156.8,79.5 152.4,79.8 147.9,80.1 143.5,80.3 139.1,80.6 134.6,80.8 130.2,81.1 125.7,81.3 121.2,81.5 116.8,81.8 112.3,82.0 107.9,82.2 103.5,82.4 99.0,82.5 94.5,82.7 90.1,82.9 85.7,83.1 81.2,83.3 76.8,83.4 72.3,83.6 67.8,83.8 63.4,83.9 59.0,84.1 54.5,84.2 50.0,84.4 45.6,84.5 41.1,84.7 36.7,84.8 32.2,85.0 27.8,85.1 23.4,85.3 18.9,85.4 14.4,85.5 10.0,85.7" fill="#fbfaf7" stroke="#c4532f" stroke-width="1.6" stroke-linejoin="round"/>
+          <circle cx="180" cy="75" r="44" fill="#eaf0fa" stroke="#2f6db5" stroke-width="2"/>
+          <polygon points="10.0,64.3 14.4,64.5 18.9,64.6 23.4,64.7 27.8,64.9 32.2,65.0 36.7,65.2 41.1,65.3 45.6,65.5 50.0,65.6 54.5,65.8 59.0,65.9 63.4,66.1 67.8,66.2 72.3,66.4 76.8,66.6 81.2,66.7 85.7,66.9 90.1,67.1 94.5,67.3 99.0,67.5 103.5,67.6 107.9,67.8 112.3,68.0 116.8,68.2 121.2,68.5 125.7,68.7 130.2,68.9 134.6,69.2 139.1,69.4 143.5,69.7 147.9,69.9 152.4,70.2 156.8,70.5 161.3,70.9 165.8,71.2 170.2,71.6 174.7,72.1 179.1,72.6 183.6,73.3 188.0,75.0 188.0,75.0 183.6,76.7 179.1,77.4 174.7,77.9 170.2,78.4 165.8,78.8 161.3,79.1 156.8,79.5 152.4,79.8 147.9,80.1 143.5,80.3 139.1,80.6 134.6,80.8 130.2,81.1 125.7,81.3 121.2,81.5 116.8,81.8 112.3,82.0 107.9,82.2 103.5,82.4 99.0,82.5 94.5,82.7 90.1,82.9 85.7,83.1 81.2,83.3 76.8,83.4 72.3,83.6 67.8,83.8 63.4,83.9 59.0,84.1 54.5,84.2 50.0,84.4 45.6,84.5 41.1,84.7 36.7,84.8 32.2,85.0 27.8,85.1 23.4,85.3 18.9,85.4 14.4,85.5 10.0,85.7" fill="#fbfaf7" stroke="#c4532f" stroke-width="1.6" stroke-linejoin="round"/>
+          <g fill="#2f6db5"><circle cx="158.0" cy="41.2" r="3.1"/><circle cx="169.0" cy="41.3" r="3.1"/><circle cx="180.0" cy="41.4" r="3.1"/><circle cx="191.0" cy="41.7" r="3.1"/><circle cx="202.0" cy="41.7" r="3.1"/><circle cx="152.5" cy="50.2" r="3.1"/><circle cx="163.5" cy="50.4" r="3.1"/><circle cx="174.5" cy="50.6" r="3.1"/><circle cx="185.5" cy="50.9" r="3.1"/><circle cx="196.5" cy="51.2" r="3.1"/><circle cx="207.5" cy="51.2" r="3.1"/><circle cx="147.0" cy="58.7" r="3.1"/><circle cx="158.0" cy="59.0" r="3.1"/><circle cx="169.0" cy="59.3" r="3.1"/><circle cx="180.0" cy="59.8" r="3.1"/><circle cx="191.0" cy="60.7" r="3.1"/><circle cx="202.0" cy="60.7" r="3.1"/><circle cx="213.0" cy="60.7" r="3.1"/><circle cx="141.5" cy="66.2" r="3.1"/><circle cx="152.5" cy="66.7" r="3.1"/><circle cx="163.5" cy="67.3" r="3.1"/><circle cx="174.5" cy="68.1" r="3.1"/><circle cx="185.5" cy="69.3" r="3.1"/><circle cx="196.5" cy="70.2" r="3.1"/><circle cx="207.5" cy="70.2" r="3.1"/><circle cx="218.5" cy="70.2" r="3.1"/><circle cx="147.0" cy="83.5" r="3.1"/><circle cx="158.0" cy="83.0" r="3.1"/><circle cx="169.0" cy="82.3" r="3.1"/><circle cx="180.0" cy="81.4" r="3.1"/><circle cx="191.0" cy="79.8" r="3.1"/><circle cx="202.0" cy="79.8" r="3.1"/><circle cx="213.0" cy="79.8" r="3.1"/><circle cx="152.5" cy="91.2" r="3.1"/><circle cx="163.5" cy="90.8" r="3.1"/><circle cx="174.5" cy="90.4" r="3.1"/><circle cx="185.5" cy="89.8" r="3.1"/><circle cx="196.5" cy="89.3" r="3.1"/><circle cx="207.5" cy="89.3" r="3.1"/><circle cx="158.0" cy="99.7" r="3.1"/><circle cx="169.0" cy="99.5" r="3.1"/><circle cx="180.0" cy="99.3" r="3.1"/><circle cx="191.0" cy="98.8" r="3.1"/><circle cx="202.0" cy="98.8" r="3.1"/><circle cx="163.5" cy="108.8" r="3.1"/><circle cx="174.5" cy="108.7" r="3.1"/><circle cx="185.5" cy="108.5" r="3.1"/><circle cx="196.5" cy="108.3" r="3.1"/></g>
+          <path d="M188 75 L229 53" stroke="#c4532f" stroke-width="1.2"/><text x="231" y="51" fill="#c4532f" font-size="10.5" font-weight="700">crack tip</text>
+          <text x="180" y="132" text-anchor="middle" fill="#2f6db5" font-size="11" font-weight="700">atoms at the crack tip</text>
+          <text x="60" y="160" fill="#4b5468" font-size="11">both run together; data exchanged at the interface every step</text>
+        </g>
+      </svg>
+      <p>Both levels are simulated <b>at the same time</b>, each in its own region or at each point, exchanging data every step.
+        Needed where separation fails ($\epsilon\sim1$, e.g. at a crack tip) or where no closed-form law captures the small-scale
+        response. Expensive and delicate at the interface.</p>
+      <p class="meta">Examples: QM/MM (a quantum region inside a classical molecular model) <a class="cite" href="#ref-5">[5]</a>; quasicontinuum
+        <a class="cite" href="#ref-6">[6]</a> and atomistic-to-continuum coupling at crack tips; FE² (an RVE solved at every integration point — it
+        still assumes separation, but computes the material response on the fly instead of from a formula) <a class="cite" href="#ref-7">[7]</a>.</p></div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="flowchart">5. A decision flowchart</h2>
+  <p>Apply this to every phenomenon on your list. The answers tell you what the model must resolve, what it may average and
+    where you need a second level.</p>
+  <figure>
+    <div class="card fig-card" style="max-width:860px;margin:0 auto">
+    <svg viewBox="0 0 860 650" role="img" aria-label="Decision flowchart for choosing the level of a model">
+      <defs><marker id="fc-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d2330"/></marker></defs>
+      <g font-family="Segoe UI, system-ui, sans-serif" text-anchor="middle">
+        <rect x="230" y="10" width="400" height="52" rx="10" fill="#fff" stroke="#b8456b" stroke-width="2"/>
+        <text x="430" y="32" font-size="13.5" font-weight="700" fill="#b8456b">Quantity of interest → its window</text>
+        <text x="430" y="50" font-size="11.5" fill="#4b5468">lengths: smallest controlling feature … domain; times: fastest … slowest</text>
+        <line x1="430" y1="62" x2="430" y2="80" stroke="#1d2330" stroke-width="1.6" marker-end="url(#fc-a)"/>
+        <rect x="230" y="82" width="400" height="44" rx="10" fill="#fff" stroke="#1d2330" stroke-width="1.5"/>
+        <text x="430" y="103" font-size="13" font-weight="700" fill="#1d2330">For each phenomenon: estimate its ℓ and τ</text>
+        <text x="430" y="119" font-size="11.5" fill="#4b5468">order of magnitude is enough</text>
+        <line x1="430" y1="126" x2="430" y2="142" stroke="#1d2330" stroke-width="1.6" marker-end="url(#fc-a)"/>
+        <!-- D1 -->
+        <polygon points="430,144 600,189 430,234 260,189" fill="#fff" stroke="#1d2330" stroke-width="1.5"/>
+        <text x="430" y="186" font-size="12.5" font-weight="700" fill="#1d2330">Far larger or slower</text>
+        <text x="430" y="202" font-size="12.5" font-weight="700" fill="#1d2330">than the window? (×10)</text>
+        <line x1="600" y1="189" x2="638" y2="189" stroke="#1d2330" stroke-width="1.6" marker-end="url(#fc-a)"/><text x="618" y="182" font-size="11" fill="#1d2330">yes</text>
+        <rect x="640" y="160" width="210" height="58" rx="10" fill="#fff" stroke="#d9822b" stroke-width="2"/>
+        <text x="745" y="183" font-size="13" font-weight="700" fill="#d9822b">Boundary condition</text>
+        <text x="745" y="203" font-size="11.5" fill="#4b5468">or constant: bolt preload, life</text>
+        <line x1="430" y1="234" x2="430" y2="252" stroke="#1d2330" stroke-width="1.6" marker-end="url(#fc-a)"/><text x="442" y="247" font-size="11" text-anchor="start" fill="#1d2330">no</text>
+        <!-- D2 -->
+        <polygon points="430,254 600,299 430,344 260,299" fill="#fff" stroke="#1d2330" stroke-width="1.5"/>
+        <text x="430" y="296" font-size="12.5" font-weight="700" fill="#1d2330">Inside the window?</text>
+        <text x="430" y="312" font-size="11.5" fill="#4b5468">ℓ and τ both within the bounds</text>
+        <line x1="600" y1="299" x2="638" y2="299" stroke="#1d2330" stroke-width="1.6" marker-end="url(#fc-a)"/><text x="618" y="292" font-size="11" fill="#1d2330">yes</text>
+        <rect x="640" y="270" width="210" height="58" rx="10" fill="#fff" stroke="#1d2330" stroke-width="2"/>
+        <text x="745" y="293" font-size="13" font-weight="700" fill="#1d2330">Resolve it explicitly</text>
+        <text x="745" y="313" font-size="11.5" fill="#4b5468">mesh, time steps, equations</text>
+        <line x1="430" y1="344" x2="430" y2="362" stroke="#1d2330" stroke-width="1.6" marker-end="url(#fc-a)"/><text x="442" y="357" font-size="11" text-anchor="start" fill="#1d2330">no</text>
+        <!-- D3 -->
+        <polygon points="430,364 600,409 430,454 260,409" fill="#fff" stroke="#1d2330" stroke-width="1.5"/>
+        <text x="430" y="406" font-size="12.5" font-weight="700" fill="#1d2330">Far smaller or faster</text>
+        <text x="430" y="422" font-size="12.5" font-weight="700" fill="#1d2330">than the window? (×10)</text>
+        <line x1="600" y1="409" x2="638" y2="409" stroke="#1d2330" stroke-width="1.6" marker-end="url(#fc-a)"/><text x="618" y="402" font-size="11" fill="#1d2330">no</text>
+        <rect x="640" y="380" width="210" height="58" rx="10" fill="#fff" stroke="#c4532f" stroke-width="2"/>
+        <text x="745" y="403" font-size="13" font-weight="700" fill="#c4532f">Weak separation</text>
+        <text x="745" y="423" font-size="11.5" fill="#4b5468">enlarge window or go concurrent</text>
+        <line x1="430" y1="454" x2="430" y2="472" stroke="#1d2330" stroke-width="1.6" marker-end="url(#fc-a)"/><text x="442" y="467" font-size="11" text-anchor="start" fill="#1d2330">yes</text>
+        <!-- D4 -->
+        <polygon points="430,474 600,519 430,564 260,519" fill="#fff" stroke="#1d2330" stroke-width="1.5"/>
+        <text x="430" y="516" font-size="12.5" font-weight="700" fill="#1d2330">Do its details control</text>
+        <text x="430" y="532" font-size="12.5" font-weight="700" fill="#1d2330">the QoI?</text>
+        <line x1="600" y1="519" x2="638" y2="519" stroke="#1d2330" stroke-width="1.6" marker-end="url(#fc-a)"/><text x="618" y="512" font-size="11" fill="#1d2330">no</text>
+        <rect x="640" y="490" width="210" height="58" rx="10" fill="#fff" stroke="#2e9a4f" stroke-width="2"/>
+        <text x="745" y="513" font-size="13" font-weight="700" fill="#2e9a4f">Average it</text>
+        <text x="745" y="533" font-size="11.5" fill="#4b5468">effective property, quasi-static</text>
+        <line x1="430" y1="564" x2="430" y2="584" stroke="#1d2330" stroke-width="1.6" marker-end="url(#fc-a)"/><text x="442" y="578" font-size="11" text-anchor="start" fill="#1d2330">yes</text>
+        <rect x="230" y="586" width="400" height="56" rx="10" fill="#fff" stroke="#7b4bc4" stroke-width="2"/>
+        <text x="430" y="609" font-size="13" font-weight="700" fill="#7b4bc4">Hierarchical multiscale</text>
+        <text x="430" y="628" font-size="11.5" fill="#4b5468">lower-level model or test → parameters / law passed up</text>
+        <!-- result note -->
+        <rect x="14" y="270" width="214" height="132" rx="10" fill="#fbfaf7" stroke="#b9b4a8" stroke-dasharray="5 4"/>
+        <text x="121" y="295" font-size="12.5" font-weight="700" fill="#1d2330">Result</text>
+        <text x="121" y="317" font-size="11.5" fill="#4b5468">level of your model =</text>
+        <text x="121" y="335" font-size="11.5" fill="#4b5468">the level that covers</text>
+        <text x="121" y="353" font-size="11.5" fill="#4b5468">the window, plus every</text>
+        <text x="121" y="371" font-size="11.5" fill="#4b5468">lower level that feeds</text>
+        <text x="121" y="389" font-size="11.5" fill="#4b5468">it parameters</text>
+      </g>
+    </svg></div>
+    <figcaption>Choosing the level(s), one phenomenon at a time. “×10” is the working threshold for “far”.</figcaption>
+  </figure>
+
+  <!-- ===================================================================== -->
+  <h2 id="map">6. Live: place your phenomena on the map</h2>
+  <div class="widget" id="smap">
+    <p class="widget-title">The bracket's phenomena on the length–time map</p>
+    <p class="widget-sub">Pick a quantity of interest: the dashed box is its window, the dotted box the factor-10 margin around it.
+      Markers are coloured by the verdict of the scale-separation test. <b>Drag a marker</b> to see how its verdict changes;
+      click it for details; add your own phenomenon below. Faint regions show the typical reach of each simulation level.</p>
+    <div class="controls" style="margin-top:0;margin-bottom:10px">
+      <span class="seg" id="smap-q">
+        <button class="btn sel" data-q="temp">Temperature field</button>
+        <button class="btn" data-q="stress">Stress at the hole</button>
+        <button class="btn" data-q="init">Cycles to crack initiation</button>
+        <button class="btn" data-q="growth">Crack growth rate</button>
+      </span>
+    </div>
+    <div class="map-wrap">
+      <div>
+        <svg id="map-svg" viewBox="0 0 720 470" role="img" aria-label="Log-log map of length scale versus time scale with the bracket's phenomena"></svg>
+        <div class="legend">
+          <span style="--c:#1d2330">resolve</span><span style="--c:#2e9a4f">average</span><span style="--c:#7b4bc4">hierarchical (feeds the QoI)</span>
+          <span style="--c:#d9822b">boundary condition / constant</span><span style="--c:#c4532f">weak separation</span><span style="--c:#c9c4b8">no effect on this QoI</span>
+        </div>
+      </div>
+      <div class="map-side" id="smap-side"></div>
+    </div>
+    <div class="controls">
+      <label>name <input type="text" class="name" id="smap-name" value="my phenomenon"></label>
+      <label>length (m) <input type="text" id="smap-l" value="1e-3"></label>
+      <label>time (s) <input type="text" id="smap-t" value="1"></label>
+      <label><input type="checkbox" id="smap-ctrl"> controls the QoI</label>
+      <button class="btn primary" id="smap-add">Add</button>
+      <button class="btn" id="smap-reset">Reset markers</button>
+    </div>
+    <div class="readout" id="smap-msg"></div>
+  </div>
+  <div class="callout ok"><p><b>Try this.</b> With “Stress at the hole” selected, drag the grain marker to the right until
+    the grain is ~1 mm. It turns red, then black: a part whose grains are as big as its hole can no longer be modelled with
+    homogenised properties. Then drag “heat along the strap” down below 1 s (a tiny part): the temperature becomes
+    quasi-steady and the transient equation can be dropped.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="bracket">7. Worked conclusion for the bracket</h2>
+  <table>
+    <tr><th>QoI</th><th>Level(s)</th><th>Model</th><th>What comes from below</th></tr>
+    <tr><td>Temperature history</td><td><span class="tag cont">continuum</span></td>
+      <td>Transient heat conduction with convection; uniform through the thickness (0.4 s ≪ 600 s).</td>
+      <td>$k$, $\rho$, $c$ from handbooks (physically: electrons and lattice vibrations).</td></tr>
+    <tr><td>Stress / strain range at the hole</td><td><span class="tag cont">continuum</span></td>
+      <td>Quasi-static, small-strain thermo-mechanics; hole meshed finely; elasto-plastic once the hole yields.</td>
+      <td>Isotropic $E$, $\nu$, $\alpha$ and a cyclic stress–strain curve: grains averaged (ratio 0.0125).</td></tr>
+    <tr><td>Cycles to crack initiation $N_i$</td><td><span class="tag cont">continuum</span> + <span class="tag meso">mesoscale</span> (optional)</td>
+      <td>A continuum fatigue criterion (e.g. strain-life with a mean-stress correction) applied to the stabilised cycle at the hole.</td>
+      <td>Fatigue constants from specimen tests (hierarchical, from experiments). If microstructure matters — coarse grains,
+        scatter, texture — a <a href="../levels/mesoscale.html">mesoscale</a> crystal-plasticity sub-model of the grains at the hot spot.</td></tr>
+    <tr><td>Crack growth to failure</td><td><span class="tag cont">continuum</span></td>
+      <td>Linear-elastic fracture mechanics ($\Delta K$ and a Paris law) or a phase-field fracture model at the continuum level.</td>
+      <td>Paris constants from crack-growth tests; short cracks (≲ 0.5 mm, ~10 grains) are microstructure-sensitive.</td></tr>
+    <tr><td>Why the parameters have their values</td><td><span class="tag atom">atomistic</span> <span class="tag elec">electronic</span></td>
+      <td>Not needed to answer the question.</td>
+      <td><a href="../levels/atomistic.html">Atomistic</a> and electronic models explain $E$, $\alpha$, slip and dislocation behaviour — useful
+        for designing a new alloy, not for checking this bracket.</td></tr>
+  </table>
+  <div class="callout"><p><b>Bottom line.</b> The bracket is a <a href="../levels/continuum.html">continuum</a> problem with
+    one hierarchical link: the grain-scale physics of fatigue initiation enters through a fatigue law calibrated on tests (or,
+    if needed, a mesoscale model). Electrons and atoms are “inside” the material parameters — they matter, but they do not
+    need to be simulated.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">8. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>Why can the bracket's mechanics be quasi-static while its temperature must be transient?</summary>
+      <p>Mechanical equilibrium is set by elastic waves, which cross the strap in 20 µs — $3\times10^{-8}$ of the 600 s warm-up.
+        Heat needs 40–160 s to cross the strap — a ratio of 0.07–0.27 with the warm-up, not small enough to ignore.</p></details>
+    <details><summary>A 0.3 mm thick foil bracket of the same alloy has 20 µm grains. Can you still use isotropic homogenised properties?</summary>
+      <p>Grain / thickness = 20 µm / 0.3 mm ≈ 0.07: only ~15 grains through the thickness. That is at the edge of the
+        factor-10 rule; individual grain orientations start to matter, and scatter between parts increases. A mesoscale check
+        (a few grain-resolved realisations) is advisable.</p></details>
+    <details><summary>Why not simply simulate all 22&nbsp;000 cycles?</summary>
+      <p>The cycle (8 h) is $5\times10^{-5}$ of the life. After a few cycles the stress–strain loop at the hole stabilises,
+        so one stabilised cycle plus a fatigue law that <em>counts</em> cycles gives the same answer at a ten-thousandth of the
+        cost. (Where the loop keeps evolving, “cycle-jump” methods extrapolate over blocks of cycles.)</p></details>
+    <details><summary>Is FE² hierarchical or concurrent?</summary>
+      <p>Computationally concurrent — a micro-model is solved at every macro integration point during the run — but it still
+        assumes scale separation (the RVE is much smaller than the macro gradients). It replaces a closed-form constitutive law,
+        not the separation assumption.</p></details>
+    <details><summary>Your colleague proposes DFT for the bracket “to be accurate”. What is the order-of-magnitude objection?</summary>
+      <p>The strap holds about 15 cm³ × $6\times10^{22}$ atoms/cm³ ≈ $10^{24}$ atoms; DFT handles ~$10^3$ atoms for picoseconds.
+        Apart from the cost, the QoI window (mm–m, seconds–years) lies about 6 decades in length and 11 or more decades in time
+        beyond DFT's reach (~nm, ~10 ps).</p></details>
+  </div>
+
+  <!-- ===================================================================== -->
+  <h2 id="next">9. What comes next</h2>
+  <p>We know the level: continuum thermo-mechanics, with a calibrated fatigue law. Now we must write down its equations —
+    balance laws, kinematics and, above all, the constitutive laws: <a href="choosing-equations.html">Step 3: Choosing the
+    equations →</a></p>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Tadmor, E. B. &amp; Miller, R. E. (2011). <i>Modeling Materials: Continuum, Atomistic and Multiscale Techniques</i>. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9781139003582">doi:10.1017/CBO9781139003582</a>
+      <span class="why">The levels (DFT, MD, continuum) and hierarchical vs concurrent multiscale methods.</span></li>
+    <li id="ref-2">Fish, J. (2013). <i>Practical Multiscaling</i>. Wiley.
+      <span class="why">Engineering view of homogenisation, FE² and multiscale strategies.</span></li>
+    <li id="ref-3">E, W. (2011). <i>Principles of Multiscale Modeling</i>. Cambridge University Press.
+      <span class="why">Mathematical framework: scale separation, sequential vs concurrent coupling.</span></li>
+    <li id="ref-4">Bensoussan, A., Lions, J.-L. &amp; Papanicolaou, G. (1978). <i>Asymptotic Analysis for Periodic Structures</i>. North-Holland (reprinted AMS Chelsea, 2011).
+      <span class="why">Homogenisation as an expansion in the scale ratio $\epsilon$.</span></li>
+    <li id="ref-5">Warshel, A. &amp; Levitt, M. (1976). Theoretical studies of enzymic reactions: dielectric, electrostatic and steric stabilization of the carbonium ion in the reaction of lysozyme. <i>J. Mol. Biol.</i> 103, 227–249.
+      <a href="https://doi.org/10.1016/0022-2836(76)90311-9">doi:10.1016/0022-2836(76)90311-9</a>
+      <span class="why">The first QM/MM model.</span></li>
+    <li id="ref-6">Tadmor, E. B., Ortiz, M. &amp; Phillips, R. (1996). Quasicontinuum analysis of defects in solids. <i>Philos. Mag. A</i> 73, 1529–1563.
+      <a href="https://doi.org/10.1080/01418619608243000">doi:10.1080/01418619608243000</a>
+      <span class="why">The quasicontinuum method (atomistic detail only where needed).</span></li>
+    <li id="ref-7">Feyel, F. &amp; Chaboche, J.-L. (2000). FE² multiscale approach for modelling the elastoviscoplastic behaviour of long fibre SiC/Ti composite materials. <i>Comput. Methods Appl. Mech. Engrg.</i> 183, 309–330.
+      <a href="https://doi.org/10.1016/S0045-7825(99)00224-8">doi:10.1016/S0045-7825(99)00224-8</a>
+      <span class="why">The FE² method: an RVE solved at every macroscopic integration point.</span></li>
+    <li id="ref-8">Kittel, C. (2005). <i>Introduction to Solid State Physics</i>, 8th ed. Wiley.
+      <span class="why">Debye temperature of aluminium (≈ 428 K) behind the atomic-vibration time scale.</span></li>
+    <li id="ref-9">Hull, D. &amp; Bacon, D. J. (2011). <i>Introduction to Dislocations</i>, 5th ed. Butterworth-Heinemann.
+      <span class="why">Dislocation densities and glide behind the dislocation length and time scales.</span></li>
+    <li id="ref-10">Suresh, S. (1998). <i>Fatigue of Materials</i>, 2nd ed. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9780511806575">doi:10.1017/CBO9780511806575</a>
+      <span class="why">Crack initiation in grains and the microstructure-sensitive short-crack regime.</span></li>
+  </ol>
+
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* ===================== Length–time map with draggable phenomena ===================== */
+(function () {
+  const svg = document.getElementById("map-svg");
+  if (!svg) return;
+  const NS = "http://www.w3.org/2000/svg";
+  const side = document.getElementById("smap-side"), msg = document.getElementById("smap-msg");
+  const L = 78, R = 700, T = 24, B = 420;
+  const xlo = -11, xhi = 1, ylo = -16, yhi = 10;                 // log10 metres, log10 seconds
+  const X = v => L + (v - xlo) / (xhi - xlo) * (R - L);
+  const Y = v => B - (v - ylo) / (yhi - ylo) * (B - T);
+  const iX = px => xlo + (px - L) / (R - L) * (xhi - xlo);
+  const iY = py => ylo + (B - py) / (B - T) * (yhi - ylo);
+  const lg = Math.log10;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const el =(tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); (parent || svg).appendChild(e); return e; };
+  const tx = (x, y, s, attrs, parent) => { const t = el("text", Object.assign({ x, y }, attrs), parent); t.textContent = s; return t; };
+
+  const COL = { resolve: "#1d2330", below: "#2e9a4f", hier: "#7b4bc4", above: "#d9822b", border: "#c4532f", none: "#c9c4b8" };
+  const CATNAME = { resolve: "Resolve explicitly", hier: "Hierarchical: lower level feeds the QoI", below: "Average (homogenise / quasi-static)",
+    above: "Boundary condition / constant", border: "Weak scale separation", none: "No effect on this QoI" };
+  const GENERIC = {
+    resolve: "inside the window — represent it explicitly in the model (mesh, time steps, equations).",
+    below: "far smaller or faster than the window — average it: it enters only through material parameters, or as instantaneous equilibrium.",
+    hier: "far below the window, but its details control the QoI — model it at a lower level (or test it) and pass parameters or a law up.",
+    above: "far larger or slower than the window — a boundary condition or a constant.",
+    border: "within a factor 10 of the window edge — scale separation is weak: enlarge the window to resolve it, or couple levels concurrently.",
+    none: "does not affect this QoI." };
+
+  const PH0 = [
+    { id: "atoms", name: "atom vibrations", l: 3e-10, t: 1e-13, lab: [10, 4, "start"],
+      note: { below: "sets E, α, k, c — read them from a handbook (or compute with DFT/MD)." } },
+    { id: "disl", name: "dislocation glide", l: 1e-7, t: 1e-8, lab: [10, 4, "start"],
+      note: { below: "hidden inside the plasticity law (yield stress, hardening).", none: "dislocations do not change heat conduction noticeably." } },
+    { id: "waves", name: "elastic waves", l: 0.1, t: 2e-5, lab: [10, 4, "start"],
+      note: { below: "mechanics is quasi-static: drop the inertia term.", none: "irrelevant for temperatures." } },
+    { id: "thick", name: "heat through thickness", l: 5e-3, t: 0.4, lab: [10, 4, "start"],
+      note: { below: "temperature is uniform through the 5 mm thickness (0.4 s ≪ warm-up)." } },
+    { id: "heatL", name: "heat along strap", l: 0.05, t: 40, lab: [10, 4, "start"],
+      note: { resolve: "keep the transient heat equation: 40–160 s is not ≪ 600 s." } },
+    { id: "warm", name: "warm-up", l: 0.1, t: 600, lab: [10, 4, "start"],
+      note: { resolve: "the load history: time-step it (~100 steps per cycle)." } },
+    { id: "cycle", name: "on/off cycle", l: 0.1, t: 2.9e4, lab: [10, 4, "start"],
+      note: { resolve: "simulate one or a few cycles until the stress–strain loop is stable." } },
+    { id: "hole", name: "hole stress gradient", l: 4e-3, t: 600, lab: [0, -12, "middle"],
+      note: { resolve: "mesh the hole finely (elements well below its 4 mm radius).", none: "the hole barely changes the temperature field." } },
+    { id: "bolt", name: "bolt preload", l: 1.3e-2, t: 6e8, lab: [10, 4, "start"],
+      note: { above: "a constant clamp load / support condition.", resolve: "include the preload: it sets the mean stress of the cycle." } },
+    { id: "grain", name: "grain-scale slip", l: 5e-5, t: 600, lab: [-10, 4, "end"],
+      note: { below: "homogenised: isotropic E, ν, α and a cyclic stress–strain curve.",
+        hier: "cracks nucleate in grains: a fatigue law calibrated on tests, or a crystal-plasticity sub-model at the hole.",
+        border: "short cracks (≲ 10 grains ≈ 0.5 mm) feel individual grains — microstructure-sensitive growth." } },
+    { id: "init", name: "crack initiation", l: 5e-5, t: 5e8, lab: [-10, 4, "end"],
+      note: { hier: "cycles counted by a fatigue law (strain-life), calibrated on specimen tests.", none: "for this QoI it only supplies the starting crack size." } },
+    { id: "growth", name: "crack growth", l: 1e-3, t: 1e8, lab: [8, 18, "start"],
+      note: { resolve: "fracture mechanics at the crack: ΔK and a Paris law da/dN.", none: "not reached: the part is still uncracked for this QoI." } },
+  ];
+  const QOI = {
+    temp: { name: "Temperature field T(x,t)", win: [1e-3, 0.2, 10, 1e5], irr: ["hole", "waves", "disl", "init", "growth"], ctrl: [],
+      text: "The temperature in the strap during a cycle. Window: ~1 mm geometric detail to the 0.2 m part; ~10 s to one day. Heat along the strap (40 s) and the warm-up (600 s) are inside → transient heat conduction. Heat through the thickness (0.4 s) is fast → uniform through the thickness." },
+    stress: { name: "Stress range at the hole", win: [1e-3, 0.2, 10, 1e5], irr: ["init", "growth"], ctrl: [],
+      text: "Peak stress and strain range at the edge of hole A per cycle. The hole radius (4 mm) is the smallest controlling length; grains are 80× smaller → homogenise. Elastic waves are ~10⁷× faster than the load → quasi-static. One continuum thermo-mechanical model." },
+    init: { name: "Cycles to crack initiation N<sub>i</sub>", win: [1e-3, 0.2, 10, 6.3e8], irr: ["growth"], ctrl: ["grain", "init"],
+      text: "The window now runs to the required life (22 000 cycles × 8 h ≈ 6×10⁸ s ≈ 20 years); the median initiation time (~5×10⁸ s) lies just inside it. Cracks nucleate at the grain scale, so grain-scale slip controls the QoI although it lies far below the window: a hierarchical link. In practice: continuum stress–strain at the hole plus a fatigue law calibrated on specimen tests; optionally a mesoscale crystal-plasticity model of the grains at the hot spot." },
+    growth: { name: "Crack growth rate da/dN", win: [1e-4, 0.2, 10, 1e9], irr: ["init"], ctrl: [],
+      text: "Growth of a crack from ~0.5 mm to failure. The window must now reach the crack-tip region (~0.1 mm). Grains (50 µm) fall within a factor 10 of the window edge: weak separation — short cracks are microstructure-sensitive, long cracks follow continuum fracture mechanics." },
+  };
+  const LEVELS = [
+    { name: "DFT", x: [-11, -8.7], y: [-16, -12], c: "#7b4bc4" },
+    { name: "MD", x: [-10, -6.7], y: [-15, -7.5], c: "#2f6db5" },
+    { name: "kinetic MC", x: [-9.3, -5.7], y: [-10, 0], c: "#5b8fd0" },
+    { name: "mesoscale / microstructure", x: [-8, -3.5], y: [-9, 2], c: "#2e9a4f" },
+    { name: "continuum", x: [-6, 0.8], y: [-6, 3.8], c: "#d9822b" },
+  ];
+  function levelFor(l) {
+    if (l < 2e-9) return ["electronic (DFT)", "#7b4bc4", "../levels/electronic.html"];
+    if (l < 1e-7) return ["atomistic (MD / kinetic MC)", "#2f6db5", "../levels/atomistic.html"];
+    if (l < 1e-4) return ["mesoscale / microstructure (phase field, Potts, crystal plasticity, dislocation dynamics)", "#2e9a4f", "../levels/mesoscale.html"];
+    return ["continuum (heat, solid mechanics, fluid flow, electromagnetics)", "#d9822b", "../levels/continuum.html"];
+  }
+  const sup = n => String(n).split("").map(c => ({ "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" }[c] || c)).join("");
+  const sig = v => (v >= 100 ? Math.round(v).toString() : v >= 10 ? v.toFixed(0) : v.toPrecision(2));
+  function fmtL(l) {
+    if (l >= 1) return sig(l) + " m"; if (l >= 1e-3) return sig(l * 1e3) + " mm"; if (l >= 1e-6) return sig(l * 1e6) + " µm";
+    if (l >= 1e-9) return sig(l * 1e9) + " nm"; return sig(l * 1e10) + " Å";
+  }
+  function fmtT(t) {
+    if (t >= 3.156e7) return sig(t / 3.156e7) + " yr"; if (t >= 86400) return sig(t / 86400) + " days"; if (t >= 3600) return sig(t / 3600) + " h";
+    if (t >= 60) return sig(t / 60) + " min"; if (t >= 1) return sig(t) + " s"; if (t >= 1e-3) return sig(t * 1e3) + " ms";
+    if (t >= 1e-6) return sig(t * 1e6) + " µs"; if (t >= 1e-9) return sig(t * 1e9) + " ns"; if (t >= 1e-12) return sig(t * 1e12) + " ps";
+    return sig(t * 1e15) + " fs";
+  }
+  function fmtR(r) {
+    if (r >= 0.01 && r < 100) return r.toPrecision(2);
+    let e = Math.floor(lg(r)), m = r / Math.pow(10, e);
+    if (m >= 9.95) { e += 1; m = 1; }                            // avoid "10.0×10⁻³"
+    return (Math.abs(m - 1) < 0.05 ? "" : m.toFixed(1) + "×") + "10" + sup(e);
+  }
+
+  let PH = [], qk = "temp", selId = null, drag = null, nCustom = 0;
+  const clone = () => PH0.map(p => Object.assign({}, p));
+  PH = clone();
+
+  function classify(p, q) {
+    if (q.irr.includes(p.id)) return { cat: "none", why: "" };
+    const [l0, l1, t0, t1] = q.win;
+    const dl0 = lg(p.l / l0), dl1 = lg(p.l / l1), dt0 = lg(p.t / t0), dt1 = lg(p.t / t1);
+    const small = dl0 < -1, fast = dt0 < -1, large = dl1 > 1, slow = dt1 > 1;
+    const ctrl = q.ctrl.includes(p.id) || p.ctrl;
+    if (small || fast) {
+      const why = [small ? "ℓ/ℓ_min = " + fmtR(p.l / l0) : "", fast ? "τ/τ_min = " + fmtR(p.t / t0) : ""].filter(Boolean).join(", ");
+      return { cat: ctrl ? "hier" : "below", why };
+    }
+    if (large || slow) {
+      const why = [large ? "ℓ/ℓ_max = " + fmtR(p.l / l1) : "", slow ? "τ/τ_max = " + fmtR(p.t / t1) : ""].filter(Boolean).join(", ");
+      return { cat: "above", why };
+    }
+    if (dl0 >= 0 && dl1 <= 0 && dt0 >= 0 && dt1 <= 0) return { cat: "resolve", why: "inside" };
+    const parts = [];
+    if (dl0 < 0) parts.push("ℓ/ℓ_min = " + fmtR(p.l / l0)); if (dl1 > 0) parts.push("ℓ/ℓ_max = " + fmtR(p.l / l1));
+    if (dt0 < 0) parts.push("τ/τ_min = " + fmtR(p.t / t0)); if (dt1 > 0) parts.push("τ/τ_max = " + fmtR(p.t / t1));
+    return { cat: "border", why: parts.join(", ") };
+  }
+
+  // ---- static background ----
+  const bg = el("g", {});
+  for (let v = xlo; v <= xhi; v++) {
+    el("line", { x1: X(v), x2: X(v), y1: T, y2: B, stroke: "#f0ede5" }, bg);
+    if ((v - xlo) % 2 === 0) tx(X(v), B + 16, "1e" + v, { "text-anchor": "middle", "font-size": 10.5, fill: "#4b5468" }, bg);
+  }
+  for (let v = ylo; v <= yhi; v++) {
+    el("line", { x1: L, x2: R, y1: Y(v), y2: Y(v), stroke: "#f0ede5" }, bg);
+    if ((v - ylo) % 2 === 0) tx(L - 6, Y(v) + 4, "1e" + v, { "text-anchor": "end", "font-size": 10.5, fill: "#4b5468" }, bg);
+  }
+  LEVELS.forEach(lv => {
+    el("rect", { x: X(lv.x[0]), y: Y(lv.y[1]), width: X(lv.x[1]) - X(lv.x[0]), height: Y(lv.y[0]) - Y(lv.y[1]), rx: 8, fill: lv.c, "fill-opacity": 0.07, stroke: lv.c, "stroke-opacity": 0.35 }, bg);
+  });
+  LEVELS.forEach(lv => {
+    const br = lv.name === "continuum";                         // label the continuum box bottom-right: its top-left corner is crowded
+    tx(br ? X(lv.x[1]) - 5 : X(lv.x[0]) + 5, br ? Y(lv.y[0]) - 6 : Y(lv.y[1]) + 13, lv.name,
+      { "text-anchor": br ? "end" : "start", "font-size": 10.5, "font-weight": 700, fill: lv.c, "fill-opacity": 0.75 }, bg);
+  });
+  [[-10, "1 Å"], [-9, "1 nm"], [-6, "1 µm"], [-3, "1 mm"], [0, "1 m"]].forEach(([v, s]) => tx(X(v) + 3, T + 11, s, { "font-size": 9.5, fill: "#8a92a3" }, bg));
+  [[lg(1), "1 s"], [lg(86400), "1 day"], [lg(3.156e7), "1 yr"], [-12, "1 ps"], [-9, "1 ns"]].forEach(([v, s]) => tx(L + 3, Y(v) - 3, s, { "font-size": 9.5, fill: "#8a92a3" }, bg));
+  el("rect", { x: L, y: T, width: R - L, height: B - T, fill: "none", stroke: "#b9b4a8" }, bg);
+  tx((L + R) / 2, B + 38, "length scale ℓ (m)", { "text-anchor": "middle", "font-size": 12.5, "font-weight": 600, fill: "#1d2330" }, bg);
+  tx(16, (T + B) / 2, "time scale τ (s)", { "text-anchor": "middle", "font-size": 12.5, "font-weight": 600, fill: "#1d2330", transform: `rotate(-90 16 ${(T + B) / 2})` }, bg);
+  const winG = el("g", {}), mkG = el("g", {});
+
+  function render() {
+    const q = QOI[qk];
+    const [l0, l1, t0, t1] = q.win;
+    winG.innerHTML = "";
+    const cx = v => Math.max(L, Math.min(R, v)), cy = v => Math.max(T, Math.min(B, v));
+    const hx0 = cx(X(lg(l0) - 1)), hx1 = cx(X(lg(l1) + 1)), hy0 = cy(Y(lg(t1) + 1)), hy1 = cy(Y(lg(t0) - 1));
+    el("rect", { x: hx0, y: hy0, width: hx1 - hx0, height: hy1 - hy0, fill: "none", stroke: "#b8456b", "stroke-dasharray": "2 4", "stroke-width": 1.3 }, winG);
+    el("rect", { x: X(lg(l0)), y: Y(lg(t1)), width: X(lg(l1)) - X(lg(l0)), height: Y(lg(t0)) - Y(lg(t1)), fill: "#b8456b", "fill-opacity": 0.07, stroke: "#b8456b", "stroke-dasharray": "7 4", "stroke-width": 2 }, winG);
+    tx(X(lg(l0)) + 4, Y(lg(t0)) + 13, "QoI window", { "font-size": 10.5, "font-weight": 700, fill: "#b8456b" }, winG);
+
+    mkG.innerHTML = "";
+    const res = {};
+    PH.forEach(p => {
+      const c = classify(p, q); res[p.id] = c;
+      const x = X(lg(p.l)), y = Y(lg(p.t));
+      const g = el("g", { class: "mk", "data-id": p.id }, mkG);
+      if (c.cat === "hier" || (c.cat !== "none" && (q.ctrl.includes(p.id) || p.ctrl))) el("circle", { cx: x, cy: y, r: 11, fill: "none", stroke: COL[c.cat], "stroke-width": 1.5 }, g);
+      el("circle", { cx: x, cy: y, r: p.id === selId ? 8.5 : 7, fill: COL[c.cat], stroke: p.id === selId ? "#b8456b" : "#fff", "stroke-width": p.id === selId ? 3 : 1.5 }, g);
+      let lab = p.lab || [10, 4, "start"];
+      if (!p.lab && x > R - 120) lab = [-10, 4, "end"];
+      tx(x + lab[0], y + lab[1], p.name, { "text-anchor": lab[2], "font-size": 11, "font-weight": 600, fill: c.cat === "none" ? "#9aa1ae" : "#1d2330",
+        stroke: "#fff", "stroke-width": 3, "paint-order": "stroke" }, g);
+    });
+
+    // ---- side panel ----
+    const groups = { resolve: [], hier: [], border: [], below: [], above: [], none: [] };
+    PH.forEach(p => groups[res[p.id].cat].push(p));
+    const main = levelFor(l0);
+    const extra = [];
+    groups.hier.forEach(p => { const lv = levelFor(p.l); if (!extra.some(e => e[0][0] === lv[0]) && lv[0] !== main[0]) extra.push([lv, "hierarchical"]); });
+    groups.border.forEach(p => { const lv = levelFor(p.l); if (!extra.some(e => e[0][0] === lv[0]) && lv[0] !== main[0]) extra.push([lv, "concurrent / enlarge"]); });
+    let h = `<h4>${q.name}</h4><p>${q.text}</p>`;
+    h += `<p><b>Window:</b> ${fmtL(l0)} – ${fmtL(l1)}, ${fmtT(t0)} – ${fmtT(t1)}. &nbsp;<b>Suggested level(s):</b> <a class="lvl-tag" style="background:${main[1]}" href="${main[2]}">${main[0]}</a>` +
+      extra.map(e => `<a class="lvl-tag" style="background:${e[0][1]}" href="${e[0][2]}">+ ${e[0][0]} · ${e[1]}</a>`).join("") + "</p>";
+    const sp = PH.find(p => p.id === selId);
+    if (sp) {
+      const c = res[sp.id];
+      const note = (sp.note && sp.note[c.cat]) || GENERIC[c.cat];
+      h += `<div class="sel-box"><b>${esc(sp.name)}</b> — ℓ ≈ ${fmtL(sp.l)}, τ ≈ ${fmtT(sp.t)}${c.why && c.cat !== "resolve" && c.cat !== "none" ? ` (${c.why})` : ""}<br><span style="color:${COL[c.cat]};font-weight:700">${CATNAME[c.cat]}</span>: ${note}</div>`;
+    } else h += `<p class="meta">Click a marker for details.</p>`;
+    h += `<div class="side-cols">`;
+    ["resolve", "hier", "border", "below", "above", "none"].forEach(k => {
+      if (!groups[k].length) return;
+      h += `<div><div class="cat"><span class="sw" style="background:${COL[k]}"></span>${CATNAME[k]}</div><ul>` +
+        groups[k].map(p => `<li>${esc(p.name)}${res[p.id].why && k !== "resolve" ? ` <span class="r">${res[p.id].why}</span>` : ""}</li>`).join("") + "</ul></div>";
+    });
+    h += `</div>`;
+    side.innerHTML = h;
+  }
+
+  // ---- interaction ----
+  function svgPoint(e) {
+    const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+    return pt.matrixTransform(svg.getScreenCTM().inverse());
+  }
+  svg.addEventListener("pointerdown", e => {
+    const g = e.target.closest(".mk");
+    if (!g) return;
+    selId = g.getAttribute("data-id");
+    drag = PH.find(p => p.id === selId);
+    try { svg.setPointerCapture(e.pointerId); } catch (err) { /* synthetic events have no capturable pointer */ }
+    e.preventDefault();
+    render();
+  });
+  svg.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const p = svgPoint(e);
+    const lx = Math.max(xlo + 0.05, Math.min(xhi - 0.05, iX(p.x))), ly = Math.max(ylo + 0.05, Math.min(yhi - 0.05, iY(p.y)));
+    drag.l = Math.pow(10, lx); drag.t = Math.pow(10, ly);
+    render();
+  });
+  const endDrag = () => { drag = null; };
+  svg.addEventListener("pointerup", endDrag);
+  svg.addEventListener("pointercancel", endDrag);
+
+  document.querySelectorAll("#smap-q .btn").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll("#smap-q .btn").forEach(o => o.classList.toggle("sel", o === b));
+    qk = b.dataset.q; render();
+  }));
+  document.getElementById("smap-add").addEventListener("click", () => {
+    const name = (document.getElementById("smap-name").value || "custom").trim().slice(0, 40);
+    const l = parseFloat(document.getElementById("smap-l").value), t = parseFloat(document.getElementById("smap-t").value);
+    if (!(l > 0) || !(t > 0)) { msg.textContent = "Length and time must be positive numbers, e.g. 5e-5 and 600."; return; }
+    const cl = Math.pow(10, Math.max(xlo + 0.05, Math.min(xhi - 0.05, lg(l)))), ct = Math.pow(10, Math.max(ylo + 0.05, Math.min(yhi - 0.05, lg(t))));
+    const id = "c" + (++nCustom);
+    PH.push({ id, name, l: cl, t: ct, ctrl: document.getElementById("smap-ctrl").checked });
+    selId = id;
+    msg.textContent = (cl !== l || ct !== t) ? `Added “${name}” (clipped to the map range).` : `Added “${name}”: ℓ = ${fmtL(l)}, τ = ${fmtT(t)}.`;
+    render();
+  });
+  document.getElementById("smap-reset").addEventListener("click", () => { PH = clone(); selId = null; msg.textContent = ""; render(); });
+  render();
+})();
+</script>
+</body>
+</html>

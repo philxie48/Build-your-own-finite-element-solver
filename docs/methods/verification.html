@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verification: MMS, Convergence Studies, Patch Tests — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  .readout.pre { white-space: pre-wrap; }
+  .controls select { font: inherit; font-size: .86rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .controls input[type=number] { font: inherit; font-family: var(--mono); font-size: .82rem; width: 9.5em; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line); }
+  .grid-in { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px 10px; align-items: center; font-size: .86rem; margin-top: 10px; max-width: 560px; }
+  .grid-in input { font-family: var(--mono); font-size: .82rem; width: 100%; min-width: 0; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line); }
+  .grid-in .hd { color: var(--ink-faint); font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
+  .used { margin: .4em 0 1em; font-size: .9rem; color: var(--ink-soft); }
+  .used b { margin-right: 6px; }
+  .pc { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 1em 0; }
+  .pc .card { padding: 12px 16px; }
+  .pc h4 { margin: 0 0 .3em; font-size: 1rem; }
+  .pc ul { margin: 0; padding-left: 18px; }
+  .pc .plus h4 { color: #2e9a4f; } .pc .minus h4 { color: #c4532f; }
+  @media (max-width: 700px) { .pc { grid-template-columns: 1fr; } }
+  .sw { font-size: .9rem; color: var(--ink-soft); }
+  .sw b { color: var(--ink); }
+  .links { font-size: .9rem; }
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; margin: .8em 0; }
+  figure svg { width: 100%; height: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  details.q { margin: .5em 0; }
+  details.q > summary { cursor: pointer; font-weight: 600; }
+  .verdict { font-weight: 700; }
+</style>
+</head>
+<body data-root="../" data-page="verification">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-fdm)">Methods · Verification</div>
+  <h1>Verification: is the code solving the equations right?</h1>
+  <p class="lede">A simulation can be wrong in two different ways: the equations may be the wrong model of reality
+    (that is <em>validation</em>), or the code may not solve the equations it claims to solve (that is
+    <em>verification</em>). Verification is pure mathematics and can be done without a single experiment. This page covers
+    the three workhorses: manufactured solutions (does the code converge to the right answer at the right rate?),
+    convergence studies with Richardson extrapolation and the grid convergence index (how big is the discretisation error
+    of <em>this</em> run?), and consistency checks such as the patch test and finite-difference Jacobian checks.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#mms">Method of manufactured solutions</a></li>
+    <li><a href="#convergence">Convergence studies, Richardson, GCI</a></li>
+    <li><a href="#patch">Patch test &amp; consistency checks</a></li>
+    <li><a href="#compare">Comparison table</a></li>
+    <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References</a></li>
+  </ol></div>
+
+  <div class="callout"><b>Three questions, three activities.</b>
+    <b>Code verification</b>: does the code solve the equations correctly? (MMS, order-of-accuracy tests, patch tests.)
+    <b>Solution verification</b>: how large is the numerical error in this particular result? (grid refinement, GCI,
+    error estimators.) <b>Validation</b>: are these the right equations? (comparison with experiment.) Doing them in this
+    order matters: you cannot validate a model whose numerical error you do not know. The modelling view is on
+    <a href="../modelling/validation.html">verification &amp; validation</a>.</div>
+
+  <!-- ===================================================================== -->
+  <h2 id="mms">1. Method of manufactured solutions (MMS)</h2>
+  <p><b>The idea.</b> For almost any interesting PDE we do not know an exact solution, so we cannot check the code
+    against one. MMS turns the problem around: <em>choose</em> the solution first, push it through the differential
+    operator by hand (or with a computer-algebra system) to find which source term and boundary data would produce it,
+    feed those to the code, and check that the numerical solution converges to the chosen one at the theoretical rate. The
+    manufactured solution need not be physical; it only has to exercise every term of the code <a class="cite" href="#ref-5">[5]</a><a class="cite" href="#ref-6">[6]</a>.</p>
+
+  <ol class="steps">
+    <li><strong>Choose a manufactured solution $u_M$</strong> — smooth, non-polynomial (so no term is discretised
+      exactly by accident), with non-zero values and derivatives on every boundary, and making every term of the
+      equation non-zero and of comparable size.</li>
+    <li><strong>Compute the source term symbolically</strong> — $f=\mathcal L(u_M)$, where $\mathcal L$ is the
+      <em>continuous</em> operator the code claims to discretise (including variable coefficients and nonlinearities).</li>
+    <li><strong>Compute the boundary data</strong> — Dirichlet values $u_M|_{\Gamma_D}$, Neumann fluxes
+      $k\,\partial_nu_M|_{\Gamma_N}$, initial condition $u_M(\mathbf x,0)$ for transient problems.</li>
+    <li><strong>Run on a sequence of systematically refined grids</strong> — and compute an error norm
+      $e_h=\|u_h-u_M\|$ on each.</li>
+    <li><strong>Compare the observed order with the formal order</strong> —
+      $$p_{\text{obs}}=\frac{\ln(e_{h_2}/e_{h_1})}{\ln(h_2/h_1)}\ \longrightarrow\ p_{\text{formal}}\quad\text{as }h\to0 .$$
+      If they agree, the code is verified for the terms the test exercised. If not, switch terms on and off to locate the bug.</li>
+  </ol>
+
+  <h3>Worked example</h3>
+  <p>A 1-D steady advection–diffusion–reaction problem with variable conductivity, a Dirichlet end and a Neumann end:</p>
+  <div class="eqbox">$$-\big(k(x)\,u'\big)'+c\,u'+r\,u=f\ \text{ on }(0,1),\qquad k(x)=1+x,\ \ c=2,\ \ r=1,\qquad u(0)=u_0,\ \ k\,u'(1)=g .$$</div>
+  <p>Choose $u_M=e^{x}\cos2x$. Then</p>
+  <div class="eqbox">$$u_M'=e^x(\cos2x-2\sin2x),\qquad u_M''=e^x(-3\cos2x-4\sin2x),\qquad k'=1,$$
+    $$f=-k'u_M'-k\,u_M''+c\,u_M'+r\,u_M=e^x\big[(5+3x)\cos2x+(2+4x)\sin2x\big],$$
+    $$u_0=u_M(0)=1,\qquad g=k(1)\,u_M'(1)=2e(\cos2-2\sin2)\approx-12.149 .$$</div>
+  <p>Every term is exercised: $k'\neq0$ tests the variable-coefficient flux, $c\neq0$ the advection term, the non-zero
+    $u_0$ the Dirichlet code and $g$ the Neumann code. The discretisation is cell-face fluxes
+    $k_{i\pm1/2}(u_{i\pm1}-u_i)/h$, central advection, and a half-cell flux balance at the Neumann end — formally second
+    order. In the widget you can switch terms off and plant bugs, and see which combinations the test can and cannot detect.</p>
+
+  <div class="widget" id="mms-w">
+    <p class="widget-title">MMS bug hunt</p>
+    <p class="widget-sub">The solver above runs on $N=8\dots512$ cells and the maximum error against $u_M$ is plotted.
+      <b>Plant a bug</b>, then <b>weaken the test</b> (constant $k$, no advection, a manufactured solution that vanishes on
+      the boundary, or a polynomial): some bugs become invisible. A test that cannot fail is not a test.</p>
+    <canvas id="mms-canvas" class="light"></canvas>
+    <div class="controls">
+      <label>u_M <select id="mms-sol"><option value="exp">eˣ cos 2x (exercises everything)</option><option value="sin">sin(πx) (zero at x = 0)</option><option value="poly">x² (polynomial)</option></select></label>
+      <label>bug <select id="mms-bug"><option value="none">none</option><option value="kprime">k evaluated at the node (k′ term lost)</option><option value="neumann1">first-order Neumann BC</option><option value="advsign">advection sign flipped</option><option value="source">source sampled at x + h/2</option><option value="dirichlet">Dirichlet value ignored (u = 0 imposed)</option></select></label>
+      <label><input type="checkbox" id="mms-k" checked> k(x) = 1 + x</label>
+      <label><input type="checkbox" id="mms-c" checked> advection c = 2</label>
+      <label><input type="checkbox" id="mms-neu" checked> Neumann end at x = 1</label>
+    </div>
+    <div class="readout pre" id="mms-readout"></div>
+  </div>
+
+  <p class="used"><b>Used at</b><span class="tag cont">Continuum</span><span class="tag meso">Mesoscale</span><span class="tag elec">Electronic</span>
+    — any PDE code: FEM/FVM/FDM solvers, phase-field (manufacture $\phi$ and $c$), real-space DFT Poisson solvers.</p>
+  <div class="pc">
+    <div class="card plus"><h4>Strengths</h4><ul><li>Works for any equation, nonlinear and coupled ones included</li>
+      <li>Detects any bug that changes the order of accuracy</li><li>Automatable as a regression test</li></ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul><li>Says nothing about whether the model is right (not validation)</li>
+      <li>Only covers the terms and code paths the solution exercises</li><li>Awkward for codes that hard-wire sources or BCs,
+      for discontinuous solutions, shocks, contact and particle methods</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> (1) A manufactured solution that does not exercise all terms: constant
+    coefficients hide errors in $k'$ terms, $u_M=0$ on the boundary hides Dirichlet bugs, polynomials of low degree are
+    differentiated exactly by many schemes and give round-off errors that "prove" nothing. (2) Imposing BCs inconsistently:
+    the Neumann data must be the flux of $u_M$ <em>with the code's sign convention</em>. (3) Grids too coarse to be in the
+    asymptotic range — the observed order wanders before it settles. (4) Measuring the error in a norm the theory does not
+    cover: nodal values can superconverge (1-D linear elements for $-u''=f$ are exact at the nodes if the load is
+    integrated exactly), which tells you nothing about the error between the nodes. (5) Forgetting
+    that time integration has its own order: refine $\Delta t$ and $h$ together with the right ratio, or one at a time.</div>
+  <p class="sw"><b>Typical tools:</b> SymPy · Mathematica / Maple (symbolic sources) · MASA (manufactured analytical
+    solution abstraction library) · MOOSE (MMS module, ParsedFunction) · FEniCS / Firedrake (UFL makes $f=\mathcal L(u_M)$
+    a one-liner) · pytest / CTest for regression.</p>
+  <p class="links">Links: <a href="../projects/three-discretisations.html">MMS convergence study of FDM, FVM and FEM</a> ·
+    <a href="fdm.html">finite differences</a> · <a href="#convergence">reading convergence plots</a></p>
+
+  <!-- ===================================================================== -->
+  <h2 id="convergence">2. Convergence studies, Richardson extrapolation, GCI</h2>
+  <p><b>The idea.</b> In a real simulation the exact answer is unknown, but the way the answer changes under grid
+    refinement still tells you how big the error is. If the scheme has order $p$, the computed value of a quantity of
+    interest (QoI) behaves like $f_h\approx f_{\text{exact}}+C\,h^p$ once $h$ is small enough (the <b>asymptotic range</b>).
+    Three grids determine the three unknowns $f_{\text{exact}},C,p$.</p>
+
+  <ol class="steps">
+    <li><strong>Run three systematically refined grids</strong> — $h_1\lt h_2\lt h_3$ (fine to coarse), refinement
+      ratio $r=h_2/h_1$, ideally $r\ge1.3$ and the same in every direction; values $f_1,f_2,f_3$.</li>
+    <li><strong>Observed order</strong> (constant $r$):
+      $$p=\frac{\ln\big((f_3-f_2)/(f_2-f_1)\big)}{\ln r},$$
+      or, with a known exact solution, $p=\ln(e_2/e_1)/\ln r$ from two grids. Non-constant ratios need a short fixed-point
+      iteration (Celik et al. 2008) <a class="cite" href="#ref-3">[3]</a>, used in the widget.</li>
+    <li><strong>Richardson extrapolation</strong>
+      $$f_{\text{ext}}=f_1+\frac{f_1-f_2}{r^p-1}=\frac{r^pf_1-f_2}{r^p-1},$$
+      a higher-order estimate of the $h\to0$ limit <a class="cite" href="#ref-4">[4]</a> — and $|f_{\text{ext}}-f_1|$ is an estimate of the error of the fine grid.</li>
+    <li><strong>Grid convergence index (Roache)</strong> <a class="cite" href="#ref-2">[2]</a> — a conservative error band on the fine-grid result:
+      $$\text{GCI}_{21}=\frac{F_s\,|\varepsilon_{21}|}{r^p-1},\qquad\varepsilon_{21}=\frac{f_2-f_1}{f_1},$$
+      with factor of safety $F_s=1.25$ for a three-grid study (observed $p$) and $F_s=3$ when only two grids are used with an
+      assumed $p$. Report $f_1\pm\text{GCI}\cdot|f_1|$.</li>
+    <li><strong>Check you are in the asymptotic range</strong> — $\text{GCI}_{32}\approx r^p\,\text{GCI}_{21}$ (ratio ≈ 1), observed $p$
+      close to the formal order, and monotone convergence ($f_3-f_2$ and $f_2-f_1$ of the same sign). Oscillatory convergence
+      makes $p$ meaningless.</li>
+  </ol>
+
+  <div class="widget" id="gci">
+    <p class="widget-title">Observed order, Richardson extrapolation and GCI calculator</p>
+    <p class="widget-sub">Enter grid sizes and results on three grids (fine → coarse), or load a preset. The FDM/FVM/FEM presets
+      are the measured $L^2$ errors from the <a href="../projects/three-discretisations.html">three-discretisations project</a>;
+      the torsion presets are the centre value of $-\nabla^2u=1$ on the unit square (exact $0.0736713\dots$). Left: log–log
+      error vs $h$. Right: $f$ against $h^p$, where Richardson extrapolation is a straight line to $h=0$.</p>
+    <div class="controls">
+      <label>preset <select id="gci-preset"></select></label>
+      <label>data are <select id="gci-mode"><option value="qoi">QoI values (exact unknown)</option><option value="err">errors (exact known)</option></select></label>
+      <label>formal order <input type="number" id="gci-pf" value="2" step="0.5" min="0.5" max="8" style="width:5em"></label>
+    </div>
+    <div class="grid-in">
+      <span class="hd">grid</span><span class="hd">h</span><span class="hd" id="gci-vhd">value f</span>
+      <span>1 (fine)</span><input type="number" id="gci-h1" step="any"><input type="number" id="gci-f1" step="any">
+      <span>2</span><input type="number" id="gci-h2" step="any"><input type="number" id="gci-f2" step="any">
+      <span>3 (coarse)</span><input type="number" id="gci-h3" step="any"><input type="number" id="gci-f3" step="any">
+    </div>
+    <div class="widget-row" style="margin-top:12px">
+      <canvas id="gci-loglog" class="light"></canvas>
+      <canvas id="gci-lin" class="light"></canvas>
+    </div>
+    <div class="readout pre" id="gci-readout"></div>
+  </div>
+
+  <p class="used"><b>Used at</b><span class="tag cont">Continuum</span><span class="tag meso">Mesoscale</span><span class="tag elec">Electronic</span><span class="tag atom">Atomistic</span>
+    — mesh and time-step studies in FEM/CFD; plane-wave cutoff and k-point convergence in DFT; time step, cutoff radius
+    and system-size convergence in MD.</p>
+  <div class="pc">
+    <div class="card plus"><h4>Strengths</h4><ul><li>Gives an error bar for a real simulation without knowing the answer</li>
+      <li>Standardised (ASME V&amp;V 20, journal policies)</li><li>Richardson often gives a better answer for free</li></ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul><li>Needs three grids in the asymptotic range — expensive in 3-D</li>
+      <li>Fails for oscillatory or non-monotone convergence, singularities, shocks, adaptive meshes with uneven refinement</li>
+      <li>Estimates discretisation error only (not iteration, round-off or model error)</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> Refining the mesh in only part of the domain or not systematically (the
+    ratio $r$ is then undefined). Using a QoI that is itself sensitive to grid alignment (peak values at nodes). Iterative
+    or nonlinear solver tolerances larger than the grid differences — the "convergence" is then solver noise. Reading
+    $p\gg p_{\text{formal}}$ as good news: it usually means error cancellation outside the asymptotic range. Plotting
+    against number of elements instead of $h$ (in 3-D, $N\propto h^{-3}$, so slopes change by a factor of 3).</div>
+  <p class="sw"><b>Typical tools:</b> spreadsheets and the Celik et al. (2008) procedure · pyGCS · NASA NPARC GCI
+    examples · built-in mesh-study tools in ANSYS, STAR-CCM+ and COMSOL parametric sweeps · VASP/QE convergence scripts
+    (ENCUT, k-mesh).</p>
+  <p class="links">Links: <a href="../projects/three-discretisations.html#convergence">convergence results for FDM/FVM/FEM</a> ·
+    <a href="../modelling/validation.html">verification &amp; validation in modelling</a></p>
+
+  <!-- ===================================================================== -->
+  <h2 id="patch">3. Patch test &amp; consistency checks</h2>
+  <p><b>The idea.</b> Cheap tests that a correct implementation must pass <em>exactly</em> (to round-off), aimed at
+    specific parts of the code. They catch most bugs in minutes, long before a full convergence study.</p>
+
+  <figure>
+    <svg viewBox="0 0 760 230" role="img" aria-label="Patch test: an irregular patch of elements with a linear field imposed on the boundary nodes">
+      <g font-family="Segoe UI, system-ui, sans-serif" font-size="12">
+        <g stroke="#4652c9" stroke-width="1.6" fill="#e9ecfb">
+          <polygon points="40,190 150,200 120,120"/><polygon points="150,200 250,180 120,120"/><polygon points="250,180 230,90 120,120"/>
+          <polygon points="230,90 130,30 120,120"/><polygon points="130,30 40,60 120,120"/><polygon points="40,60 40,190 120,120"/>
+        </g>
+        <g fill="#c4532f"><circle cx="40" cy="190" r="5"/><circle cx="150" cy="200" r="5"/><circle cx="250" cy="180" r="5"/><circle cx="230" cy="90" r="5"/><circle cx="130" cy="30" r="5"/><circle cx="40" cy="60" r="5"/></g>
+        <circle cx="120" cy="120" r="6" fill="#2e9a4f"/>
+        <text x="300" y="50" fill="#1d2330" font-weight="700" font-size="14">FEM patch test</text>
+        <text x="300" y="76" fill="#4b5468">1. Irregular patch, one or more interior nodes (green).</text>
+        <text x="300" y="100" fill="#4b5468">2. Impose a linear field u = a + bx + cy at the boundary nodes (red)</text>
+        <text x="300" y="118" fill="#4b5468">    (displacements for elasticity: a rigid motion plus a constant strain).</text>
+        <text x="300" y="142" fill="#4b5468">3. Solve: the interior value must equal a + bx + cy exactly,</text>
+        <text x="300" y="160" fill="#4b5468">    and every element gradient / stress must be the constant (b, c).</text>
+        <text x="300" y="186" fill="#4b5468">Passing = consistency: the element reproduces the states that convergence</text>
+        <text x="300" y="204" fill="#4b5468">needs. It catches J⁻¹ vs J⁻ᵀ, sign slips, missing det J, wrong quadrature.</text>
+      </g>
+    </svg>
+    <figcaption>The patch test (Irons): if an element cannot reproduce a constant gradient on a distorted patch, refining
+      the mesh will not converge to the right answer. Try it live on the <a href="fem.html#triangle">FEM page</a>.</figcaption>
+  </figure>
+
+  <ol class="steps">
+    <li><strong>Patch test</strong> — impose a field the element should represent exactly (linear for P1/Q1, quadratic for
+      P2) on an irregular patch; interior values and gradients must be exact to round-off.</li>
+    <li><strong>Finite-difference Jacobian check</strong> — for a residual $\mathbf R(\mathbf u)$ with hand-coded Jacobian
+      $J$, pick a random direction $\mathbf v$ and compare
+      $$J\mathbf v\quad\text{with}\quad\frac{\mathbf R(\mathbf u+h\mathbf v)-\mathbf R(\mathbf u-h\mathbf v)}{2h}=J\mathbf v+O(h^2).$$
+      The error falls with $h$ until round-off, $\sim\epsilon_{\text{mach}}\|\mathbf R\|/h$, takes over: a V-shape with minimum
+      near $h\approx\epsilon^{1/2}$ (forward differences) or $\epsilon^{1/3}$ (central) <a class="cite" href="#ref-8">[8]</a>. A wrong Jacobian shows a floor that
+      never goes down. The equivalent <em>Taylor test</em>: $\|\mathbf R(\mathbf u+h\mathbf v)-\mathbf R(\mathbf u)-hJ\mathbf v\|$ must
+      fall like $h^2$; like $h$ means $J$ is wrong.</li>
+    <li><strong>Conservation sums</strong> — sum of all FVM face fluxes over a closed domain = total source; sum of reaction
+      forces = applied load; total mass/charge/energy constant in an isolated MD or phase-field run (Cahn–Hilliard conserves
+      $\int c\,dV$ to round-off).</li>
+    <li><strong>Symmetry checks</strong> — $\|K-K^T\|/\|K\|\approx10^{-15}$ for self-adjoint problems; rows of a stiffness
+      matrix sum to zero before BCs (rigid modes); symmetric loads give symmetric solutions; rotated input gives rotated output.</li>
+    <li><strong>Energy balance</strong> — external work = stored strain energy + dissipation (+ kinetic energy); in MD
+      with NVE, total energy drift per ns; in Newton solvers, $\mathbf R\cdot\Delta\mathbf u$ should decrease quadratically.</li>
+  </ol>
+
+  <div class="widget" id="jac">
+    <p class="widget-title">Finite-difference Jacobian check: the V-shape</p>
+    <p class="widget-sub">Residual of a 1-D nonlinear diffusion problem $-(k(u)u')'=f$ with $k(u)=1+u^2$ on 20 interior
+      nodes; hand-coded Jacobian vs forward and central differences along a random direction. Left of the minimum:
+      round-off ($\propto1/h$). Right: truncation ($\propto h$ or $h^2$). <b>Plant a Jacobian bug</b> and the V turns into a
+      floor. Switch to single precision and the whole V shifts up and right.</p>
+    <canvas id="jac-canvas" class="light"></canvas>
+    <div class="controls">
+      <label>Jacobian <select id="jac-bug"><option value="none">correct</option><option value="picard">missing dk/du terms (Picard)</option><option value="sign">sign error in one term</option></select></label>
+      <label>arithmetic <select id="jac-prec"><option value="64">double (float64)</option><option value="32">single (float32 residual)</option></select></label>
+      <label><input type="checkbox" id="jac-taylor"> show Taylor remainder</label>
+    </div>
+    <div class="readout pre" id="jac-readout"></div>
+  </div>
+
+  <p class="used"><b>Used at</b><span class="tag cont">Continuum</span><span class="tag meso">Mesoscale</span><span class="tag atom">Atomistic</span>
+    — patch test for every new element; Jacobian checks for every new material model or coupling term; force = −∇E checks
+    for interatomic potentials (the same V-shape); conservation and symmetry checks everywhere.</p>
+  <div class="pc">
+    <div class="card plus"><h4>Strengths</h4><ul><li>Fast, local, exact pass/fail</li><li>Pinpoint the faulty routine</li>
+      <li>Ideal unit tests in continuous integration</li></ul></div>
+    <div class="card minus"><h4>Weaknesses</h4><ul><li>Passing is necessary, not sufficient (some convergent non-conforming
+      elements fail the patch test, some passing codes still have bugs elsewhere)</li><li>Need a well-chosen state:
+      at $\mathbf u=0$ many nonlinear terms vanish and the check is blind</li></ul></div>
+  </div>
+  <div class="callout warn"><b>Pitfalls.</b> Checking the Jacobian at a trivial state (zero displacement, uniform
+    temperature) where the faulty term is multiplied by zero. Using a single step size: without the V you cannot tell
+    truncation from round-off from a bug. Comparing entries of very different magnitude with an absolute tolerance. A patch
+    on a regular mesh: symmetric elements hide $J^{-1}$ vs $J^{-T}$ errors — always distort the patch.</div>
+  <p class="sw"><b>Typical tools:</b> PETSc <code>-snes_test_jacobian</code> · MOOSE Jacobian debugger
+    (<code>-snes_test_jacobian_view</code>) · <code>scipy.optimize.check_grad</code> · JAX / PyTorch <code>gradcheck</code> ·
+    dolfin-adjoint <code>taylor_test</code> · ASE <code>calculate_numerical_forces</code> · LAMMPS <code>fix numdiff</code>.</p>
+  <p class="links">Links: <a href="fem.html#triangle">interactive patch-test widget (FEM page)</a> ·
+    <a href="../modelling/validation.html">code vs solution verification vs validation</a> ·
+    <a href="solving-methods.html">Newton solvers (where Jacobians matter)</a></p>
+
+  <!-- ===================================================================== -->
+  <h2 id="compare">4. Comparison</h2>
+  <table>
+    <tr><th>Check</th><th>Answers</th><th>Needs</th><th>Cost</th><th>Catches</th></tr>
+    <tr><td><a href="#mms">MMS order-of-accuracy test</a></td><td>Does the code converge to the PDE solution at the formal rate?</td><td>Source/BC hooks in the code; symbolic algebra</td><td>A grid sequence, once per code version</td><td>Almost every discretisation bug in the exercised terms</td></tr>
+    <tr><td><a href="#convergence">Grid study + GCI</a></td><td>How big is the discretisation error of this result?</td><td>Three systematically refined runs</td><td>2–3× (2-D) to 10× (3-D) the production run</td><td>Under-resolution; not bugs</td></tr>
+    <tr><td><a href="#patch">Patch test</a></td><td>Does the element reproduce constant gradients?</td><td>Tiny distorted mesh</td><td>Seconds</td><td>Mapping, quadrature and B-matrix errors</td></tr>
+    <tr><td><a href="#patch">FD Jacobian / Taylor test</a></td><td>Is the tangent consistent with the residual?</td><td>Residual + Jacobian routines</td><td>Seconds</td><td>Missing or wrong derivative terms (slow Newton)</td></tr>
+    <tr><td><a href="#patch">Conservation / symmetry / energy</a></td><td>Are invariants respected?</td><td>Any run</td><td>Free</td><td>Sign errors, leaking fluxes, integrator drift</td></tr>
+  </table>
+
+  <h2 id="check">5. Check yourself</h2>
+  <div class="callout idea">
+    <details class="q"><summary>A second-order FVM code shows observed order 2.0 with $u_M=\sin\pi x\sin\pi y$ and $k=1$. Is it verified?</summary>
+      <p>Only for constant $k$ and homogeneous Dirichlet data. Variable-coefficient fluxes, non-zero boundary values and Neumann
+        boundaries were never exercised. Use a manufactured solution with non-zero boundary values and a spatially varying $k$.</p></details>
+    <details class="q"><summary>Three grids with $r=2$ give $f=1.000,\ 1.020,\ 1.100$. Estimate $p$, $f_{\text{ext}}$ and GCI.</summary>
+      <p>$p=\ln(0.08/0.02)/\ln2=2$; $f_{\text{ext}}=1.000+(1.000-1.020)/(4-1)=0.9933$; $\text{GCI}_{21}=1.25\cdot0.02/3\approx0.83\%$.</p></details>
+    <details class="q"><summary>Your observed order is 3.7 for a second-order scheme. Good news?</summary>
+      <p>Usually not: you are probably outside the asymptotic range with cancelling error contributions, or measuring at
+        superconvergent points. Refine further; the order should settle at 2.</p></details>
+    <details class="q"><summary>The finite-difference Jacobian check gives a relative error of $10^{-2}$ at every step size. What does that tell you?</summary>
+      <p>The analytic Jacobian is inconsistent with the residual (a missing or wrong term): a correct Jacobian gives a V whose
+        bottom is near $10^{-8}$ (forward) or $10^{-10}$ (central) in double precision. Newton may still converge, but at best linearly.</p></details>
+    <details class="q"><summary>Which is verification and which is validation: (a) comparing a crack-growth simulation with a fatigue test, (b) checking that a mesh refinement changes the crack-tip $J$-integral by less than 1%?</summary>
+      <p>(a) validation, (b) solution verification. Do (b) before (a).</p></details>
+  </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Roache, P. J. (1998). <i>Verification and Validation in Computational Science and Engineering</i>. Hermosa Publishers, Albuquerque.
+      <span class="why">Code vs solution verification, MMS, grid convergence index; the standard monograph.</span></li>
+    <li id="ref-2">Roache, P. J. (1994). Perspective: a method for uniform reporting of grid refinement studies. <i>J. Fluids Eng.</i> 116, 405–413.
+      <a href="https://doi.org/10.1115/1.2910291">doi:10.1115/1.2910291</a>
+      <span class="why">The grid convergence index and its factors of safety.</span></li>
+    <li id="ref-3">Celik, I. B., Ghia, U., Roache, P. J., Freitas, C. J., Coleman, H. &amp; Raad, P. E. (2008). Procedure for estimation and reporting of uncertainty due to discretization in CFD applications. <i>J. Fluids Eng.</i> 130, 078001.
+      <a href="https://doi.org/10.1115/1.2960953">doi:10.1115/1.2960953</a>
+      <span class="why">The three-grid procedure (fixed-point iteration for p with unequal ratios, F<sub>s</sub> = 1.25) used in the widget.</span></li>
+    <li id="ref-4">Richardson, L. F. (1911). The approximate arithmetical solution by finite differences of physical problems involving differential equations, with an application to the stresses in a masonry dam. <i>Phil. Trans. R. Soc. Lond. A</i> 210, 307–357.
+      <a href="https://doi.org/10.1098/rsta.1911.0009">doi:10.1098/rsta.1911.0009</a>
+      <span class="why">Richardson extrapolation.</span></li>
+    <li id="ref-5">Roache, P. J. (2002). Code verification by the method of manufactured solutions. <i>J. Fluids Eng.</i> 124, 4–10.
+      <a href="https://doi.org/10.1115/1.1436090">doi:10.1115/1.1436090</a>
+      <span class="why">MMS as a code-verification procedure.</span></li>
+    <li id="ref-6">Salari, K. &amp; Knupp, P. (2000). <i>Code Verification by the Method of Manufactured Solutions</i>. Sandia report SAND2000-1444.
+      <a href="https://doi.org/10.2172/759450">doi:10.2172/759450</a>
+      <span class="why">Practical MMS guidance: choosing solutions that exercise every term; catalogue of bugs MMS can and cannot find.</span></li>
+    <li id="ref-7">Oberkampf, W. L. &amp; Roy, C. J. (2010). <i>Verification and Validation in Scientific Computing</i>. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9780511760396">doi:10.1017/CBO9780511760396</a>
+      <span class="why">Textbook treatment of code/solution verification, order-of-accuracy tests and validation.</span></li>
+    <li id="ref-8">Nocedal, J. &amp; Wright, S. J. (2006). <i>Numerical Optimization</i>, 2nd ed. Springer.
+      <a href="https://doi.org/10.1007/978-0-387-40065-5">doi:10.1007/978-0-387-40065-5</a>
+      <span class="why">Finite-difference derivative approximations and their optimal step sizes (≈√ε forward, ≈ε<sup>1/3</sup> central).</span></li>
+  </ol>
+
+  <div id="site-pager"></div></main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+
+<script>
+/* ---------- small plotting helper shared by the widgets on this page ---------- */
+window.VPlot = (function () {
+  const SUP = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
+  function pow10(e) { return "10" + String(e).split("").map(function (ch) { return SUP[ch] || ch; }).join(""); }
+  function nice(lo, hi, n) {
+    const raw = (hi - lo) / Math.max(1, n), mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+    const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag, out = [];
+    for (let i = Math.ceil(lo / step - 1e-9); i <= Math.floor(hi / step + 1e-9); i++) out.push(i * step);
+    return out;
+  }
+  function fmt(v) {
+    const a = Math.abs(v);
+    if (a === 0) return "0";
+    if (a >= 1e4 || a < 1e-3) return v.toExponential(1);
+    return String(+v.toPrecision(4));
+  }
+  function frame(g, b, xr, yr, o) {
+    o = o || {};
+    const lx = !!o.logx, ly = !!o.logy;
+    const tx = function (v) { return lx ? Math.log10(v) : v; }, ty = function (v) { return ly ? Math.log10(v) : v; };
+    const x0 = tx(xr[0]), x1 = tx(xr[1]), y0 = ty(yr[0]), y1 = ty(yr[1]);
+    const X = function (v) { return b.x + (tx(v) - x0) / (x1 - x0) * b.w; };
+    const Y = function (v) { return b.y + b.h - (ty(v) - y0) / (y1 - y0) * b.h; };
+    function ticks(lg, lo, hi, n) {
+      if (!lg) return nice(lo, hi, n).map(function (v) { return [v, fmt(v)]; });
+      const a = Math.ceil(Math.log10(lo) - 1e-9), c = Math.floor(Math.log10(hi) + 1e-9);
+      const st = Math.max(1, Math.ceil((c - a + 1) / 8)), out = [];
+      for (let e = a; e <= c; e += st) out.push([Math.pow(10, e), pow10(e)]);
+      return out;
+    }
+    g.save();
+    g.fillStyle = "#fff"; g.fillRect(b.x, b.y, b.w, b.h);
+    g.font = "11px system-ui, sans-serif"; g.lineWidth = 1; g.strokeStyle = "#ebe8e0"; g.fillStyle = "#8a92a3";
+    g.textAlign = "center"; g.textBaseline = "top";
+    ticks(lx, xr[0], xr[1], o.nx || 5).forEach(function (t) {
+      const px = X(t[0]); g.beginPath(); g.moveTo(px, b.y); g.lineTo(px, b.y + b.h); g.stroke(); g.fillText(t[1], px, b.y + b.h + 4);
+    });
+    g.textAlign = "right"; g.textBaseline = "middle";
+    ticks(ly, yr[0], yr[1], o.ny || 5).forEach(function (t) {
+      const py = Y(t[0]); g.beginPath(); g.moveTo(b.x, py); g.lineTo(b.x + b.w, py); g.stroke(); g.fillText(t[1], b.x - 5, py);
+    });
+    g.strokeStyle = "#b9b4a8"; g.strokeRect(b.x, b.y, b.w, b.h);
+    g.fillStyle = "#4b5468"; g.font = "12px system-ui, sans-serif";
+    if (o.xlabel) { g.textAlign = "center"; g.textBaseline = "top"; g.fillText(o.xlabel, b.x + b.w / 2, b.y + b.h + 19); }
+    if (o.ylabel) { g.save(); g.translate(b.x - (o.ylpad || 46), b.y + b.h / 2); g.rotate(-Math.PI / 2); g.textAlign = "center"; g.textBaseline = "top"; g.fillText(o.ylabel, 0, 0); g.restore(); }
+    if (o.title) { g.textAlign = "left"; g.textBaseline = "bottom"; g.fillStyle = "#1d2330"; g.font = "600 12px system-ui, sans-serif"; g.fillText(o.title, b.x, b.y - 5); }
+    g.restore();
+    const api = {
+      X: X, Y: Y, b: b,
+      clip: function (fn) { g.save(); g.beginPath(); g.rect(b.x, b.y, b.w, b.h); g.clip(); fn(); g.restore(); },
+      line: function (xs, ys, col, w, dash) {
+        api.clip(function () {
+          g.strokeStyle = col; g.lineWidth = w || 2; g.setLineDash(dash || []); g.beginPath();
+          let pen = false;
+          for (let i = 0; i < xs.length; i++) {
+            const ok = isFinite(xs[i]) && isFinite(ys[i]) && (!lx || xs[i] > 0) && (!ly || ys[i] > 0);
+            if (!ok) { pen = false; continue; }
+            const px = X(xs[i]), py = Y(ys[i]);
+            if (pen) g.lineTo(px, py); else { g.moveTo(px, py); pen = true; }
+          }
+          g.stroke(); g.setLineDash([]);
+        });
+      },
+      dots: function (xs, ys, col, r, hollow) {
+        api.clip(function () {
+          for (let i = 0; i < xs.length; i++) {
+            if (!(isFinite(xs[i]) && isFinite(ys[i])) || (lx && xs[i] <= 0) || (ly && ys[i] <= 0)) continue;
+            g.beginPath(); g.arc(X(xs[i]), Y(ys[i]), r || 4, 0, 2 * Math.PI);
+            if (hollow) { g.strokeStyle = col; g.lineWidth = 2; g.stroke(); } else { g.fillStyle = col; g.fill(); }
+          }
+        });
+      },
+    };
+    return api;
+  }
+  function logRange(vals, padDec) {
+    const v = vals.filter(function (x) { return isFinite(x) && x > 0; });
+    if (!v.length) return [1e-3, 1];
+    let lo = Math.min.apply(null, v), hi = Math.max.apply(null, v);
+    lo = Math.pow(10, Math.floor(Math.log10(lo) - (padDec || 0.3))); hi = Math.pow(10, Math.ceil(Math.log10(hi) + (padDec || 0.3)));
+    if (hi / lo < 100) { lo /= 10; hi *= 10; }
+    return [lo, hi];
+  }
+  return { frame: frame, fmt: fmt, logRange: logRange };
+})();
+</script>
+
+<script>
+/* ---------- Widget 1: MMS bug hunt ---------- */
+(function () {
+  const cv = document.getElementById("mms-canvas");
+  if (!cv) return;
+  const W = 760, H = 330;
+  const g = Site.setupCanvas(cv, W, H);
+  const solSel = document.getElementById("mms-sol"), bugSel = document.getElementById("mms-bug"),
+        kChk = document.getElementById("mms-k"), cChk = document.getElementById("mms-c"), nChk = document.getElementById("mms-neu"),
+        ro = document.getElementById("mms-readout");
+  const NS = [8, 16, 32, 64, 128, 256, 512];
+  const SOL = {
+    exp:  { u: function (x) { return Math.exp(x) * Math.cos(2 * x); },
+            d1: function (x) { return Math.exp(x) * (Math.cos(2 * x) - 2 * Math.sin(2 * x)); },
+            d2: function (x) { return Math.exp(x) * (-3 * Math.cos(2 * x) - 4 * Math.sin(2 * x)); } },
+    sin:  { u: function (x) { return Math.sin(Math.PI * x); },
+            d1: function (x) { return Math.PI * Math.cos(Math.PI * x); },
+            d2: function (x) { return -Math.PI * Math.PI * Math.sin(Math.PI * x); } },
+    poly: { u: function (x) { return x * x; }, d1: function (x) { return 2 * x; }, d2: function () { return 2; } },
+  };
+  function run(N, o) {
+    const S = SOL[o.sol], a = o.a, c = o.c, r = 1, h = 1 / N, bug = o.bug;
+    const k = function (x) { return 1 + a * x; };
+    const f = function (x) { return -(a * S.d1(x) + k(x) * S.d2(x)) + c * S.d1(x) + r * S.u(x); };
+    const lo = new Float64Array(N + 1), di = new Float64Array(N + 1), up = new Float64Array(N + 1), rhs = new Float64Array(N + 1);
+    const cc = bug === "advsign" ? -c : c;
+    di[0] = 1; rhs[0] = bug === "dirichlet" ? 0 : S.u(0);
+    for (let i = 1; i <= N; i++) {
+      const xi = i * h, fi = bug === "source" ? f(xi + h / 2) : f(xi);
+      if (i === N && !o.neu) { di[i] = 1; rhs[i] = bug === "dirichlet" ? 0 : S.u(1); continue; }
+      if (i < N) {
+        const kw = bug === "kprime" ? k(xi) : k(xi - h / 2), ke = bug === "kprime" ? k(xi) : k(xi + h / 2);
+        lo[i] = -kw / (h * h) - cc / (2 * h);
+        di[i] = (kw + ke) / (h * h) + r;
+        up[i] = -ke / (h * h) + cc / (2 * h);
+        rhs[i] = fi;
+      } else {
+        const gN = k(1) * S.d1(1), kw = bug === "kprime" ? k(1) : k(1 - h / 2);
+        if (bug === "neumann1") { di[i] = kw / h; lo[i] = -kw / h; rhs[i] = gN; }
+        else {                                   // half-cell flux balance, advection uses u'(1) = g / k(1)
+          di[i] = kw / (h * h / 2) + r; lo[i] = -kw / (h * h / 2);
+          rhs[i] = fi + gN / (h / 2) - cc * gN / k(1);
+        }
+      }
+    }
+    // Thomas algorithm
+    const cp = new Float64Array(N + 1), dp = new Float64Array(N + 1), U = new Float64Array(N + 1);
+    cp[0] = up[0] / di[0]; dp[0] = rhs[0] / di[0];
+    for (let i = 1; i <= N; i++) { const m = di[i] - lo[i] * cp[i - 1]; cp[i] = up[i] / m; dp[i] = (rhs[i] - lo[i] * dp[i - 1]) / m; }
+    U[N] = dp[N];
+    for (let i = N - 1; i >= 0; i--) U[i] = dp[i] - cp[i] * U[i + 1];
+    let e = 0; for (let i = 0; i <= N; i++) e = Math.max(e, Math.abs(U[i] - S.u(i * h)));
+    return e;
+  }
+  function draw() {
+    const o = { sol: solSel.value, bug: bugSel.value, a: kChk.checked ? 1 : 0, c: cChk.checked ? 2 : 0, neu: nChk.checked };
+    const hs = NS.map(function (N) { return 1 / N; }), es = NS.map(function (N) { return run(N, o); });
+    g.clearRect(0, 0, W, H);
+    const yr = VPlot.logRange(es.map(function (e) { return Math.max(e, 1e-16); }).concat([1e-7]), 0.2);
+    const P = VPlot.frame(g, { x: 66, y: 26, w: W - 250, h: H - 74 }, [1 / 1024, 0.25], yr,
+      { logx: true, logy: true, xlabel: "grid spacing h", ylabel: "max |u_h − u_M|", title: "Error vs grid spacing" });
+    // reference slopes through the coarsest point
+    const e0 = Math.max(es[0], 1e-14);
+    [[1, "#8a92a3", [3, 3]], [2, "#4b5468", [7, 4]]].forEach(function (s) {
+      P.line([hs[0], hs[hs.length - 1]], [e0, e0 * Math.pow(hs[hs.length - 1] / hs[0], s[0])], s[1], 1.2, s[2]);
+    });
+    P.line(hs, es.map(function (e) { return Math.max(e, 1e-16); }), "#c4532f", 2.2);
+    P.dots(hs, es.map(function (e) { return Math.max(e, 1e-16); }), "#c4532f", 4);
+    // legend + order table on the right
+    const lx = P.b.x + P.b.w + 20;
+    g.font = "11.5px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
+    [["computed error", "#c4532f", []], ["slope 1 reference", "#8a92a3", [3, 3]], ["slope 2 reference", "#4b5468", [7, 4]]].forEach(function (L, i) {
+      const y = P.b.y + 10 + i * 18;
+      g.strokeStyle = L[1]; g.lineWidth = 2; g.setLineDash(L[2]); g.beginPath(); g.moveTo(lx, y); g.lineTo(lx + 24, y); g.stroke(); g.setLineDash([]);
+      g.fillStyle = "#1d2330"; g.fillText(L[0], lx + 30, y);
+    });
+    g.font = "11px " + getComputedStyle(document.body).getPropertyValue("--mono");
+    g.fillStyle = "#4b5468";
+    g.fillText("    N     error     p", lx, P.b.y + 76);
+    const ps = [];
+    for (let i = 0; i < NS.length; i++) {
+      const p = i ? Math.log(es[i - 1] / es[i]) / Math.LN2 : NaN; ps.push(p);
+      g.fillText((("     " + NS[i]).slice(-5)) + "  " + es[i].toExponential(2) + "  " + (i ? (isFinite(p) ? p.toFixed(2) : "—") : ""), lx, P.b.y + 94 + i * 16);
+    }
+    // verdict
+    const pl = ps[ps.length - 1], ptwo = ps[ps.length - 2];
+    let verdict;
+    if (Math.max.apply(null, es) < 1e-10) verdict = "BLIND TEST: the error is round-off on every grid — the scheme differentiates this u_M exactly, so it cannot reveal anything.";
+    else if (Math.abs(pl - 2) < 0.1 && Math.abs(ptwo - 2) < 0.15) verdict = "PASS: observed order → 2.00 = formal order." + (o.bug !== "none" ? "  (But a bug IS planted — this test is too weak to see it!)" : "");
+    else if (Math.abs(pl) < 0.2) verdict = "FAIL: the error does not decrease (order ≈ 0) — the code converges to the solution of a different equation.";
+    else verdict = "FAIL: observed order " + pl.toFixed(2) + " instead of 2 — a first-order error somewhere (look at boundaries and source evaluation).";
+    if (o.bug === "none" && /FAIL/.test(verdict)) verdict += "  (no bug planted: check the setup)";
+    ro.textContent = "f = −(k u_M′)′ + c u_M′ + u_M with k = " + (o.a ? "1 + x" : "1") + ", c = " + o.c +
+      ", " + (o.neu ? "Dirichlet at 0, Neumann k u′ = g at 1" : "Dirichlet at both ends") + "\n" + verdict;
+  }
+  [solSel, bugSel, kChk, cChk, nChk].forEach(function (el) { el.addEventListener("change", draw); });
+  draw();
+})();
+</script>
+
+<script>
+/* ---------- Widget 2: observed order, Richardson, GCI ---------- */
+(function () {
+  const cvL = document.getElementById("gci-loglog"), cvR = document.getElementById("gci-lin");
+  if (!cvL || !cvR) return;
+  const WL = 420, HL = 300;
+  const gL = Site.setupCanvas(cvL, WL, HL), gR = Site.setupCanvas(cvR, WL, HL);
+  const pSel = document.getElementById("gci-preset"), mSel = document.getElementById("gci-mode"), pfIn = document.getElementById("gci-pf"),
+        ro = document.getElementById("gci-readout"), vhd = document.getElementById("gci-vhd");
+  const hIn = [1, 2, 3].map(function (i) { return document.getElementById("gci-h" + i); });
+  const fIn = [1, 2, 3].map(function (i) { return document.getElementById("gci-f" + i); });
+  const TORSION_EXACT = 0.07367135126667017;
+  const PRESETS = [
+    { id: "tors1", name: "Torsion centre value, N = 32/16/8", mode: "qoi", h: [1 / 32, 1 / 16, 1 / 8], f: [0.0736147373545241, 0.0734457665789197, 0.07278262867647056], exact: TORSION_EXACT },
+    { id: "tors2", name: "Torsion centre value, N = 128/64/32", mode: "qoi", h: [1 / 128, 1 / 64, 1 / 32], f: [0.07366781046909467, 0.07365718549079237, 0.0736147373545241], exact: TORSION_EXACT },
+    { id: "osc", name: "Oscillatory convergence (made-up)", mode: "qoi", h: [0.01, 0.02, 0.04], f: [1.000, 1.020, 0.990] },
+    { id: "pre", name: "Coarse grids, not asymptotic (made-up)", mode: "qoi", h: [0.025, 0.05, 0.1], f: [0.512, 0.530, 0.700] },
+  ];
+  function fill(p) {
+    mSel.value = p.mode;
+    for (let i = 0; i < 3; i++) { hIn[i].value = +p.h[i].toPrecision(12); fIn[i].value = +p.f[i].toPrecision(15); }
+    update();
+  }
+  function addPreset(p) {
+    PRESETS.push(p);
+    const o = document.createElement("option"); o.value = p.id; o.textContent = p.name; pSel.appendChild(o);
+  }
+  PRESETS.forEach(function (p) { const o = document.createElement("option"); o.value = p.id; o.textContent = p.name; pSel.appendChild(o); });
+  const oc = document.createElement("option"); oc.value = "custom"; oc.textContent = "custom (edit the numbers)"; pSel.appendChild(oc);
+  pSel.addEventListener("change", function () { const p = PRESETS.find(function (q) { return q.id === pSel.value; }); if (p) fill(p); });
+  // measured errors from the three-discretisations project (fail gracefully if unavailable)
+  fetch("../assets/data/convergence.json").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (d) {
+    const n = d.h.length;
+    ["fdm", "fvm", "fem"].forEach(function (m) {
+      if (!d[m] || d[m].length !== n) return;
+      addPreset({ id: m, name: m.toUpperCase() + " L² error, N = " + d.N[n - 1] + "/" + d.N[n - 2] + "/" + d.N[n - 3] + " (project data)", mode: "err",
+        h: [d.h[n - 1], d.h[n - 2], d.h[n - 3]], f: [d[m][n - 1], d[m][n - 2], d[m][n - 3]] });
+    });
+    // keep "custom" last
+    pSel.appendChild(oc);
+  }).catch(function () {
+    const o = document.createElement("option"); o.disabled = true; o.textContent = "(project data unavailable offline)"; pSel.appendChild(o);
+  });
+
+  function analyse(h, f, mode) {
+    const out = { ok: false, msg: [] };
+    if (h.some(function (v) { return !(v > 0); }) || f.some(function (v) { return !isFinite(v); })) { out.msg.push("Enter positive h and finite values on all three grids."); return out; }
+    if (!(h[0] < h[1] && h[1] < h[2])) { out.msg.push("Order the grids fine → coarse: h₁ < h₂ < h₃."); return out; }
+    const r21 = h[1] / h[0], r32 = h[2] / h[1];
+    out.r21 = r21; out.r32 = r32;
+    if (mode === "err") {
+      const e = f.map(Math.abs);
+      out.p21 = Math.log(e[1] / e[0]) / Math.log(r21); out.p32 = Math.log(e[2] / e[1]) / Math.log(r32);
+      out.p = out.p21; out.ok = isFinite(out.p); return out;
+    }
+    const e21 = f[1] - f[0], e32 = f[2] - f[1];
+    if (e21 === 0 || e32 === 0) { out.msg.push("Two grids give identical values: p is undefined (converged to round-off, or not sensitive to h)."); return out; }
+    const s = Math.sign(e32 / e21);
+    out.osc = s < 0;
+    let p = Math.abs(Math.log(Math.abs(e32 / e21))) / Math.log(r21);
+    for (let it = 0; it < 100; it++) {
+      const q = Math.log((Math.pow(r21, p) - s) / (Math.pow(r32, p) - s));
+      const pn = Math.abs(Math.log(Math.abs(e32 / e21)) + q) / Math.log(r21);
+      if (!isFinite(pn)) break;
+      if (Math.abs(pn - p) < 1e-12) { p = pn; break; }
+      p = pn;
+    }
+    out.p = p;
+    const rp = Math.pow(r21, p);
+    out.fext = (rp * f[0] - f[1]) / (rp - 1);
+    out.ea21 = Math.abs((f[0] - f[1]) / f[0]);
+    out.eext = Math.abs((out.fext - f[0]) / out.fext);
+    out.gci21 = 1.25 * out.ea21 / (rp - 1);
+    out.gci32 = 1.25 * Math.abs((f[1] - f[2]) / f[1]) / (Math.pow(r32, p) - 1);
+    out.asym = out.gci32 / (rp * out.gci21);
+    out.ok = isFinite(p) && p > 0;
+    return out;
+  }
+
+  function update() {
+    const mode = mSel.value, pf = +pfIn.value || 2;
+    vhd.textContent = mode === "qoi" ? "value f" : "error e";
+    const h = hIn.map(function (el) { return parseFloat(el.value); }), f = fIn.map(function (el) { return parseFloat(el.value); });
+    const A = analyse(h, f, mode), pre = PRESETS.find(function (q) { return q.id === pSel.value; });
+    gL.clearRect(0, 0, WL, HL); gR.clearRect(0, 0, WL, HL);
+    if (!A.ok) {
+      ro.textContent = (A.msg.join(" ") || "Cannot compute an observed order from these numbers.") + (A.osc ? "\nOscillatory convergence (differences change sign)." : "");
+      gL.fillStyle = "#8a92a3"; gL.font = "13px system-ui, sans-serif"; gL.textAlign = "center"; gL.fillText("no valid three-grid data", WL / 2, HL / 2);
+      return;
+    }
+    // ---- left: log-log ----
+    const errs = mode === "err" ? f.map(Math.abs) : f.map(function (v) { return Math.abs(v - A.fext); });
+    const xr = VPlot.logRange(h, 0.15), yr = VPlot.logRange(errs.concat(errs.map(function (e) { return e * 0.05; })), 0.2);
+    const P = VPlot.frame(gL, { x: 62, y: 24, w: WL - 76, h: HL - 70 }, xr, yr,
+      { logx: true, logy: true, xlabel: "grid spacing h", ylabel: mode === "err" ? "error" : "|f − f_ext|", title: mode === "err" ? "Error vs h" : "Estimated error vs h" });
+    const p = A.p, e1 = errs[0];
+    P.line([xr[0], xr[1]], [e1 * Math.pow(xr[0] / h[0], p), e1 * Math.pow(xr[1] / h[0], p)], "#c4532f", 1.5);
+    P.line([xr[0], xr[1]], [e1 * Math.pow(xr[0] / h[0], pf), e1 * Math.pow(xr[1] / h[0], pf)], "#8a92a3", 1.2, [6, 4]);
+    P.dots(h, errs, "#1d2330", 5);
+    gL.font = "11px system-ui, sans-serif"; gL.textAlign = "left"; gL.textBaseline = "top";
+    gL.fillStyle = "#c4532f"; gL.fillText("slope p = " + p.toFixed(2) + " (observed)", P.b.x + 8, P.b.y + 6);
+    gL.fillStyle = "#8a92a3"; gL.fillText("slope " + pf + " (formal)", P.b.x + 8, P.b.y + 22);
+    if (mode === "qoi") { gL.fillStyle = "#4b5468"; gL.fillText("coarsest point lies on the line by construction", P.b.x + 8, P.b.y + P.b.h - 18); }
+    // ---- right: f vs h^p ----
+    const hp = h.map(function (v) { return Math.pow(v, p); });
+    let lims = f.slice(); if (mode === "qoi") lims.push(A.fext, f[0] * (1 + A.gci21), f[0] * (1 - A.gci21)); else lims.push(0);
+    if (pre && pre.exact) lims.push(pre.exact);
+    let ylo = Math.min.apply(null, lims), yhi = Math.max.apply(null, lims), pad = (yhi - ylo) * 0.12 || Math.abs(yhi) * 0.05 || 1;
+    const Q = VPlot.frame(gR, { x: 66, y: 24, w: WL - 80, h: HL - 70 }, [0, hp[2] * 1.08], [ylo - pad, yhi + pad],
+      { xlabel: "h^p  (p = observed order)", ylabel: mode === "err" ? "error" : "f", title: "Richardson: straight line to h = 0", nx: 4, ylpad: 58 });
+    if (mode === "qoi") {
+      Q.line([0, hp[1]], [A.fext, f[1]], "#c4532f", 1.5);
+      Q.clip(function () {
+        const x = Q.X(hp[0]), y0 = Q.Y(f[0] * (1 + A.gci21)), y1 = Q.Y(f[0] * (1 - A.gci21));
+        gR.strokeStyle = "#2e9a4f"; gR.lineWidth = 3; gR.beginPath(); gR.moveTo(x, y0); gR.lineTo(x, y1); gR.stroke();
+        gR.beginPath(); gR.moveTo(x - 6, y0); gR.lineTo(x + 6, y0); gR.moveTo(x - 6, y1); gR.lineTo(x + 6, y1); gR.stroke();
+      });
+      Q.dots([0], [A.fext], "#c4532f", 6, true);
+      if (pre && pre.exact) Q.line([0, hp[2] * 1.08], [pre.exact, pre.exact], "#4652c9", 1.2, [5, 4]);
+    } else Q.line([0, hp[1]], [0, f[1]], "#c4532f", 1.5);
+    Q.dots(hp, f, "#1d2330", 5);
+    gR.font = "11px system-ui, sans-serif"; gR.textAlign = "left"; gR.textBaseline = "top";
+    if (mode === "qoi") {
+      const ly0 = A.fext > f[2] ? Q.b.y + Q.b.h - 54 : Q.b.y + 6, lx0 = Q.b.x + Q.b.w * 0.3;
+      gR.fillStyle = "#c4532f"; gR.fillText("○ f_ext (Richardson)", lx0, ly0);
+      gR.fillStyle = "#2e9a4f"; gR.fillText("| fine-grid value ± GCI", lx0, ly0 + 16);
+      if (pre && pre.exact) { gR.fillStyle = "#4652c9"; gR.fillText("– – exact value", lx0, ly0 + 32); }
+    }
+    // ---- readout ----
+    let t;
+    if (mode === "err") {
+      t = "r₂₁ = " + A.r21.toFixed(3) + "   r₃₂ = " + A.r32.toFixed(3) + "\n" +
+          "observed order from grids 2→1: p = " + A.p21.toFixed(3) + "   from grids 3→2: p = " + A.p32.toFixed(3) + "   (formal " + pf + ")\n" +
+          (Math.abs(A.p21 - pf) < 0.1 ? "✓ consistent with the formal order: the code is in the asymptotic range" : "✗ differs from the formal order — not asymptotic yet, or a bug");
+    } else {
+      t = "r₂₁ = " + A.r21.toFixed(3) + "   r₃₂ = " + A.r32.toFixed(3) + "   observed order p = " + A.p.toFixed(3) + "   (formal " + pf + ")\n" +
+          "Richardson extrapolation f_ext = " + A.fext.toPrecision(8) + "\n" +
+          "fine-grid relative change e_a = " + (100 * A.ea21).toPrecision(3) + " %   estimated relative error of f₁ = " + (100 * A.eext).toPrecision(3) + " %\n" +
+          "GCI_fine (F_s = 1.25) = " + (100 * A.gci21).toPrecision(3) + " %   →   f = " + f[0].toPrecision(6) + " ± " + (A.gci21 * Math.abs(f[0])).toPrecision(2) + "\n" +
+          "asymptotic-range check GCI₃₂ / (r^p · GCI₂₁) = " + A.asym.toFixed(3) + "  (should be ≈ 1)";
+      if (pre && pre.exact) t += "\nexact = " + pre.exact.toPrecision(8) + ":  true error of f₁ = " + (100 * Math.abs(f[0] - pre.exact) / pre.exact).toPrecision(3) + " %,  of f_ext = " + (100 * Math.abs(A.fext - pre.exact) / pre.exact).toPrecision(2) + " %";
+      if (A.osc) t += "\n✗ oscillatory convergence (differences change sign): p, f_ext and GCI are not reliable";
+      else if (Math.abs(A.p - pf) > 0.5) t += "\n✗ observed order far from the formal order: refine further before trusting f_ext and GCI";
+    }
+    ro.textContent = t;
+  }
+  hIn.concat(fIn).forEach(function (el) { el.addEventListener("input", function () { pSel.value = "custom"; update(); }); });
+  mSel.addEventListener("change", function () { pSel.value = "custom"; update(); });
+  pfIn.addEventListener("input", update);
+  fill(PRESETS[0]);
+})();
+</script>
+
+<script>
+/* ---------- Widget 3: finite-difference Jacobian check ---------- */
+(function () {
+  const cv = document.getElementById("jac-canvas");
+  if (!cv) return;
+  const W = 760, H = 340;
+  const g = Site.setupCanvas(cv, W, H);
+  const bSel = document.getElementById("jac-bug"), pSel = document.getElementById("jac-prec"), tChk = document.getElementById("jac-taylor"), ro = document.getElementById("jac-readout");
+  const n = 20, hg = 1 / (n + 1), F0 = 10;
+  const u0 = new Float64Array(n), v = new Float64Array(n);
+  let s = 7;
+  function rnd() { s = (s * 16807) % 2147483647; return s / 2147483647; }
+  for (let i = 0; i < n; i++) { const x = (i + 1) * hg; u0[i] = 1.5 * Math.sin(Math.PI * x) + 0.4 * x; v[i] = rnd() - 0.5; }
+  (function () { let m = 0; for (let i = 0; i < n; i++) m += v[i] * v[i]; m = Math.sqrt(m); for (let i = 0; i < n; i++) v[i] /= m; })();
+  const kf = function (u) { return 1 + u * u; }, dk = function (u) { return 2 * u; };
+
+  function residual(u, single) {
+    const R = new Float64Array(n), q = single ? Math.fround : function (x) { return x; };
+    const U = function (i) { return i < 0 || i >= n ? 0 : u[i]; };
+    for (let i = 0; i < n; i++) {
+      const um = q(U(i - 1)), uc = q(U(i)), up = q(U(i + 1));
+      const ke = q(q(q(kf(uc)) + q(kf(up))) * 0.5), kw = q(q(q(kf(um)) + q(kf(uc))) * 0.5);
+      const S = q(ke * q(up - uc)), T = q(kw * q(uc - um));
+      R[i] = q(q(-q(S - T) / q(hg * hg)) - F0);
+    }
+    return R;
+  }
+  function jacVec(u, vec, bug) {
+    const out = new Float64Array(n), h2 = hg * hg;
+    const U = function (i) { return i < 0 || i >= n ? 0 : u[i]; };
+    const kp = bug === "picard" ? function () { return 0; } : dk;
+    for (let i = 0; i < n; i++) {
+      const um = U(i - 1), uc = U(i), up = U(i + 1);
+      const ke = 0.5 * (kf(uc) + kf(up)), kw = 0.5 * (kf(um) + kf(uc));
+      const dSdi = 0.5 * kp(uc) * (up - uc) - ke, dTdi = 0.5 * kp(uc) * (uc - um) + kw;
+      const dSdp = 0.5 * kp(up) * (up - uc) + ke;
+      const signM = bug === "sign" ? -1 : 1;
+      const dTdm = signM * 0.5 * kp(um) * (uc - um) - kw;
+      let val = -(dSdi - dTdi) / h2 * vec[i];
+      if (i + 1 < n) val += -dSdp / h2 * vec[i + 1];
+      if (i - 1 >= 0) val += dTdm / h2 * vec[i - 1];
+      out[i] = val;
+    }
+    return out;
+  }
+  function norm(a) { let m = 0; for (let i = 0; i < a.length; i++) m += a[i] * a[i]; return Math.sqrt(m); }
+
+  function draw() {
+    const bug = bSel.value, single = pSel.value === "32";
+    const Jv = jacVec(u0, v, bug), Jtrue = jacVec(u0, v, "none"), nJ = norm(Jtrue), R0 = residual(u0, single);
+    const hs = [], ef = [], ec = [], et = [];
+    for (let e = -14; e <= 0.0001; e += 0.25) {
+      const h = Math.pow(10, e), up = new Float64Array(n), um = new Float64Array(n);
+      for (let i = 0; i < n; i++) { up[i] = u0[i] + h * v[i]; um[i] = u0[i] - h * v[i]; }
+      const Rp = residual(up, single), Rm = residual(um, single), df = new Float64Array(n), dc = new Float64Array(n), tr = new Float64Array(n);
+      for (let i = 0; i < n; i++) { df[i] = (Rp[i] - R0[i]) / h - Jv[i]; dc[i] = (Rp[i] - Rm[i]) / (2 * h) - Jv[i]; tr[i] = Rp[i] - R0[i] - h * Jv[i]; }
+      hs.push(h); ef.push(Math.max(norm(df) / nJ, 1e-17)); ec.push(Math.max(norm(dc) / nJ, 1e-17)); et.push(Math.max(norm(tr) / nJ, 1e-17));
+    }
+    g.clearRect(0, 0, W, H);
+    const P = VPlot.frame(g, { x: 66, y: 26, w: W - 240, h: H - 74 }, [1e-14, 1], [1e-13, 1e4],
+      { logx: true, logy: true, xlabel: "finite-difference step h", ylabel: "‖FD − J v‖ / ‖J v‖", title: "Error of the directional derivative" });
+    P.line(hs, ef, "#c4532f", 2.2);
+    P.line(hs, ec, "#4652c9", 2.2);
+    if (tChk.checked) P.line(hs, et, "#2e9a4f", 1.8, [6, 4]);
+    let bf = 0, bc = 0;
+    for (let i = 0; i < hs.length; i++) { if (ef[i] < ef[bf]) bf = i; if (ec[i] < ec[bc]) bc = i; }
+    P.dots([hs[bf]], [ef[bf]], "#c4532f", 5, true); P.dots([hs[bc]], [ec[bc]], "#4652c9", 5, true);
+    const lx = P.b.x + P.b.w + 18;
+    g.font = "11.5px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
+    const leg = [["forward difference", "#c4532f", []], ["central difference", "#4652c9", []]];
+    if (tChk.checked) leg.push(["Taylor remainder", "#2e9a4f", [6, 4]]);
+    leg.forEach(function (L, i) {
+      const y = P.b.y + 10 + i * 18;
+      g.strokeStyle = L[1]; g.lineWidth = 2; g.setLineDash(L[2]); g.beginPath(); g.moveTo(lx, y); g.lineTo(lx + 24, y); g.stroke(); g.setLineDash([]);
+      g.fillStyle = "#1d2330"; g.fillText(L[0], lx + 30, y);
+    });
+    g.fillStyle = "#4b5468";
+    const notes = ["right branch: truncation", "  forward ∝ h, central ∝ h²", "left branch: round-off ∝ ε/h", "", "○ = best step"];
+    if (tChk.checked) notes.push("", "Taylor remainder ∝ h² if J", "is right, ∝ h if wrong");
+    notes.forEach(function (s2, i) { g.fillText(s2, lx, P.b.y + 80 + i * 16); });
+    const eps = single ? Math.pow(2, -24) : Math.pow(2, -53);
+    let txt = (single ? "single" : "double") + " precision: ε = " + eps.toExponential(1) +
+      "   theory: best forward h ≈ √ε = " + Math.sqrt(eps).toExponential(0) + ", best central h ≈ ε^(1/3) = " + Math.cbrt(eps).toExponential(0) + "\n" +
+      "forward: min error " + ef[bf].toExponential(1) + " at h = " + hs[bf].toExponential(0) +
+      "    central: min error " + ec[bc].toExponential(1) + " at h = " + hs[bc].toExponential(0) + "\n";
+    if (bug === "none") txt += ec[bc] < (single ? 1e-2 : 1e-6) ? "✓ Jacobian consistent with the residual (clean V-shape)." : "? unexpected floor";
+    else txt += "✗ the error is stuck at " + ec[hs.findIndex(function (h) { return h >= 1e-5; })].toExponential(1) + " for every reasonable step: the hand-coded Jacobian is wrong (" + (bug === "picard" ? "missing ∂k/∂u terms" : "a sign error") + "). Newton would converge at best linearly.";
+    ro.textContent = txt;
+  }
+  [bSel, pSel, tChk].forEach(function (el) { el.addEventListener("change", draw); });
+  draw();
+})();
+</script>
+</body>
+</html>

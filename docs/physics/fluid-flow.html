@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fluid flow — Simulation Encyclopedia</title>
+<link rel="stylesheet" href="../assets/css/site.css">
+<style>
+  details { margin: .5em 0; } details summary { cursor: pointer; font-weight: 600; }
+  .eqbox { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; overflow-x: auto; }
+  .tbl-wrap { overflow-x: auto; max-width: 100%; }
+  .readout.pre { white-space: pre-wrap; }
+  .fig-svg { width: 100%; max-width: 700px; height: auto; display: block; margin: 0 auto; }
+  .numtab td:first-child, .numtab td:nth-child(2) { white-space: nowrap; }
+  #cyl-canvas { background: #fff; border: 1px solid var(--line); }
+  .src { font-size: .8rem; color: var(--ink-faint); }
+  .g22 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (max-width: 700px) { .g22 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body data-root="../" data-page="ph-fluid">
+<div id="site-nav"></div>
+
+<main class="page">
+  <div class="kicker" style="color:var(--c-phys)">Physics · Fields</div>
+  <h1>Fluid flow: velocity, pressure and the Navier–Stokes equations</h1>
+  <p class="lede">A fluid is a material that cannot resist a shear stress at rest: it keeps deforming as long as you push.
+    So the useful unknown is not where each piece of material is, but how fast the material passing a given point is
+    moving, the <b>velocity field</b>, together with the <b>pressure</b>. Mass and momentum balances plus Newton's law of
+    viscosity give the Navier–Stokes equations. One dimensionless number, the Reynolds number, decides most of their
+    behaviour: syrup-like creeping flow, a steady wake, regular vortex shedding, or turbulence. This page is the reference
+    for the fluid field: equations, material data, regimes, boundary conditions, the methods that solve them and the traps
+    that catch them.</p>
+
+  <div class="toc"><b>On this page</b><ol>
+    <li><a href="#field">The field: velocity and pressure</a></li>
+    <li><a href="#balance">Balance laws: mass and momentum</a></li>
+    <li><a href="#constitutive">Constitutive law: viscosity</a></li>
+    <li><a href="#pde">The Navier–Stokes equations, their type and regimes</a></li>
+    <li><a href="#turbulence">Laminar, turbulent and turbulence models</a></li>
+    <li><a href="#bc">Boundary and initial conditions</a></li>
+    <li><a href="#demo">Live: from a steady wake to vortex shedding</a></li>
+    <li><a href="#showcase">Showcase: Kelvin–Helmholtz roll-up and vortex pairing</a></li>
+    <li><a href="#methods">Numerical methods and traps</a></li>
+    <li><a href="#coupling">Couplings to other fields</a></li>
+    <li><a href="#scales">Where the continuum description holds</a></li>
+    <li><a href="#bracket">In the bracket</a></li>
+    <li><a href="#check">Check yourself</a></li>
+    <li><a href="#references">References</a></li>
+  </ol></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="field">1. The field: velocity and pressure</h2>
+  <p>In solid mechanics we follow material points: the displacement $\mathbf u(\mathbf X,t)$ tells where the particle that
+    started at $\mathbf X$ has gone. A fluid forgets its initial shape, so we stand at fixed points in space and record what
+    flows past. This is the <b>Eulerian</b> description <a class="cite" href="#ref-1">[1]</a>. The primary fields are</p>
+  <div class="grid grid-2">
+    <div class="card"><h3>Velocity $\mathbf u(\mathbf x,t)$</h3>
+      <p>A <b>vector</b> field, unit m/s: the velocity of the fluid that happens to be at point $\mathbf x$ at time $t$.
+        Its gradient splits into a symmetric part, the strain rate $\mathbf D=\tfrac12(\nabla\mathbf u+\nabla\mathbf u^{\mathsf T})$
+        (1/s), which deforms fluid elements, and an antisymmetric part, which rotates them. Twice the local rotation rate is the
+        <b>vorticity</b> $\boldsymbol\omega=\nabla\times\mathbf u$; the demo below colours the flow by it.</p></div>
+    <div class="card"><h3>Pressure $p(\mathbf x,t)$</h3>
+      <p>A <b>scalar</b> field, unit Pa = N/m². In a compressible gas it follows from density and temperature through an
+        equation of state. In an incompressible liquid it is whatever it has to be to keep the flow divergence-free: a
+        constraint force, not a state variable (section 2). Density $\rho$ and temperature $T$ join the list when they vary.</p></div>
+  </div>
+  <p>A fluid particle still has an acceleration, but at a fixed point the velocity changes for two reasons: the flow there
+    changes in time, and the particle moves to where the velocity is different. Both are in the <b>material derivative</b></p>
+  $$\frac{D\mathbf u}{Dt}=\underbrace{\frac{\partial\mathbf u}{\partial t}}_{\text{local}}+\underbrace{(\mathbf u\cdot\nabla)\mathbf u}_{\text{convective}} .$$
+  <p>The convective term is quadratic in $\mathbf u$. It is the only nonlinearity of the incompressible equations and the
+    source of almost everything interesting (and difficult) about fluids.</p>
+  <figure>
+    <svg class="fig-svg" viewBox="0 0 700 230" role="img" aria-label="Eulerian picture: a stream of fluid flows past a cylinder; velocity arrows are drawn at fixed grid points, a fixed control volume is dashed, and the path of one fluid particle is dotted">
+      <defs><marker id="ffa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2f6db5"/></marker></defs>
+      <rect x="10" y="10" width="680" height="190" rx="10" fill="#f6f8fc" stroke="#d6dae3"/>
+      <g stroke="#2f6db5" stroke-width="2" marker-end="url(#ffa)">
+        <line x1="40" y1="40" x2="85" y2="40"/><line x1="40" y1="80" x2="85" y2="80"/><line x1="40" y1="120" x2="85" y2="120"/><line x1="40" y1="160" x2="85" y2="160"/>
+        <line x1="150" y1="40" x2="196" y2="38"/><line x1="150" y1="80" x2="190" y2="70"/><line x1="150" y1="120" x2="172" y2="121"/><line x1="150" y1="160" x2="190" y2="170"/>
+        <line x1="400" y1="40" x2="450" y2="42"/><line x1="400" y1="80" x2="440" y2="92"/><line x1="400" y1="120" x2="414" y2="114"/><line x1="400" y1="160" x2="440" y2="150"/>
+        <line x1="540" y1="40" x2="586" y2="40"/><line x1="540" y1="80" x2="580" y2="82"/><line x1="540" y1="120" x2="572" y2="118"/><line x1="540" y1="160" x2="584" y2="160"/>
+      </g>
+      <circle cx="290" cy="105" r="42" fill="#c9cfdb" stroke="#6b7385" stroke-width="1.5"/>
+      <text x="290" y="110" text-anchor="middle" font-size="13" fill="#3b4252">body</text>
+      <rect x="520" y="95" width="80" height="80" fill="none" stroke="#8a6d1f" stroke-width="1.8" stroke-dasharray="6 4"/>
+      <text x="560" y="192" text-anchor="middle" font-size="12" fill="#8a6d1f">fixed control volume</text>
+      <path d="M30,140 C120,140 200,170 290,165 C380,160 420,120 480,128 C540,136 600,140 680,128" fill="none" stroke="#c4532f" stroke-width="2" stroke-dasharray="2 5"/>
+      <text x="30" y="192" font-size="12" fill="#c4532f">dotted: path of one particle (Lagrangian)</text>
+      <text x="40" y="28" font-size="12" fill="#2f6db5">u(x, t) recorded at fixed points (Eulerian)</text>
+    </svg>
+    <figcaption>Eulerian description: arrows are the velocity at fixed points; a control volume is fixed in space and fluid
+      flows through it. The dotted line is the path one particle takes (the Lagrangian view, used by
+      <a href="../methods/meshless-particle.html#sph">SPH</a>).</figcaption>
+  </figure>
+
+  <!-- ===================================================================== -->
+  <h2 id="balance">2. Balance laws: mass and momentum</h2>
+  <p>Take a control volume $V$ fixed in space with outward normal $\mathbf n$ (the dashed box above). Mass inside changes only
+    by what flows through the surface; momentum changes by what flows through, plus the surface forces (stresses) and body
+    forces (gravity) <a class="cite" href="#ref-1">[1]</a><a class="cite" href="#ref-2">[2]</a>:</p>
+  <div class="eqbox">$$\frac{d}{dt}\int_V\rho\,dV+\oint_{\partial V}\rho\,\mathbf u\cdot\mathbf n\,dS=0,\qquad
+    \frac{d}{dt}\int_V\rho\mathbf u\,dV+\oint_{\partial V}\rho\mathbf u\,(\mathbf u\cdot\mathbf n)\,dS=\oint_{\partial V}\boldsymbol\sigma\mathbf n\,dS+\int_V\rho\mathbf g\,dV .$$</div>
+  <p>With the divergence theorem and an arbitrary $V$ these become the differential forms</p>
+  <div class="eqbox">$$\frac{\partial\rho}{\partial t}+\nabla\cdot(\rho\mathbf u)=0,\qquad
+    \rho\Big(\frac{\partial\mathbf u}{\partial t}+(\mathbf u\cdot\nabla)\mathbf u\Big)=\nabla\cdot\boldsymbol\sigma+\rho\mathbf g .$$</div>
+  <p>The momentum flux $\rho\mathbf u\mathbf u$ through the surface is what produces the convective term. An energy balance
+    completes the set when temperature varies; it is the heat equation with an advection term (see
+    <a href="heat.html#balance">Heat</a>).</p>
+  <h3>Incompressibility: a constraint, with pressure as its multiplier</h3>
+  <p>If the density of each particle does not change, $D\rho/Dt=0$, mass conservation reduces to</p>
+  $$\nabla\cdot\mathbf u=0 .$$
+  <p>Liquids are nearly incompressible, but so is air at low speed: pressure differences in a flow are of order
+    $\tfrac12\rho U^2$, so density changes are $\Delta\rho/\rho\approx\tfrac12\,\mathrm{Ma}^2$, about 0.5 % at
+    $\mathrm{Ma}=0.1$ and 4.5 % at $\mathrm{Ma}=0.3$, the usual limit for treating a gas as incompressible <a class="cite" href="#ref-2">[2]</a>.</p>
+  <p>The constraint has no time derivative and does not involve $p$. Pressure enters only the momentum equation, through
+    $-\nabla p$, and its job is to enforce $\nabla\cdot\mathbf u=0$ at every instant. Mathematically, $p$ is the
+    <b>Lagrange multiplier</b> of the constraint, exactly as a reaction force is the multiplier of a support condition in
+    mechanics. Taking the divergence of the momentum equation shows how it is fixed:</p>
+  $$\nabla^2p=-\rho\,\nabla\cdot\big((\mathbf u\cdot\nabla)\mathbf u\big)\qquad(\text{constant }\rho,\ \mu).$$
+  <p>A Poisson equation, so the pressure at one point depends on the velocity everywhere, instantaneously. That is the
+    physical reason incompressible solvers need a global (elliptic) pressure solve every step, and the root of the
+    pressure–velocity coupling problem (section 9). Only pressure <em>differences</em> matter; with velocity given on all
+    boundaries $p$ is defined up to a constant, which you must fix.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="constitutive">3. Constitutive law: Newtonian viscosity</h2>
+  <p>The stress in a fluid is pressure plus a viscous part that depends on the <em>rate</em> of deformation. For a
+    <b>Newtonian</b> fluid the dependence is linear and isotropic <a class="cite" href="#ref-1">[1]</a>:</p>
+  <div class="eqbox">$$\boldsymbol\sigma=-p\,\mathbf I+2\mu\,\mathbf D+\lambda(\nabla\cdot\mathbf u)\,\mathbf I,\qquad
+    \mathbf D=\tfrac12\big(\nabla\mathbf u+\nabla\mathbf u^{\mathsf T}\big).$$</div>
+  <p>$\mu$ is the dynamic (shear) viscosity in Pa·s. For an incompressible flow the last term vanishes; for gases the
+    Stokes hypothesis $\lambda=-\tfrac23\mu$ (zero bulk viscosity) is the usual choice. What matters for the flow pattern is
+    the <b>kinematic viscosity</b> $\nu=\mu/\rho$ in m²/s: it is the diffusivity of momentum, the analogue of the thermal
+    diffusivity $a$ and the species diffusivity $D$. Air is 55 times less viscous than water in $\mu$, but 15 times
+    <em>more</em> viscous in $\nu$.</p>
+  <div class="tbl-wrap"><table class="numtab">
+    <tr><th>Fluid</th><th>$T$</th><th>$\rho$ (kg/m³)</th><th>$\mu$ (Pa·s)</th><th>$\nu=\mu/\rho$ (m²/s)</th></tr>
+    <tr><td>Air (1 atm)</td><td>20 °C</td><td>1.20</td><td>$1.8\times10^{-5}$</td><td>$1.5\times10^{-5}$</td></tr>
+    <tr><td>Water</td><td>20 °C</td><td>998</td><td>$1.0\times10^{-3}$</td><td>$1.0\times10^{-6}$</td></tr>
+    <tr><td>Water</td><td>80 °C</td><td>972</td><td>$3.5\times10^{-4}$</td><td>$3.6\times10^{-7}$</td></tr>
+    <tr><td>Mercury</td><td>20 °C</td><td>13 550</td><td>$1.55\times10^{-3}$</td><td>$1.1\times10^{-7}$</td></tr>
+    <tr><td>Glycerol</td><td>20 °C</td><td>1 260</td><td>1.4</td><td>$1.1\times10^{-3}$</td></tr>
+  </table></div>
+  <p class="src">Values rounded from the CRC Handbook <a class="cite" href="#ref-12">[12]</a>. Liquid viscosities fall
+    steeply with temperature (water: factor 3 between 20 and 80 °C); gas viscosities rise slowly with it.</p>
+  <p><b>Range of validity.</b> Newton's law holds for fluids made of small molecules (gases, water, oils, liquid metals) at
+    the shear rates of ordinary flows. It fails for <b>non-Newtonian</b> fluids, whose microstructure (polymer chains,
+    particles, cells) rearranges under flow:</p>
+  <ul>
+    <li><b>Shear-thinning</b> (polymer solutions and melts, blood, paints): the apparent viscosity falls with shear rate,
+      often fitted by a power law $\mu_{\text{app}}=K\dot\gamma^{\,n-1}$ with $n\lt 1$.</li>
+    <li><b>Yield-stress (Bingham) fluids</b> (toothpaste, fresh concrete, mud): no flow below a yield stress.</li>
+    <li><b>Viscoelastic</b> fluids (polymer melts): they remember past deformation; the Deborah number (relaxation time /
+      flow time) decides whether they behave like a liquid or like rubber. The stress then needs its own evolution equation.</li>
+  </ul>
+  <p>Solder pastes and sintering pastes are shear-thinning yield-stress fluids, which is why they can be printed and then
+    hold their shape. For all of these the balance laws of section 2 stay; only $\boldsymbol\sigma$ changes.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="pde">4. The Navier–Stokes equations, their type and regimes</h2>
+  <p>Inserting the Newtonian law into the momentum balance, for constant $\rho$ and $\mu$:</p>
+  <div class="eqbox">$$\rho\Big(\frac{\partial\mathbf u}{\partial t}+(\mathbf u\cdot\nabla)\mathbf u\Big)=-\nabla p+\mu\nabla^2\mathbf u+\rho\mathbf g,\qquad\nabla\cdot\mathbf u=0 .$$</div>
+  <p>Four equations (three momentum, one constraint) for four unknowns ($\mathbf u$, $p$). The system has no single type,
+    and that is what makes it hard to solve:</p>
+  <div class="grid grid-3">
+    <div class="card"><h3>Parabolic part</h3><p>$\partial_t\mathbf u=\nu\nabla^2\mathbf u+\dots$: viscosity diffuses momentum
+      with diffusivity $\nu$, over a time $L^2/\nu$. Stiff for explicit solvers: $\Delta t\lesssim h^2/(2d\,\nu)$.</p></div>
+    <div class="card"><h3>Hyperbolic part</h3><p>$(\mathbf u\cdot\nabla)\mathbf u$ carries information along the flow over a
+      time $L/U$. In a compressible gas pressure waves add characteristics travelling at $u\pm c$; with $\mu=0$
+      (Euler equations) the system is purely hyperbolic and admits shocks.</p></div>
+    <div class="card"><h3>Elliptic part</h3><p>The incompressible pressure obeys a Poisson equation: every point feels every
+      other point at once (infinite sound speed). A global linear solve per time step is unavoidable.</p></div>
+  </div>
+  <p>The ratio of the two time scales, viscous diffusion $L^2/\nu$ over convection $L/U$, is the <b>Reynolds number</b>.
+    Scaling lengths by $L$, velocities by $U$, time by $L/U$ and pressure by $\rho U^2$ leaves</p>
+  $$\frac{\partial\mathbf u^*}{\partial t^*}+(\mathbf u^*\cdot\nabla^*)\mathbf u^*=-\nabla^*p^*+\frac{1}{\mathrm{Re}}\nabla^{*2}\mathbf u^*,\qquad
+    \mathrm{Re}=\frac{UL}{\nu}=\frac{\text{inertia}}{\text{viscous force}} .$$
+  <p>Two flows with the same geometry and Reynolds number are the same flow; that is why wind-tunnel models work.</p>
+  <div class="tbl-wrap"><table class="numtab">
+    <tr><th>Number</th><th>Definition</th><th>Meaning</th><th>Typical values</th></tr>
+    <tr><td>Reynolds</td><td>$\mathrm{Re}=UL/\nu$</td><td>inertia / viscosity</td>
+      <td>swimming bacterium $\sim10^{-5}$; blood in a capillary $\sim10^{-3}$; onset of vortex shedding behind a cylinder
+        $\approx47$ <a class="cite" href="#ref-5">[5]</a>; pipe flow turns turbulent above $\approx2300$; car $\sim10^{7}$; airliner wing $\sim10^{7}$–$10^{8}$</td></tr>
+    <tr><td>Mach</td><td>$\mathrm{Ma}=U/c$</td><td>flow speed / sound speed; compressibility</td>
+      <td>$\lt 0.3$: incompressible is fine (car 0.1); airliner 0.8 (transonic, shocks on the wing); re-entry $\gt 20$</td></tr>
+    <tr><td>Froude</td><td>$\mathrm{Fr}=U/\sqrt{gL}$</td><td>flow speed / surface-wave speed; matters only with a free surface</td>
+      <td>rivers mostly $\lt 1$ (subcritical); $\mathrm{Fr}\gt 1$ flow can jump back to $\lt 1$ in a hydraulic jump; ship wave drag peaks near $\mathrm{Fr}_L\approx0.4$–$0.5$</td></tr>
+    <tr><td>Strouhal</td><td>$\mathrm{St}=fL/U$</td><td>dimensionless frequency of an unsteady flow</td>
+      <td>$\approx0.2$ for vortex shedding from a cylinder over a very wide range of Re <a class="cite" href="#ref-5">[5]</a></td></tr>
+  </table></div>
+  <p>Related numbers belong to the coupled problems: Prandtl $\nu/a$ and Rayleigh (natural convection) on the
+    <a href="heat.html#pde">Heat</a> page, Schmidt $\nu/D$ and Péclet on <a href="mass-transport.html#pde">Mass transport</a>.</p>
+
+  <h3>Three limits</h3>
+  <div class="grid grid-3">
+    <div class="card"><h3>Stokes flow, $\mathrm{Re}\ll1$</h3>
+      <p>Drop the inertia: $\nabla p=\mu\nabla^2\mathbf u$, $\nabla\cdot\mathbf u=0$. Linear, elliptic, time-reversible
+        (stir syrup back and forth and the dye returns). Drag is proportional to speed, e.g. $F=3\pi\mu DU$ for a sphere.
+        Micro-fluidics, lubrication films, suspensions, sintering of powder compacts by viscous flow.</p></div>
+    <div class="card"><h3>Euler flow, $\mathrm{Re}\to\infty$</h3>
+      <p>Drop the viscosity: hyperbolic, waves and shocks. Good for the pressure field away from walls, but it predicts
+        zero drag on any body in steady flow (d'Alembert's paradox) because it cannot satisfy no-slip at the wall.</p></div>
+    <div class="card"><h3>Boundary layers</h3>
+      <p>Prandtl's resolution: at large Re viscosity matters only in a thin layer at walls, of thickness
+        $\delta\sim L/\sqrt{\mathrm{Re}}$ (laminar flat plate: $\delta_{99}\approx5.0\,x/\sqrt{\mathrm{Re}_x}$
+        <a class="cite" href="#ref-4">[4]</a>). Outside it, Euler. When the pressure rises along the wall the layer can
+        <b>separate</b>, which is what creates wakes, stall and the recirculation in the demo.</p></div>
+  </div>
+  <p><b>Depth-averaged models.</b> When a liquid layer is much shallower than the waves on it (rivers, floods, tsunamis
+    near the coast), the vertical velocity is small and the pressure is hydrostatic. Averaging over the depth removes the
+    vertical coordinate and leaves the <b>shallow-water equations</b> for the depth $h$ and the depth-averaged velocity: a
+    hyperbolic system like the Euler equations, in which the Froude number plays the role of the Mach number and a bore
+    plays the role of a shock. A finite-volume dam break is worked through on the
+    <a href="../methods/fvm.html#dambreak">FVM page</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="turbulence">5. Laminar, turbulent and turbulence models</h2>
+  <p>As Re grows the steady solution becomes unstable, then periodic (the demo below), and finally <b>turbulent</b>: a
+    chaotic, three-dimensional field of eddies of all sizes, first demonstrated systematically by Reynolds in pipe flow
+    in 1883. Energy enters at the large scale $L$, cascades to smaller eddies, and is dissipated by viscosity at the
+    Kolmogorov scale $\eta\sim L\,\mathrm{Re}^{-3/4}$ <a class="cite" href="#ref-3">[3]</a>. A simulation that resolves
+    everything needs $(L/\eta)^3\sim\mathrm{Re}^{9/4}$ grid points and about $\mathrm{Re}^{3/4}$ time steps, so its cost grows
+    like $\mathrm{Re}^3$. For a car at $\mathrm{Re}\sim10^7$ that is hopeless. Turbulence modelling is the decision what not to resolve:</p>
+  <div class="tbl-wrap"><table>
+    <tr><th>Approach</th><th>What is resolved</th><th>What is modelled</th><th>Cost (grid points)</th><th>Typical use</th></tr>
+    <tr><td><b>RANS</b> (Reynolds-averaged)</td><td>only the mean flow (or slow unsteadiness, URANS)</td>
+      <td>all turbulent fluctuations, through the Reynolds stress $-\rho\overline{\mathbf u'\mathbf u'}$, usually with an
+        eddy viscosity ($k$–$\varepsilon$, $k$–$\omega$ SST, Spalart–Allmaras)</td><td>independent of Re apart from the wall layers; $10^6$–$10^8$ cells in industry</td>
+      <td>design work: pumps, HVAC, cars, heat exchangers. Weak for separation, transition and strong swirl</td></tr>
+    <tr><td><b>LES</b> (large-eddy simulation)</td><td>the large, energy-carrying eddies</td>
+      <td>sub-grid eddies (e.g. Smagorinsky model); near walls either resolved or a wall model</td>
+      <td>wall-resolved $\sim\mathrm{Re}^{13/7}$, wall-modelled $\sim\mathrm{Re}$ <a class="cite" href="#ref-11">[11]</a></td>
+      <td>combustion, acoustics, mixing, unsteady loads, when RANS is not trusted</td></tr>
+    <tr><td><b>DNS</b> (direct numerical simulation)</td><td>everything down to $\eta$</td><td>nothing</td>
+      <td>$\sim\mathrm{Re}^{9/4}$ points (Choi &amp; Moin give $\mathrm{Re}^{37/14}$ for a wall-bounded layer <a class="cite" href="#ref-11">[11]</a>)</td>
+      <td>research at moderate Re; the reference data used to build RANS and LES models</td></tr>
+  </table></div>
+  <div class="callout idea"><b>Practical reading.</b> A RANS result is a model of a model: its accuracy depends on how close
+    your flow is to the flows the turbulence model was calibrated on. LES and DNS are closer to "solve the equations",
+    but at 10–10 000× the cost. The demo below is laminar (Re ≤ 180), where no turbulence model is needed: in 2-D at
+    these Re the Navier–Stokes equations are solved directly.</div>
+
+  <!-- ===================================================================== -->
+  <h2 id="bc">6. Boundary and initial conditions</h2>
+  <div class="tbl-wrap"><table>
+    <tr><th>Condition</th><th>Mathematical form</th><th>Physical meaning</th></tr>
+    <tr><td><b>No-slip wall</b> (Dirichlet)</td><td>$\mathbf u=\mathbf u_{\text{wall}}$ (zero for a fixed wall)</td>
+      <td>viscous fluid sticks to a solid; creates the boundary layer and all the drag</td></tr>
+    <tr><td><b>Slip / symmetry</b> (mixed)</td><td>$\mathbf u\cdot\mathbf n=0$, zero tangential stress</td>
+      <td>a symmetry plane, a free surface without waves, or a far-away wall you do not want to resolve (used for the
+        side walls of the demo)</td></tr>
+    <tr><td><b>Velocity inlet</b> (Dirichlet)</td><td>$\mathbf u=\mathbf u_{\text{in}}(\mathbf x)$</td>
+      <td>a fan, pump or upstream pipe; give a realistic profile (and turbulence level for RANS/LES)</td></tr>
+    <tr><td><b>Pressure / traction outlet</b> (Neumann)</td><td>$(-p\mathbf I+2\mu\mathbf D)\mathbf n=-p_0\mathbf n$ ("do-nothing")</td>
+      <td>flow leaves into a large reservoir; put it far downstream, where the flow no longer changes much</td></tr>
+    <tr><td><b>Periodic</b></td><td>$\mathbf u(\mathbf x+L\mathbf e)=\mathbf u(\mathbf x)$</td>
+      <td>one repeat of a long channel or a turbulence box; pressure drop added as a body force</td></tr>
+    <tr><td><b>Wall function</b> (Robin-like)</td><td>wall shear stress from a log-law at the first cell</td>
+      <td>RANS shortcut that avoids resolving the viscous sublayer (valid for the first cell at $y^+\approx30$–300)</td></tr>
+  </table></div>
+  <p><b>Pressure needs no boundary condition of its own</b> when velocity is given everywhere: it is a multiplier, fixed up
+    to a constant. Prescribe a reference value at one point or its mean. Pressure boundary conditions appear only together
+    with traction (outlet) conditions. <b>Initial conditions</b> must be divergence-free; a uniform flow suddenly
+    switched on around a body is the usual (impulsive) start, and the initial transient is then discarded, as in the demo.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="demo">7. Live: from a steady wake to vortex shedding</h2>
+  <p>Flow past a circular cylinder is the classic Reynolds-number experiment <a class="cite" href="#ref-5">[5]</a>.
+    Below Re ≈ 5 the flow follows the cylinder. Between about 5 and 47 it separates and two steady counter-rotating eddies sit
+    behind it; the recirculation bubble grows with Re. Above Re ≈ 47 the steady wake is unstable (a Hopf bifurcation) and the
+    eddies are shed alternately: the von Kármán vortex street, at a frequency $f$ that Williamson fitted for parallel laminar
+    shedding as <a class="cite" href="#ref-6">[6]</a></p>
+  $$\mathrm{St}=\frac{fD}{U}=-\frac{3.3265}{\mathrm{Re}}+0.1816+1.6\times10^{-4}\,\mathrm{Re},\qquad 49\lt \mathrm{Re}\lt 178,$$
+  <p>a fit to his measurements with end conditions that enforce parallel shedding. Near Re ≈ 190 the real wake becomes three-dimensional (mode A); a 2-D model cannot follow it there.</p>
+
+  <div class="widget" id="cyl" data-gate-label="Start the flow simulation">
+    <p class="widget-title">Flow past a cylinder: regimes as the Reynolds number grows</p>
+    <p class="widget-sub">Colour = vorticity (red counter-clockwise, blue clockwise). Lattice Boltzmann D2Q9, 280 × 100 cells,
+      cylinder diameter D = 10 cells placed 6 D behind the inlet, inflow $u_0=0.1$ (Mach 0.17), slip side walls 10 D apart, so 10 % blockage. Changing Re
+      restarts the flow. The strip below shows the cross-stream velocity at the probe circle 2 D behind the cylinder: a flat
+      line means steady flow, a sine means shedding. Try Re = 4, 30, 60, 100, 170.</p>
+    <canvas id="cyl-canvas"></canvas>
+    <div class="controls">
+      <label>Reynolds number <input type="range" id="cyl-re" min="2" max="180" step="1" value="100"><output id="cyl-re-out"></output></label>
+      <button class="btn" id="cyl-reset">Restart</button>
+    </div>
+    <div class="readout pre" id="cyl-readout"></div>
+  </div>
+  <p>How the solver works (collide, stream, bounce back; relaxation time $\tau=3\nu+\tfrac12$) is explained step by step on
+    the <a href="../methods/meshless-particle.html#lbm">lattice Boltzmann method page</a>, which has its own cylinder
+    demo in a narrower, periodic channel. This one is set up for the physics: slip walls and less blockage, half-way
+    bounce-back on the cylinder, and a measured Strouhal number to compare with experiment.</p>
+  <div class="callout ok"><b>Verified offline.</b> The same algorithm in Python (NumPy, identical grid and boundary rules)
+    gives St = 0.172 at Re = 100 against Williamson's 0.164 (+4.7 %), 0.148 at Re = 60 against 0.136 (+9 %) and 0.188 at
+    Re = 150 against 0.183 (+2.4 %); the widget reproduces these values. The excess is confinement, not resolution:
+    refining the cylinder from 10 to 14 cells at fixed geometry changed St by 0.2 %, whereas moving the cylinder from 6 D to
+    3.5 D behind the uniform inlet raised the Re = 100 error to +7.5 %, and 14 % instead of 10 % blockage raised it to +11 %.
+    Walls and a nearby inlet force the fluid past the cylinder faster than $u_0$, and the effect is strongest at low Re,
+    where disturbances reach furthest. So the regimes and the trend of St are right; the second digit carries a few per
+    cent of set-up error, which is exactly the "domain and blockage" trap of section 9. The same confinement moves the onset of
+    shedding: in this channel a perturbation decays at Re = 40 but grows (slowly) at Re = 45, a little below the unconfined 47.
+    The recirculation bubble at Re = 30 is 1.8 D long.</div>
+
+  <!-- ===================================================================== -->
+  <h2 id="showcase">8. Showcase: Kelvin–Helmholtz roll-up and vortex pairing</h2>
+  <p>Where two streams slide past each other, the thin layer of vorticity between them is unstable: a small ripple of the
+    interface is amplified by the pressure it creates, and the layer rolls up into a row of vortices, the
+    <b>Kelvin–Helmholtz instability</b> seen in clouds, river confluences and the wake of every jet. Neighbouring vortices
+    then orbit each other and merge (<b>vortex pairing</b>), which doubles the scale and is how a free shear layer grows
+    <a class="cite" href="#ref-16">[16]</a>. This recording follows the whole sequence at a resolution the browser demo
+    cannot reach. It solves the two-dimensional incompressible Navier–Stokes equations in vorticity–streamfunction form,
+    with a passive dye $c$ carried by the flow:</p>
+  $$\frac{\partial\omega}{\partial t}+\mathbf u\cdot\nabla\omega=\nu\nabla^2\omega,\qquad
+    \nabla^2\psi=-\omega,\quad \mathbf u=\Big(\frac{\partial\psi}{\partial y},\,-\frac{\partial\psi}{\partial x}\Big),\qquad
+    \frac{\partial c}{\partial t}+\mathbf u\cdot\nabla c=\nu\nabla^2 c .$$
+  <p>The box is doubly periodic, so the initial flow is a pair of opposite shear layers,
+    $U(y)=\tfrac{\Delta U}{2}\big[\tanh\tfrac{2(y-y_1)}{\delta_\omega}-\tanh\tfrac{2(y-y_2)}{\delta_\omega}-1\big]$, with
+    velocity jump $\Delta U$ and vorticity thickness $\delta_\omega$. The numbers are those of water: $\delta_\omega=1$ cm,
+    $\Delta U=20$ cm/s, so $\mathrm{Re}=\Delta U\,\delta_\omega/\nu=2000$. The box side is four wavelengths of the
+    most unstable wave (28.3 cm), and each layer gets a tiny perturbation at 4, 2 and 1 waves per box (velocities of order
+    $10^{-4}\Delta U$). The solver is pseudo-spectral: Fourier series in $x$ and $y$ on 384 × 384 points, products
+    formed on the grid and de-aliased with the 2/3 rule, the Poisson equation for $\psi$ solved exactly in Fourier space,
+    and classical Runge–Kutta (RK4) in time with an integrating factor that treats viscosity exactly
+    <a class="cite" href="#ref-14">[14]</a><a class="cite" href="#ref-15">[15]</a>; the step adapts to the CFL limit
+    (4,043 steps to 11.4 s; about 5 minutes of computing on a laptop, plus 2 for the animation).</p>
+  <figure>
+    <img src="../assets/img/physics/showcase_kh.webp" loading="lazy" style="max-width:1170px;width:100%"
+      alt="Animation over 11.4 seconds: two thin horizontal shear layers in a square periodic box ripple, roll up into four vortices each, pair into two, and then into one, while a dye marking the middle band is wound into spirals and mixed. Below, the energy in the 4-, 2- and 1-wave components grows in turn, and kinetic energy and enstrophy decrease.">
+    <figcaption>Kelvin–Helmholtz instability of a double shear layer, Re = 2000. Left: vorticity (red counter-clockwise,
+      upper layer; blue clockwise, lower layer); right: the dye that started in the middle band. Lower left: energy in the
+      perturbation components with 4, 2 and 1 waves per box; the dashed line is the growth rate from linear theory.
+      What to look for: until about 1.5 s the 4-wave component grows exponentially, a straight line on the log axis
+      parallel to the theory; around 2.5 s each layer has rolled up into four vortices joined by thin braids, and the dye
+      shows outer fluid being wound in; by about 4–5 s the vortices pair (the 2-wave curve overtakes the 4-wave one), and a
+      second pairing follows near 10 s (green curve). Lower right: kinetic energy loses only 3.4 % while enstrophy, the
+      mean-square vorticity, falls by 40 %: in two dimensions energy collects in ever larger vortices while
+      vorticity is drawn into thin filaments that viscosity wipes out. A real mixing layer at this Re also turns
+      three-dimensional; the 2-D model captures the primary instability and pairing, not the small-scale turbulence that
+      follows (section 5).</figcaption>
+  </figure>
+  <div class="callout ok"><b>How we know it is right.</b>
+    (1) <i>Exact viscous decay.</i> The Taylor–Green vortex ($\psi=\sin x\sin y$) and a less symmetric mix of modes with
+    $|\mathbf k|=5$ are exact Navier–Stokes solutions whose energy decays as $E_0e^{-2\nu k^2t}$; the solver reproduces it
+    to a relative error of 2–3 × 10⁻¹⁴ (vorticity field to 7 × 10⁻¹⁵), so the nonlinear products cancel to round-off and the
+    integrating factor is exact.
+    (2) <i>Conservation.</i> Without viscosity the de-aliased equations conserve energy and enstrophy exactly; running the
+    layer through roll-up (to $t=40\,\delta_\omega/\Delta U$, 128²) the drift is only the RK4 error: 2.5 × 10⁻⁹ in energy and
+    5 × 10⁻⁷ in enstrophy at the smaller step, shrinking 28- and 31-fold when the step is halved (fourth order or better).
+    (3) <i>Linear stability.</i> Our Fourier-collocation solution of the Rayleigh equation for this profile gives a maximum
+    growth rate of 0.18970 $\Delta U/\delta_\omega$ at $\alpha\delta_\omega=0.890$, Michalke's 0.1897 at 0.889
+    <a class="cite" href="#ref-13">[13]</a>. The nonlinear solver, started from a small perturbation that is not the
+    eigenmode, grows at 0.18970 without viscosity (−0.002 %). At Re = 2000 it measures 0.1773 between $t=5$ and
+    $25\,\delta_\omega/\Delta U$ against 0.1765 (+0.5 %) from the viscous linear theory evaluated for the layer as viscosity
+    slowly thickens it; the frozen initial profile would predict 0.1865, so the thickening is real and visible.
+    (4) <i>Resolution.</i> At the end the vorticity spectrum at the de-aliasing cut-off is below 10⁻⁶ of its peak, and
+    enstrophy decreases at every output, as it must in 2-D viscous flow.
+    Code: <a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/solvers/showcase_kh.py"><code>solvers/showcase_kh.py</code></a>;
+    tests: <a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/tests/test_showcase_kh.py"><code>tests/test_showcase_kh.py</code></a>.</div>
+
+  <!-- ===================================================================== -->
+  <h2 id="methods">9. Numerical methods and traps</h2>
+  <div class="grid g22">
+    <div class="card"><span class="band" style="background:var(--c-fvm)"></span><h3><a href="../methods/fvm.html">Finite volume</a></h3>
+      <p>The workhorse of CFD (OpenFOAM, Fluent, STAR-CCM+): exact conservation of mass and momentum per cell, any polyhedral
+        mesh, robust upwind-biased convection. Incompressible solvers couple pressure and velocity by SIMPLE/PISO
+        (pressure-correction) or projection methods <a class="cite" href="#ref-7">[7]</a>. Build one yourself:
+        <a href="../projects/cfd-solver.html">Project 6</a>.</p></div>
+    <div class="card"><span class="band" style="background:var(--c-fem)"></span><h3><a href="../methods/fem.html">Finite element</a></h3>
+      <p>Natural for Stokes flow, complex geometry, fluid–structure interaction and adaptive meshes. Needs either
+        inf-sup-stable element pairs (Taylor–Hood: quadratic velocity, linear pressure) or stabilisation (SUPG/PSPG)
+        <a class="cite" href="#ref-9">[9]</a>.</p></div>
+    <div class="card"><span class="band" style="background:var(--c-cont)"></span><h3><a href="../methods/advanced-discretisation.html#spectral">Spectral</a> and <a href="../methods/advanced-discretisation.html#dg">DG</a></h3>
+      <p>Spectral methods in periodic boxes are the standard for DNS of turbulence (exponential accuracy, FFT pressure solve).
+        Discontinuous Galerkin gives high order on unstructured meshes for LES and aeroacoustics.</p></div>
+    <div class="card"><span class="band" style="background:var(--ink-soft)"></span><h3><a href="../methods/meshless-particle.html">LBM and SPH</a></h3>
+      <p>Lattice Boltzmann (the demo) for complex or porous geometry on GPUs; SPH for violent free surfaces (sloshing,
+        splashing) <a class="cite" href="#ref-8">[8]</a>. Time stepping and its stability limits:
+        <a href="../methods/time-integration.html#imex">IMEX</a>; the pressure solve:
+        <a href="../methods/linear-algebra.html#multigrid">multigrid</a> and <a href="../methods/linear-algebra.html#krylov">Krylov</a> solvers.</p></div>
+  </div>
+  <h3>The classic traps</h3>
+  <ol class="steps">
+    <li><strong>Pressure–velocity coupling (inf-sup / LBB)</strong>
+      With equal-order interpolation (P1–P1 finite elements, or velocity and pressure stored at the same cell centres in
+      FVM) a "checkerboard" pressure that alternates from node to node produces zero discrete gradient: the solver cannot
+      see it, and the pressure fills with oscillations. The discrete spaces must satisfy the inf-sup (Ladyzhenskaya–Babuška–Brezzi)
+      condition, or be stabilised: staggered grids, Rhie–Chow interpolation of face velocities in collocated FVM
+      <a class="cite" href="#ref-10">[10]</a>, Taylor–Hood elements or PSPG in FEM. A drawing of the checkerboard is in
+      <a href="../projects/cfd-solver.html#grid">Project 6</a>.</li>
+    <li><strong>Convection-dominated instability</strong>
+      Central differencing of $(\mathbf u\cdot\nabla)\mathbf u$ produces wiggles when the cell Reynolds (Péclet) number
+      $Uh/\nu$ exceeds 2. First-order upwinding cures this by adding numerical viscosity $\approx Uh/2$, which can exceed
+      the physical one and quietly lower the effective Re. Use limited second-order schemes in FVM, SUPG in FEM
+      <a class="cite" href="#ref-9">[9]</a> (see also <a href="../methods/fvm.html#advection">FVM: advection</a>).</li>
+    <li><strong>Time-step limits</strong>
+      Explicit convection needs the CFL condition $U\Delta t/h\lesssim1$; explicit viscosity needs $\nu\Delta t/h^2\lesssim1/(2d)$;
+      compressible explicit codes need $(|u|+c)\Delta t/h\lesssim1$, which is why low-Mach flows are solved with
+      incompressible or preconditioned schemes. LBM fixes $\Delta t$ by the lattice: keep $u\lesssim0.1$ lattice units and $\tau\gt 0.5$.</li>
+    <li><strong>Unresolved boundary layers ($y^+$)</strong>
+      Wall shear and separation depend on the first cells at the wall. In wall units $y^+=y\,u_\tau/\nu$ the first cell
+      must be at $y^+\approx1$ for wall-resolved RANS/LES, or at $y^+\approx30$–300 for wall functions; anything in between is
+      the worst choice. Check $y^+$ after the run, not before.</li>
+    <li><strong>Domain, blockage and outlets</strong>
+      Side walls too close, an outlet in the wake or an inlet too near the body change the answer, as the blockage effect in
+      the demo shows. Move the boundaries until the quantity of interest stops changing; a reflecting outlet can also feed
+      spurious waves back into the domain.</li>
+  </ol>
+
+  <!-- ===================================================================== -->
+  <h2 id="coupling">10. Couplings to other fields</h2>
+  <div class="tbl-wrap"><table>
+    <tr><th>Coupling</th><th>Term</th><th>Physical meaning</th><th>Rough size</th></tr>
+    <tr><td>Flow → <a href="heat.html#coupling">heat</a></td><td>$\rho c\,\mathbf u\cdot\nabla T$ in the energy equation</td>
+      <td>forced and natural convection carry heat; this is what a heat-transfer coefficient $h$ summarises</td>
+      <td>thermal Péclet $UL/a$: water at 0.1 m/s over 1 cm, $\approx7000$: advection dominates</td></tr>
+    <tr><td>Heat → flow</td><td>buoyancy $-\rho\beta(T-T_0)\mathbf g$ (Boussinesq); $\mu(T)$</td>
+      <td>warm fluid rises: natural convection, governed by the Rayleigh number</td>
+      <td>air, $\Delta T$ = 100 K, $L$ = 0.1 m: $\mathrm{Ra}\approx6\times10^6$, laminar (<a href="../modelling/simplifying.html#numbers">Simplifying</a>)</td></tr>
+    <tr><td>Flow → <a href="mass-transport.html#coupling">species</a></td><td>$\mathbf u\cdot\nabla c$</td>
+      <td>pollutants, dopants, oxygen are carried by the flow; mixing</td><td>Schmidt $\nu/D$: gases ≈ 1, liquids ≈ $10^3$</td></tr>
+    <tr><td>Flow ⇄ <a href="solid-mechanics.html#coupling">solid</a> (FSI)</td><td>wall traction $\boldsymbol\sigma\mathbf n$ loads the solid; wall velocity enters as a flow BC</td>
+      <td>flutter, heart valves, vortex-induced vibration when $f=\mathrm{St}\,U/D$ meets a structural frequency</td>
+      <td>strong (two-way, added-mass instability in staggered schemes) when fluid and solid densities are similar</td></tr>
+    <tr><td>Flow ⇄ <a href="magnetism.html#coupling">electromagnetism</a></td><td>Lorentz force $\mathbf j\times\mathbf B$; induction $\mathbf u\times\mathbf B$</td>
+      <td>magnetohydrodynamics: liquid-metal pumps and stirring, plasmas</td><td>negligible in non-conducting fluids</td></tr>
+  </table></div>
+  <p>How to decide whether a coupling must be two-way, and how to solve it (monolithic or staggered), is on
+    <a href="../modelling/coupling.html">Modelling: coupling decisions</a>; the solution algorithms are on
+    <a href="../methods/solving-methods.html#coupling">Nonlinear solvers &amp; coupling</a>.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="scales">11. Where the continuum description holds</h2>
+  <p>Navier–Stokes assumes that a "point" contains enough molecules to define a velocity and that molecules collide many
+    times while crossing the smallest length of interest. For gases the test is the <b>Knudsen number</b>
+    $\mathrm{Kn}=\lambda/L$, with $\lambda$ the mean free path (about 70 nm in air at room conditions):</p>
+  <ul>
+    <li>$\mathrm{Kn}\lt 0.01$: continuum with no-slip walls. Almost all engineering flows.</li>
+    <li>$0.01\lt\mathrm{Kn}\lt 0.1$: continuum inside, but velocity slip and temperature jump at walls (micro-channels,
+      MEMS).</li>
+    <li>$\mathrm{Kn}\gt 0.1$: the continuum fails (rarefied gas in vacuum systems, re-entry, nano-pores); use the Boltzmann
+      equation or direct simulation Monte Carlo. LBM descends from this kinetic theory but is used in its continuum limit.</li>
+  </ul>
+  <p>Liquids have no mean free path; the continuum holds down to channels a few nanometres wide, below which molecular
+    layering at the walls matters and <a href="../levels/atomistic.html">molecular dynamics</a> takes over. Between the
+    two, at the <a href="../levels/mesoscale.html">mesoscale</a>, fluids with suspended particles, droplets or polymers are
+    modelled with LBM, dissipative particle dynamics or phase-field (two-phase) flow. The
+    <a href="../levels/continuum.html">continuum level</a> is where Navier–Stokes lives.</p>
+
+  <!-- ===================================================================== -->
+  <h2 id="bracket">12. In the bracket</h2>
+  <div class="callout"><p><b>In the bracket: the air is not simulated.</b> The only fluid near the aluminium strap
+    (<a href="../modelling/index.html#case">case study</a>) is the room air that cools it. Warmed by up to 100 K, it rises in
+    a laminar natural-convection layer: buoyant velocity ≈ 0.2 m/s, Re ≈ 10³, Ra ≈ 6 × 10⁶, well below the ~10⁹ of
+    transition (<a href="../modelling/simplifying.html#numbers">Step 4</a>). A whole Navier–Stokes problem is replaced by
+    one number in a Robin boundary condition of the heat equation, $h\approx8$–10 W/(m²K) from a vertical-plate
+    correlation.</p>
+    <p>Is that safe? The fin parameter $mL=L\sqrt{2h/(kt)}$ is 0.52 at $h$ = 10 W/(m²K). Changing $h$ by ±30 % (the
+    correlation's typical uncertainty) moves the temperature rise at the far end, $\propto1/\cosh mL$, by only about ±4 % (from 0.88 to 0.85 or 0.91 of the hot-end rise).
+    A CFD model of the air would cost far more than the problem is worth. It would become worth it only if the bracket
+    sat in a forced cooling flow or a closed enclosure whose air temperature were unknown. There is no lubricant, coolant
+    or other process fluid in this problem.</p></div>
+
+  <!-- ===================================================================== -->
+  <h2 id="check">13. Check yourself</h2>
+  <div class="callout idea">
+    <details><summary>Incompressible Navier–Stokes has an equation for $\mathbf u$ but none for $p$. How is $p$ determined?</summary>
+      <p>By the constraint $\nabla\cdot\mathbf u=0$: $p$ is its Lagrange multiplier. Taking the divergence of the momentum
+        equation gives a Poisson equation for $p$, an elliptic problem solved globally each step. Only gradients of $p$
+        enter, so it is fixed only up to a constant unless a traction boundary sets the level.</p></details>
+    <details><summary>Water ($\nu=10^{-6}$ m²/s) flows at 1 cm/s past a 2 mm wire. Steady wake or vortex street? And in air?</summary>
+      <p>Water: Re = 0.01 × 0.002 / 10⁻⁶ = 20, a steady separated wake. Air ($\nu=1.5\times10^{-5}$): Re ≈ 1.3, attached
+        Stokes-like flow. To get the same pattern in air you would need 15 times the speed.</p></details>
+    <details><summary>In the demo at Re = 30 nothing oscillates even after a long run. Is the solver broken?</summary>
+      <p>No: below Re ≈ 47 the steady separated wake is stable, and any perturbation decays. Just above 47 the growth rate is
+        tiny, so shedding takes many periods to appear, a sign of the bifurcation, not of a bug.</p></details>
+    <details><summary>Why does a P1–P1 (equal-order linear) finite-element Stokes solver show a checkerboard pressure?</summary>
+      <p>The pair violates the inf-sup (LBB) condition: some pressure modes are invisible to the discrete divergence,
+        so they are not controlled and pollute the solution. Use Taylor–Hood (P2–P1) elements or add PSPG stabilisation; in
+        collocated FVM the same problem is cured by Rhie–Chow interpolation.</p></details>
+    <details><summary>You need the shedding frequency of a bridge cable at Re = 10⁵. RANS, LES or DNS?</summary>
+      <p>Not DNS ($\mathrm{Re}^3$ cost). Unsteady RANS can capture the periodic shedding and is a cheap first estimate;
+        LES is preferred if the wake turbulence, spanwise correlation or force spectrum matters. Either way, validate
+        against St ≈ 0.2 and measured drag before trusting the loads.</p></details>
+  </div>
+
+  <h2 id="references">References and further reading</h2>
+  <ol class="refs">
+    <li id="ref-1">Batchelor, G. K. (1967; reissued 2000). <i>An Introduction to Fluid Dynamics</i>. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9780511800955">doi:10.1017/CBO9780511800955</a>
+      <span class="why">Eulerian kinematics, the balance laws, the Newtonian stress and the classical limits.</span></li>
+    <li id="ref-2">Kundu, P. K., Cohen, I. M. &amp; Dowling, D. R. (2016). <i>Fluid Mechanics</i> (6th ed.). Academic Press.
+      <span class="why">Textbook treatment of compressibility at low Mach number, dimensionless numbers, boundary layers and instability.</span></li>
+    <li id="ref-3">Pope, S. B. (2000). <i>Turbulent Flows</i>. Cambridge University Press.
+      <a href="https://doi.org/10.1017/CBO9780511840531">doi:10.1017/CBO9780511840531</a>
+      <span class="why">Kolmogorov scales, the cost of DNS, RANS and LES modelling.</span></li>
+    <li id="ref-4">Schlichting, H. &amp; Gersten, K. (2017). <i>Boundary-Layer Theory</i> (9th ed.). Springer.
+      <a href="https://doi.org/10.1007/978-3-662-52919-5">doi:10.1007/978-3-662-52919-5</a>
+      <span class="why">Prandtl's boundary layer, the Blasius thickness and separation.</span></li>
+    <li id="ref-5">Williamson, C. H. K. (1996). Vortex dynamics in the cylinder wake. <i>Annual Review of Fluid Mechanics</i> 28, 477–539.
+      <a href="https://doi.org/10.1146/annurev.fl.28.010196.002401">doi:10.1146/annurev.fl.28.010196.002401</a>
+      <span class="why">The regimes of the cylinder wake: onset of shedding near Re ≈ 47–49, laminar shedding, 3-D transition near 190.</span></li>
+    <li id="ref-6">Williamson, C. H. K. (1988). Defining a universal and continuous Strouhal–Reynolds number relationship for the laminar vortex shedding of a circular cylinder. <i>Physics of Fluids</i> 31, 2742–2744.
+      <a href="https://doi.org/10.1063/1.866978">doi:10.1063/1.866978</a>
+      <span class="why">The St(Re) fit for parallel shedding (49 &lt; Re &lt; 178) used as the reference in the demo.</span></li>
+    <li id="ref-7">Ferziger, J. H., Perić, M. &amp; Street, R. L. (2020). <i>Computational Methods for Fluid Dynamics</i> (4th ed.). Springer.
+      <a href="https://doi.org/10.1007/978-3-319-99693-6">doi:10.1007/978-3-319-99693-6</a>
+      <span class="why">FVM for Navier–Stokes, pressure–velocity coupling, boundary conditions, turbulence models in practice.</span></li>
+    <li id="ref-8">Krüger, T., Kusumaatmaja, H., Kuzmin, A., Shardt, O., Silva, G. &amp; Viggen, E. M. (2017). <i>The Lattice Boltzmann Method: Principles and Practice</i>. Springer.
+      <a href="https://doi.org/10.1007/978-3-319-44649-3">doi:10.1007/978-3-319-44649-3</a>
+      <span class="why">D2Q9 BGK, half-way bounce-back, specular (slip) walls and the low-Mach limit used in the demo.</span></li>
+    <li id="ref-9">Brooks, A. N. &amp; Hughes, T. J. R. (1982). Streamline upwind/Petrov–Galerkin formulations for convection dominated flows with particular emphasis on the incompressible Navier–Stokes equations. <i>Computer Methods in Applied Mechanics and Engineering</i> 32, 199–259.
+      <a href="https://doi.org/10.1016/0045-7825(82)90071-8">doi:10.1016/0045-7825(82)90071-8</a>
+      <span class="why">SUPG stabilisation for convection-dominated flow.</span></li>
+    <li id="ref-10">Rhie, C. M. &amp; Chow, W. L. (1983). Numerical study of the turbulent flow past an airfoil with trailing edge separation. <i>AIAA Journal</i> 21, 1525–1532.
+      <a href="https://doi.org/10.2514/3.8284">doi:10.2514/3.8284</a>
+      <span class="why">Interpolation that removes pressure checkerboarding on collocated grids.</span></li>
+    <li id="ref-11">Choi, H. &amp; Moin, P. (2012). Grid-point requirements for large eddy simulation: Chapman's estimates revisited. <i>Physics of Fluids</i> 24, 011702.
+      <a href="https://doi.org/10.1063/1.3676783">doi:10.1063/1.3676783</a>
+      <span class="why">How the grid size of DNS, wall-resolved and wall-modelled LES scales with Reynolds number.</span></li>
+    <li id="ref-12">Rumble, J. R. (ed.) (2019). <i>CRC Handbook of Chemistry and Physics</i> (100th ed.). CRC Press.
+      <span class="why">Density and viscosity of air, water, mercury and glycerol in the table of section 3.</span></li>
+    <li id="ref-13">Michalke, A. (1964). On the inviscid instability of the hyperbolic-tangent velocity profile. <i>Journal of Fluid Mechanics</i> 19, 543–556.
+      <a href="https://doi.org/10.1017/S0022112064000908">doi:10.1017/S0022112064000908</a>
+      <span class="why">Rayleigh-equation eigenvalues of the tanh shear layer: fastest temporal growth 0.1897 ΔU/δω at α δω ≈ 0.889, the reference for the showcase.</span></li>
+    <li id="ref-14">Canuto, C., Hussaini, M. Y., Quarteroni, A. &amp; Zang, T. A. (2006). <i>Spectral Methods: Fundamentals in Single Domains</i>. Springer.
+      <a href="https://doi.org/10.1007/978-3-540-30726-6">doi:10.1007/978-3-540-30726-6</a>
+      <span class="why">Fourier pseudo-spectral methods, aliasing and the 2/3 rule, conservation properties of Galerkin truncation.</span></li>
+    <li id="ref-15">Trefethen, L. N. (2000). <i>Spectral Methods in MATLAB</i>. SIAM.
+      <a href="https://doi.org/10.1137/1.9780898719598">doi:10.1137/1.9780898719598</a>
+      <span class="why">The integrating-factor RK4 scheme used in the showcase, and Fourier collocation for eigenvalue problems.</span></li>
+    <li id="ref-16">Winant, C. D. &amp; Browand, F. K. (1974). Vortex pairing: the mechanism of turbulent mixing-layer growth at moderate Reynolds number. <i>Journal of Fluid Mechanics</i> 63, 237–255.
+      <a href="https://doi.org/10.1017/S0022112074001121">doi:10.1017/S0022112074001121</a>
+      <span class="why">Experiments showing that neighbouring Kelvin–Helmholtz vortices pair, doubling the scale and thickening the layer.</span></li>
+  </ol>
+  <div id="site-pager"></div>
+</main>
+<div id="site-footer"></div>
+
+<script src="../assets/js/site.js"></script>
+<script>
+/* ---------- Widget: D2Q9 lattice Boltzmann, cylinder wake regimes ----------
+   Same algorithm as the offline check (scratch lbm_check.py): BGK collision, pull streaming,
+   half-way bounce-back on the cylinder, specular (free-slip) side walls, equilibrium inlet, copy outlet. */
+(function () {
+  const cv = document.getElementById("cyl-canvas");
+  if (!cv) return;
+  const NX = 280, NY = 100, N = NX * NY, D = 10, U0 = 0.1, CX = 6 * D, CY = NY / 2 - 0.5 + 0.2;
+  const FW = 840, FH = 300, SH = 120, W = FW, H = FH + SH;
+  const g = Site.setupCanvas(cv, W, H);
+  const reIn = document.getElementById("cyl-re"), reOut = document.getElementById("cyl-re-out");
+  const ro = document.getElementById("cyl-readout");
+  const EX = [0, 1, 0, -1, 0, 1, -1, -1, 1], EY = [0, 0, 1, 0, -1, 1, 1, -1, -1];
+  const WQ = [4 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 36, 1 / 36, 1 / 36, 1 / 36];
+  const OPP = [0, 3, 4, 1, 2, 7, 8, 5, 6], MIRY = [0, 1, 4, 3, 2, 8, 7, 6, 5];
+  let f = new Float64Array(9 * N), fn = new Float64Array(9 * N);
+  const solid = new Uint8Array(N), ux = new Float64Array(N), uy = new Float64Array(N);
+  for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) if ((x - CX) ** 2 + (y - CY) ** 2 < (D / 2) ** 2) solid[y * NX + x] = 1;
+  const feqIn = new Float64Array(9);
+  for (let q = 0; q < 9; q++) { const cu = 3 * EX[q] * U0; feqIn[q] = WQ[q] * (1 + cu + 0.5 * cu * cu - 1.5 * U0 * U0); }
+  const PX = Math.round(CX + 2 * D), PY = Math.floor(NY / 2);
+  const HB = 8000;                                   // probe history (steps)
+  const hist = new Float64Array(HB);
+  let Re = 100, omega = 1, tau = 1, steps = 0, resets = 0, spf = 6;
+
+  function williamson(r) { return -3.3265 / r + 0.1816 + 1.6e-4 * r; }
+  function init() {
+    const nu = U0 * D / Re; tau = 3 * nu + 0.5; omega = 1 / tau;
+    for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) {
+      const i = y * NX + x;
+      const vx = solid[i] ? 0 : U0;
+      const vy = (x > CX) ? 0.02 * U0 * Math.sin(2 * Math.PI * y / NY) : 0;   // small kick breaks the symmetry
+      const usq = 1.5 * (vx * vx + vy * vy);
+      for (let q = 0; q < 9; q++) { const cu = 3 * (EX[q] * vx + EY[q] * vy); f[q * N + i] = WQ[q] * (1 + cu + 0.5 * cu * cu - usq); }
+      ux[i] = vx; uy[i] = vy;
+    }
+    steps = 0; hist.fill(0);
+  }
+  function step() {
+    // collide (BGK) in place on fluid nodes; store the macroscopic velocity
+    for (let i = 0; i < N; i++) {
+      if (solid[i]) continue;
+      let r = 0, mx = 0, my = 0;
+      for (let q = 0; q < 9; q++) { const v = f[q * N + i]; r += v; mx += v * EX[q]; my += v * EY[q]; }
+      const vx = mx / r, vy = my / r, usq = 1.5 * (vx * vx + vy * vy);
+      ux[i] = vx; uy[i] = vy;
+      for (let q = 0; q < 9; q++) {
+        const cu = 3 * (EX[q] * vx + EY[q] * vy), k = q * N + i;
+        f[k] += omega * (WQ[q] * r * (1 + cu + 0.5 * cu * cu - usq) - f[k]);
+      }
+    }
+    hist[steps % HB] = uy[PY * NX + PX];
+    // stream (pull) with boundary rules
+    for (let y = 0; y < NY; y++) for (let x = 0; x < NX - 1; x++) {
+      const i = y * NX + x;
+      if (solid[i]) continue;
+      for (let q = 0; q < 9; q++) {
+        const ex = EX[q], ey = EY[q];
+        let v;
+        if (ex === 1 && x === 0) v = feqIn[q];                                   // inlet: equilibrium at u0
+        else if ((ey === 1 && y === 0) || (ey === -1 && y === NY - 1)) v = f[MIRY[q] * N + y * NX + x - ex];  // slip wall
+        else {
+          const s = (y - ey) * NX + (x - ex);
+          v = solid[s] ? f[OPP[q] * N + i] : f[q * N + s];                       // half-way bounce-back
+        }
+        fn[q * N + i] = v;
+      }
+    }
+    for (let y = 0; y < NY; y++) for (let q = 0; q < 9; q++) fn[q * N + y * NX + NX - 1] = fn[q * N + y * NX + NX - 2];   // outlet
+    const t = f; f = fn; fn = t;
+    steps++;
+  }
+
+  // ---- analysis of the probe signal ----
+  function analyse() {
+    const n = Math.min(steps, HB);
+    const res = { amp: 0, ampOld: 0, St: null, per: null };
+    if (n < 400) return res;
+    const get = k => hist[(steps - n + k) % HB];          // k = 0..n-1, oldest first
+    const half = Math.floor(n / 2);
+    let mn = Infinity, mx = -Infinity, mn0 = Infinity, mx0 = -Infinity, mean = 0;
+    for (let k = 0; k < n; k++) { const v = get(k); if (k >= half) { if (v < mn) mn = v; if (v > mx) mx = v; mean += v; } else { if (v < mn0) mn0 = v; if (v > mx0) mx0 = v; } }
+    mean /= (n - half);
+    res.amp = (mx - mn) / U0; res.ampOld = (mx0 - mn0) / U0;
+    if (res.amp > 0.02) {
+      const tc = [];
+      for (let k = half + 1; k < n; k++) { const a = get(k - 1) - mean, b = get(k) - mean; if (a < 0 && b >= 0) tc.push(k - 1 + a / (a - b)); }
+      if (tc.length >= 3) { const m = Math.min(tc.length, 6); const per = (tc[tc.length - 1] - tc[tc.length - m]) / (m - 1); res.per = per; res.St = D / (per * U0); }
+    }
+    return res;
+  }
+  function bubble() {        // recirculation length behind the cylinder along the centre row
+    const y = Math.round(CY), x0 = Math.ceil(CX + D / 2);
+    let x = x0; while (x < NX - 1 && solid[y * NX + x]) x++;
+    if (ux[y * NX + x] >= 0) return 0;
+    while (x < NX - 1 && ux[y * NX + x] < 0) x++;
+    return (x - (CX + D / 2)) / D;
+  }
+
+  // ---- drawing ----
+  const off = document.createElement("canvas"); off.width = NX; off.height = NY;
+  const og = off.getContext("2d"), img = og.createImageData(NX, NY);
+  function draw() {
+    let umax = 0;
+    const sc = D / U0 / 4;      // vorticity scaled by U0/D, saturating at +-4
+    for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) {
+      const i = y * NX + x, k = 4 * ((NY - 1 - y) * NX + x);
+      let c;
+      if (solid[i]) c = [96, 102, 120];
+      else {
+        const xp = Math.min(NX - 1, x + 1), xm = Math.max(0, x - 1), yp = Math.min(NY - 1, y + 1), ym = Math.max(0, y - 1);
+        const w = (uy[y * NX + xp] - uy[y * NX + xm]) / (xp - xm) - (ux[yp * NX + x] - ux[ym * NX + x]) / (yp - ym);
+        c = Site.diverging(w * sc);
+        const s = Math.hypot(ux[i], uy[i]); if (s > umax || s !== s) umax = s !== s ? Infinity : s;
+      }
+      img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = 255;
+    }
+    og.putImageData(img, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.imageSmoothingEnabled = true; g.drawImage(off, 0, 0, FW, FH);
+    const sx = FW / NX, sy = FH / NY;
+    g.strokeStyle = "#1d2330"; g.lineWidth = 1.5; g.beginPath(); g.arc((PX + 0.5) * sx, (NY - 0.5 - PY) * sy, 6, 0, 2 * Math.PI); g.stroke();
+    g.fillStyle = "#4b5468"; g.font = "12px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "top";
+    g.fillText("inflow u₀ →", 6, 6); g.textAlign = "right"; g.fillText("slip walls top and bottom · outflow →", FW - 6, 6);
+    // strip chart of the probe signal
+    const y0 = FH + 18, hh = SH - 30, PL = 46, PR = 10, pw = FW - PL - PR;
+    g.fillStyle = "#fff"; g.fillRect(0, FH, W, SH);
+    g.strokeStyle = "#d6dae3"; g.lineWidth = 1; g.strokeRect(PL, y0, pw, hh);
+    g.beginPath(); g.moveTo(PL, y0 + hh / 2); g.lineTo(PL + pw, y0 + hh / 2); g.stroke();
+    g.fillStyle = "#4b5468"; g.font = "11px system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "bottom";
+    g.fillText("cross-stream velocity at the probe, v/u₀, over the last " + HB + " steps (" + (HB * U0 / D).toFixed(0) + " D/u₀)", PL, y0 - 2);
+    g.textAlign = "right"; g.textBaseline = "middle"; g.fillText("+1.2", PL - 4, y0 + 3); g.fillText("0", PL - 4, y0 + hh / 2); g.fillText("−1.2", PL - 4, y0 + hh - 3);
+    const n = Math.min(steps, HB);
+    if (n > 1) {
+      g.save(); g.beginPath(); g.rect(PL, y0, pw, hh); g.clip();
+      g.strokeStyle = "#2f6db5"; g.lineWidth = 1.4; g.beginPath();
+      const stride = Math.max(1, Math.floor(HB / pw / 2));
+      for (let k = 0; k < n; k += stride) {
+        const v = hist[(steps - n + k) % HB] / U0, X = PL + pw * (HB - n + k) / HB, Y = y0 + hh / 2 - v / 1.2 * (hh / 2);
+        if (k) g.lineTo(X, Y); else g.moveTo(X, Y);
+      }
+      g.stroke(); g.restore();
+    }
+    return umax;
+  }
+  function report() {
+    const a = analyse(), tconv = steps * U0 / D;
+    let regime;
+    if (a.St !== null && a.amp > 0.05) regime = "periodic vortex shedding (von Kármán street)";
+    else if (tconv < 40) regime = "developing … (start-up transient)";
+    else if (a.amp > 0.002 && a.amp > 1.05 * a.ampOld) regime = "steady wake slowly turning unstable (shedding growing)";
+    else { const L = bubble(); regime = L > 0.05 ? "steady, separated: two attached eddies, bubble length L/D = " + L.toFixed(2) : "steady, attached: no separation behind the cylinder"; }
+    let txt = "Re = " + Re + "   ν = u₀D/Re = " + (U0 * D / Re).toFixed(5) + "   τ = 3ν + ½ = " + tau.toFixed(4) + "   Ma = " + (U0 * Math.sqrt(3)).toFixed(2) +
+      "   steps = " + steps + "   t·u₀/D = " + tconv.toFixed(0) + "\nregime: " + regime;
+    const inFit = Re > 49 && Re < 178;
+    if (a.St !== null && a.amp > 0.05) {
+      txt += "\nmeasured St = fD/u₀ = " + a.St.toFixed(3) + "  (period " + a.per.toFixed(0) + " steps)";
+      if (inFit) { const sw = williamson(Re); txt += "   Williamson fit: " + sw.toFixed(3) + "   difference " + ((a.St / sw - 1) * 100).toFixed(1) + " % (confinement by walls and inlet raises St)"; }
+      else txt += "   (Williamson's fit holds for 49 < Re < 178; above ~190 the real wake is 3-D)";
+    } else if (inFit) txt += "\nWilliamson fit for this Re: St = " + williamson(Re).toFixed(3) + "  (measured once shedding is established)";
+    txt += "   automatic resets: " + resets;
+    ro.textContent = txt;
+  }
+
+  let visible = false, raf = 0;
+  function loop() {
+    raf = 0;
+    if (!visible) return;
+    const t0 = performance.now();
+    for (let s = 0; s < spf; s++) step();
+    const dt = performance.now() - t0;
+    spf = Math.max(2, Math.min(40, Math.round(spf * (14 / Math.max(dt, 1)))));   // aim at ~14 ms of compute per frame
+    const umax = draw();
+    if (!(umax < 0.35)) { resets++; init(); draw(); }          // blow-up guard (catches NaN too)
+    report();
+    raf = requestAnimationFrame(loop);
+  }
+  function kick() { if (visible && !raf) raf = requestAnimationFrame(loop); }
+  document.getElementById("cyl-reset").addEventListener("click", function () { init(); draw(); report(); });
+  Site.bindRange(reIn, reOut, v => String(v), v => { Re = v; init(); draw(); report(); });
+  Site.whenVisible(document.getElementById("cyl"), function () { visible = true; kick(); }, function () { visible = false; });
+})();
+</script>
+</body>
+</html>
