@@ -374,7 +374,7 @@
       the hole are most likely scattering from its staircase outline on the grid.</figcaption>
   </figure>
   <div class="callout ok"><p><b>How we know it is right.</b> The verification runs on smaller grids ($h = 0.25$ mm, 300 kHz) in
-    <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/tests/test_showcase_waves.py"><code>tests/test_showcase_waves.py</code></a>.
+    <a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/tests/test_showcase_waves.py"><code>tests/test_showcase_waves.py</code></a>.
     (i) <b>Wave speeds:</b> a vertical point force radiates P along its line of action and S across it; cross-correlating the pulses at two
     distances gives $c_P$ within +0.37 % and $c_S$ within −0.02 %; on the line of action the S wave is zero to $10^{-19}$ (a nodal line of the
     radiation pattern). (ii) <b>Exact solution:</b> for the explosive source the computed $\nabla\cdot\mathbf v$ at 12 and 30 mm matches the
@@ -392,7 +392,7 @@
     surface the vacuum formalism needs 15–30 points per minimum wavelength, and many more on inclined surfaces
     <a class="cite" href="#ref-17">[17]</a>. Here the shortest Rayleigh wavelength (at 2.5× the peak frequency) is about 37 points, so the
     waves creeping around the hole are qualitatively right, but their speed and amplitude are not verified.
-    Script: <a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/showcase_waves.py"><code>solvers/showcase_waves.py</code></a>.</p></div>
+    Script: <a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/solvers/showcase_waves.py"><code>solvers/showcase_waves.py</code></a>.</p></div>
   <p>The thin strap of the bracket would carry these in-plane waves in plane stress, where the P speed drops to
     $\sqrt{E/(\rho(1-\nu^2))}\approx 5.4$ km/s; the plane-strain run models a thick plate or a slice of a long body. Either way the
     waves cross the strap in about 20 µs, which is why the bracket's mechanics is quasi-static.</p>

@@ -172,11 +172,11 @@ python -m solvers.run_all      # solves the benchmark on a sequence of meshes, w
 python -m tests.test_solvers   # convergence orders, FEM patch test, FVM mass conservation, FDM explicit stability limit</code></pre>
   <table>
     <tr><th>File</th><th>What it contains</th></tr>
-    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/fdm.py"><code>solvers/fdm.py</code></a></td><td>5-point Laplacian on a node grid, sparse assembly, Dirichlet BCs</td></tr>
-    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/fvm.py"><code>solvers/fvm.py</code></a></td><td>cell-centred finite volumes with two-point fluxes and half-cell boundary faces</td></tr>
-    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/fem.py"><code>solvers/fem.py</code></a></td><td>linear triangles: mesh, Jacobian, $K_e$, assembly, Dirichlet elimination, error norms</td></tr>
-    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/solvers/run_all.py"><code>solvers/run_all.py</code></a></td><td>runs all three, makes the figures on these pages and <code>convergence.json</code></td></tr>
-    <tr><td><a href="https://github.com/philxie48/Build-your-own-finite-element-solver/blob/main/tests/test_solvers.py"><code>tests/test_solvers.py</code></a></td><td>verification tests (L² convergence order ≈ 2 for all three, FEM patch test on a distorted mesh, exact mass conservation of FVM advection, explicit heat equation stable at $r=0.24$ and unstable at $r=0.26$)</td></tr>
+    <tr><td><a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/solvers/fdm.py"><code>solvers/fdm.py</code></a></td><td>5-point Laplacian on a node grid, sparse assembly, Dirichlet BCs</td></tr>
+    <tr><td><a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/solvers/fvm.py"><code>solvers/fvm.py</code></a></td><td>cell-centred finite volumes with two-point fluxes and half-cell boundary faces</td></tr>
+    <tr><td><a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/solvers/fem.py"><code>solvers/fem.py</code></a></td><td>linear triangles: mesh, Jacobian, $K_e$, assembly, Dirichlet elimination, error norms</td></tr>
+    <tr><td><a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/solvers/run_all.py"><code>solvers/run_all.py</code></a></td><td>runs all three, makes the figures on these pages and <code>convergence.json</code></td></tr>
+    <tr><td><a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/tests/test_solvers.py"><code>tests/test_solvers.py</code></a></td><td>verification tests (L² convergence order ≈ 2 for all three, FEM patch test on a distorted mesh, exact mass conservation of FVM advection, explicit heat equation stable at $r=0.24$ and unstable at $r=0.26$)</td></tr>
   </table>
 
   <h2 id="references">References and further reading</h2>

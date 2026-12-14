@@ -2,7 +2,7 @@
 
 An interactive guide to how physics simulations are built, from electrons to engineering parts, plus six solvers written from scratch, each with its own verification tests.
 
-**Website:** https://philxie48.github.io/Build-your-own-finite-element-solver/ (served from the `docs/` folder by GitHub Pages)
+**Website:** https://philxie48.github.io/simulation-encyclopedia/ (served from the `docs/` folder by GitHub Pages)
 
 ## What's inside
 
