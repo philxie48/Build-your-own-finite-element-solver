@@ -86,7 +86,7 @@
     <div class="pass"><b>→</b>diffusion coefficients, interface energies, boundary and dislocation mobilities</div>
     <div class="lvl" style="background:var(--c-meso)">Mesoscale<small>microstructure</small></div>
     <div class="pass"><b>→</b>microstructure, effective (homogenised) properties</div>
-    <div class="lvl" style="background:var(--c-cont)">Continuum<small>FEM / FVM / FDM</small></div>
+    <div class="lvl" style="background:var(--c-cont)">Continuum<small>engineering parts</small></div>
   </div>
 
   <h2>The levels</h2>
@@ -196,10 +196,10 @@
       unknowns: "order-parameter fields, grain labels, dislocation lines, slip per grain",
       method: "FDM / FFT spectral / FEM for the field models; lattice Monte Carlo; ODEs for dislocation segments",
       size: "grains, phases, precipitates, dislocation structures: ≈0.1 µm–mm, µs–hours" },
-    { id: "cont", name: "Continuum — FEM / FVM / FDM", x: [-6, 0.8], y: [-6, 3.8], color: "#d9822b", href: "levels/continuum.html",
+    { id: "cont", name: "Continuum — engineering parts", x: [-6, 0.8], y: [-6, 3.8], color: "#d9822b", href: "levels/continuum.html",
       eq: "conservation laws: ∇·σ = 0, ρc ∂T/∂t = ∇·(k∇T), Navier–Stokes, Maxwell",
       unknowns: "displacement, temperature, velocity, potential fields",
-      method: "FEM (solids), FVM (fluids), FDM (regular grids)",
+      method: "usually FEM (solids), FVM (fluids) or FDM (regular grids). These methods are not tied to this level: they also solve phase-field models of microstructure",
       size: "real parts: mm–m, any time span" },
   ];
   const info = document.getElementById("scale-info");

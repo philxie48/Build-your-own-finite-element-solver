@@ -464,7 +464,7 @@
     if (l < 2e-9) return ["electronic (DFT)", "#7b4bc4", "../levels/electronic.html"];
     if (l < 1e-7) return ["atomistic (MD / kinetic MC)", "#2f6db5", "../levels/atomistic.html"];
     if (l < 1e-4) return ["mesoscale / microstructure (phase field, Potts, crystal plasticity, dislocation dynamics)", "#2e9a4f", "../levels/mesoscale.html"];
-    return ["continuum (FEM / FVM / FDM)", "#d9822b", "../levels/continuum.html"];
+    return ["continuum (heat, solid mechanics, fluid flow, electromagnetics)", "#d9822b", "../levels/continuum.html"];
   }
   const sup = n => String(n).split("").map(c => ({ "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" }[c] || c)).join("");
   const sig = v => (v >= 100 ? Math.round(v).toString() : v >= 10 ? v.toFixed(0) : v.toPrecision(2));
