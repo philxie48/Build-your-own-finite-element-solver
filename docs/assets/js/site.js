@@ -100,6 +100,8 @@
         for real design or research. Found an error? Please <a href="mailto:bxiework65@gmail.com">email us</a>.</p>
       Simulation Encyclopedia — from electrons to engineering parts. Interactive demos run in your browser;
       the reference solvers are in the <code>solvers/</code> folder of the repository.
+      <p class="licence-note">© 2026 Binghao Xie. Text and figures: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+        Code: <a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/LICENSE">MIT</a>. <a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/LICENSE-CONTENT.md">Details</a></p>
     </div></footer>`;
   }
 

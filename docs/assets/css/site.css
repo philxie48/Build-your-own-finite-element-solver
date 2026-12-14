@@ -222,6 +222,7 @@ footer.site-footer .inner { max-width: var(--maxw); margin: 0 auto; padding: 18p
 footer.site-footer .contact-line { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0 0 10px; font-size: .95rem; color: var(--ink-soft); }
 footer.site-footer .contact-line > a { font-weight: 700; }
 footer.site-footer .accuracy-note { margin: 0 0 10px; font-size: .9rem; color: var(--ink-soft); }
+footer.site-footer .licence-note { margin: 10px 0 0; }
 
 /* keep wide content inside its own scroll box instead of widening the page */
 .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0 6px; }

@@ -74,3 +74,7 @@ python -m http.server 8000 --directory docs
 ```
 
 Then open http://localhost:8000. Some pages fetch data files, which browsers block when a page is opened directly as `file://`, so use the local server.
+
+## Licence
+
+© 2026 Binghao Xie. Code: [MIT](LICENSE). Text, figures and data: [CC BY 4.0](LICENSE-CONTENT.md) — reuse them freely, with credit. The libraries in `docs/assets/vendor/` keep their own MIT licences.
