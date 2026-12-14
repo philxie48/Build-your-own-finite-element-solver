@@ -110,6 +110,8 @@ th { background: var(--bg-alt); font-weight: 600; }
 .hero-inner { max-width: var(--maxw); margin: 0 auto; }
 .hero h1 { color: #fff; font-size: 2.8rem; margin: 0 0 .2em; }
 .hero p { color: #c3cadb; font-size: 1.15rem; max-width: 720px; }
+.hero .hero-links { margin: 18px 0 0; }
+.hero .hero-links .btn { display: inline-block; font-size: .95rem; text-decoration: none; }
 .hero .pill { display: inline-block; border: 1px solid rgba(255,255,255,.25); color: #dfe4f0; padding: 3px 12px; border-radius: 999px; font-size: .8rem; margin-right: 6px; }
 
 /* cards and grids */

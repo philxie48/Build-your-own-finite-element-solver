@@ -94,12 +94,13 @@
   if (foot) {
     foot.outerHTML = `<footer class="site-footer"><div class="inner">
       <p class="contact-line"><a href="${root}contact.html"${current === "contact" ? ' aria-current="page"' : ""}>Contact</a>
+        <a href="https://github.com/philxie48/simulation-encyclopedia">Code on GitHub</a>
         <span>Researcher: DuoDuo</span>
         <span>Assistant's email: <a href="mailto:bxiework65@gmail.com">bxiework65@gmail.com</a></span></p>
       <p class="accuracy-note">This is a learning resource and may contain mistakes. Check the cited sources before using anything here
         for real design or research. Found an error? Please <a href="mailto:bxiework65@gmail.com">email us</a>.</p>
       Simulation Encyclopedia — from electrons to engineering parts. Interactive demos run in your browser;
-      the reference solvers are in the <code>solvers/</code> folder of the repository.
+      the reference solvers are in the <a href="https://github.com/philxie48/simulation-encyclopedia/tree/main/solvers"><code>solvers/</code></a> folder of the repository.
       <p class="licence-note">© 2026 BX. Text and figures: <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
         Code: <a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/LICENSE">MIT</a>. <a href="https://github.com/philxie48/simulation-encyclopedia/blob/main/LICENSE-CONTENT.md">Details</a></p>
     </div></footer>`;

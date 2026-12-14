@@ -2,7 +2,9 @@
 
 An interactive guide to how physics simulations are built, from electrons to engineering parts, plus six solvers written from scratch, each with its own verification tests.
 
-**Website:** https://philxie48.github.io/simulation-encyclopedia/ (served from the `docs/` folder by GitHub Pages)
+## [→ Open the website](https://philxie48.github.io/simulation-encyclopedia/)
+
+It runs in your browser, with nothing to install: https://philxie48.github.io/simulation-encyclopedia/
 
 ## What's inside
 
