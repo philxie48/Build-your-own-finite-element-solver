@@ -77,4 +77,4 @@ Then open http://localhost:8000. Some pages fetch data files, which browsers blo
 
 ## Licence
 
-© 2026 Binghao Xie. Code: [MIT](LICENSE). Text, figures and data: [CC BY 4.0](LICENSE-CONTENT.md) — reuse them freely, with credit. The libraries in `docs/assets/vendor/` keep their own MIT licences.
+© 2026 BX. Code: [MIT](LICENSE). Text, figures and data: [CC BY 4.0](LICENSE-CONTENT.md) — reuse them freely, with credit. The libraries in `docs/assets/vendor/` keep their own MIT licences.

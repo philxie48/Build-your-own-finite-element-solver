@@ -1,6 +1,6 @@
 # Licence for the text and figures
 
-Copyright (c) 2026 Binghao Xie
+Copyright (c) 2026 BX
 
 The text, figures, animations and data of the Simulation Encyclopedia are licensed under the
 **Creative Commons Attribution 4.0 International licence (CC BY 4.0)**.
@@ -11,7 +11,7 @@ The text, figures, animations and data of the Simulation Encyclopedia are licens
 You may share and adapt this material for any purpose, including commercially, if you give credit, link to the
 licence and say whether you made changes. You do not need to ask for permission. A suggested credit line:
 
-> "[title of the page or figure]" by Binghao Xie, Simulation Encyclopedia,
+> "[title of the page or figure]" by BX, Simulation Encyclopedia,
 > https://philxie48.github.io/simulation-encyclopedia/, CC BY 4.0
 
 ## What is covered by which licence
